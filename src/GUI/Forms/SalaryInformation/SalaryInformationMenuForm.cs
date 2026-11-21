@@ -26,7 +26,8 @@ internal sealed class SalaryInformationMenuForm : Form
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / 3));
 
         AddItem(layout, "Chấm công ngày", () => new AttendanceForm(
-            ServiceFactory.CreateAttendanceService(connection_string), employee_service));
+            ServiceFactory.CreateAttendanceService(connection_string), employee_service,
+            ServiceFactory.CreateSystemParameterService(connection_string)));
         AddItem(layout, "Chấm công tháng", () => new MonthlyAttendanceForm(service, employee_service));
         AddItem(layout, "Bảng lương", () => new PayrollForm(service));
         AddItem(layout, "Quy định phụ cấp", () => new SeniorityAllowanceRuleForm(service));
