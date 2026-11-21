@@ -121,7 +121,7 @@ BEGIN TRY
         CREATE TABLE dbo.Payroll (
             Id INT IDENTITY PRIMARY KEY,
             EmployeeId INT NOT NULL REFERENCES dbo.Employees(Id),
-            AllowanceId INT NOT NULL REFERENCES dbo.EmployeeSeniorityAllowances(Id),
+            AllowanceId INT NULL REFERENCES dbo.EmployeeSeniorityAllowances(Id),
             MonthlyAttendanceId INT NOT NULL UNIQUE REFERENCES dbo.MonthlyAttendance(Id),
             SalaryMonth INT NOT NULL CHECK (SalaryMonth BETWEEN 1 AND 12),
             SalaryYear INT NOT NULL,
@@ -138,6 +138,11 @@ BEGIN TRY
             Status NVARCHAR(50) NOT NULL,
             UNIQUE (EmployeeId, SalaryMonth, SalaryYear)
         );
+
+    -- Nhân viên có thể lập bảng lương khi không có khoản phụ cấp trong kỳ.
+    IF EXISTS (SELECT 1 FROM sys.columns
+               WHERE object_id = OBJECT_ID(N'dbo.Payroll') AND name = N'AllowanceId' AND is_nullable = 0)
+        ALTER TABLE dbo.Payroll ALTER COLUMN AllowanceId INT NULL;
 
     COMMIT TRANSACTION;
 END TRY

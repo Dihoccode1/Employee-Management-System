@@ -9,7 +9,7 @@ using GUI.Forms.ProjectManagement.Assignments;
 using GUI.Forms.ProjectManagement.ProjectDetails;
 using GUI.Forms.ProjectManagement.Projects;
 using GUI.Forms.ProjectManagement.Tasks;
-using GUI.Forms.SalaryInformation.Attendance;
+using GUI.Forms.SalaryInformation;
 
 namespace GUI.Forms;
 
@@ -69,8 +69,8 @@ public partial class MainForm : Form
             () => new AssignmentForm(ServiceFactory.CreateAssignmentService(connection_string),
                 ServiceFactory.CreateProjectTaskService(connection_string),
                 ServiceFactory.CreateProjectLookupService(connection_string)));
-        AddTile(tiles, 4, 1, "Chấm công", "\uE823", Color.FromArgb(102, 224, 207),
-            () => new AttendanceForm(ServiceFactory.CreateAttendanceService(connection_string), employee_service));
+        AddTile(tiles, 4, 1, "Thông tin\nlương", "\uE8C7", Color.FromArgb(102, 224, 207),
+            () => new SalaryInformationMenuForm(connection_string, employee_service));
 
         layout.Controls.Add(new ManagementMenuHeader(), 0, 0);
         layout.Controls.Add(tiles, 0, 1);

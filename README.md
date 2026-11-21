@@ -119,9 +119,20 @@ dotnet run --project tests/ProjectManagement.Tests
 
 Hướng dẫn đọc code và kiểm thử SQL nằm trong [docs/project-management.md](docs/project-management.md).
 
-## Chấm công
+## Thông tin lương
 
-Sau khi chạy script `05_SalaryInformation.sql`, mở WinForms và bấm **Chấm công**. Tạo trạng thái ở danh sách trên, chọn trạng thái để xem các bản ghi ở danh sách dưới. Bấm **…** để tìm và chọn nhân viên trước khi lưu chấm công. Mã bản ghi do SQL Server sinh.
+Chạy lại `05_SalaryInformation.sql` để cập nhật bảng lương cho nhân viên không có phụ cấp, rồi mở **Thông tin lương** trên WinForms.
+
+1. Trong **Chấm công ngày**, tạo và chọn trạng thái ở danh sách trên. Bấm **…** để chọn nhân viên và lưu ngày làm ở danh sách dưới.
+2. Trong **Chấm công tháng**, chọn nhân viên, tháng, năm và nhập ngày công chuẩn. Bấm **Tổng hợp công** để xem kết quả, rồi **Lưu**.
+3. Tạo quy định phụ cấp/thưởng và các khoản của nhân viên nếu phát sinh.
+4. Trong **Bảng lương**, chọn bản tổng hợp công của nhân viên có hợp đồng hiệu lực. Nhập phụ cấp chức vụ và tiền phạt, rồi bấm **Tính lương** để xem trước hoặc **Lưu**.
+
+Quy tắc demo trong BUS:
+
+- `Có mặt` hoặc `Đi làm` tính một ngày làm. Giờ vượt 8 giờ/ngày được ghi nhận là tăng ca, có hỗ trợ ca qua nửa đêm. `Nghỉ hưởng lương` tính thêm vào công hưởng lương. `Nghỉ có phép` được tính là nghỉ không lương nếu dùng đúng tên trạng thái này. `Nghỉ không phép` thuộc nhóm nghỉ không lương. Trạng thái khác cần được bổ sung quy tắc trước khi tổng hợp.
+- Lương thực nhận = lương hợp đồng × công tính lương / công chuẩn + thưởng + phụ cấp − phạt. BUS lấy hợp đồng có ngày bắt đầu mới nhất giao với kỳ, cộng thưởng ghi trong kỳ và phụ cấp còn hiệu lực. Khoản có dự án được xếp vào nhóm dự án. Giờ tăng ca hiện dùng để xem tổng công, chưa quy đổi thành tiền.
+- Mã bản ghi do SQL Server sinh. Công tháng và tiền thực nhận là trường chỉ đọc trên form. Tìm nâng cao trên sáu màn hình mới kết hợp từ khóa với một điều kiện số bằng `AND`, `OR`, `NOT`.
 
 Để có dữ liệu thử, chạy `database/06_DemoSeed.sql` sau script `03`. Script bổ sung đến tổng 55 nhân viên và 12 dự án, giữ các bản ghi đã có.
 

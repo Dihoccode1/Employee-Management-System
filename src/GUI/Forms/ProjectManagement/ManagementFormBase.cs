@@ -13,9 +13,11 @@ public abstract class ManagementFormBase : Form
     private readonly Label _recordLabel = new();
     private readonly Label _messageLabel = new();
     private bool _isLoading;
+    private readonly string _database_script;
 
-    protected ManagementFormBase(string title)
+    protected ManagementFormBase(string title, string database_script = "03_ProjectManagement.sql")
     {
+        _database_script = database_script;
         Text = title;
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(1180, 760);
@@ -104,7 +106,7 @@ public abstract class ManagementFormBase : Form
         Shown += async (_, _) => await RunAsync(ReloadAsync);
     }
 
-    private void AddButton(string text, Func<Task> action)
+    protected void AddButton(string text, Func<Task> action)
     {
         var button = new Button { Text = text, AutoSize = true };
         button.Click += async (_, _) => await RunAsync(action);
@@ -127,7 +129,7 @@ public abstract class ManagementFormBase : Form
         }
         catch (Exception)
         {
-            MessageBox.Show(this, "Không thể truy cập dữ liệu. Kiểm tra SQL Server, biến HRM_CONNECTION_STRING và script 03_ProjectManagement.sql.",
+            MessageBox.Show(this, $"Không thể truy cập dữ liệu. Kiểm tra SQL Server, biến HRM_CONNECTION_STRING và script {_database_script}.",
                 "Lỗi", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
@@ -155,7 +157,7 @@ public abstract class ManagementFormBase : Form
         }
     }
 
-    private void StartNewRecord()
+    protected void StartNewRecord()
     {
         SelectedId = 0;
         Grid.ClearSelection();

@@ -1,6 +1,7 @@
 using BUS.HumanResources.Employees;
 using BUS.HumanResources;
 using BUS.SalaryInformation.Attendance;
+using BUS.SalaryInformation;
 using DAO.SalaryInformation.Attendance;
 using DAO.Infrastructure;
 using BUS.ProjectManagement;
@@ -21,6 +22,9 @@ public static class ServiceFactory
 
     public static AttendanceService CreateAttendanceService(string connection_string)
         => new(new AttendanceDao(new MyConnection(connection_string)));
+
+    public static SalaryInformationService CreateSalaryInformationService(string connection_string)
+        => new(new MyConnection(connection_string));
 
     // GUI chỉ gọi factory; việc tạo DAO được giữ trong BUS.
     public static ProjectService CreateProjectService(string connectionString)
