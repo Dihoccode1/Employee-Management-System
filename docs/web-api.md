@@ -16,6 +16,8 @@ src/API/
     DatabaseSettings.cs
   Extensions/
     ServiceCollectionExtensions.cs
+  Models/
+    PayrollRequest.cs
   Controllers/
     HumanResources/
       Employees/EmployeesController.cs
@@ -31,7 +33,7 @@ src/API/
       MonthlyAttendance/
       Attendance/
       AttendanceStatuses/
-      Payroll/
+      Payroll/PayrollController.cs
       SeniorityAllowanceRules/
       EmployeeSeniorityAllowances/
       EmployeeRewards/
@@ -42,30 +44,27 @@ src/API/
     Reporting/
   wwwroot/
     index.html
-    css/site.css
+    css/
+      payroll.css
     js/
-      app.js
-      services/employees-api.js
-    pages/
-      HumanResources/
-      ProjectManagement/
-      SalaryInformation/
+      payroll.js
+      services/payroll-api.js
 ```
 
-Mỗi nhóm trong `wwwroot/pages` có sẵn các thư mục module giống nhóm controller tương ứng. Các thư mục có `.gitkeep` chỉ là nơi viết code tiếp; chưa có controller/trang CRUD của module đó.
+Web chỉ có một trang bảng lương nhân viên tại `wwwroot/index.html`. Mở `/` để vào thẳng bảng lương, không có trang tổng quan hoặc menu chuyển sang chức năng khác. Các thư mục khung có `.gitkeep` chưa phải trang giao diện.
 
 ## Luồng mẫu đã có
 
-1. Mở trang `/`, bấm **Tải danh sách**.
-2. `employees-api.js` gọi `GET /api/employees`.
-3. `EmployeesController` gọi `EmployeeService` được inject qua constructor.
+1. Mở trang `/` để xem bảng lương.
+2. `payroll-api.js` gọi `GET /api/payroll` và `GET /api/payroll/monthly-attendance`.
+3. `PayrollController` gọi `SalaryInformationService` được inject qua constructor.
 4. BUS gọi repository trong DAO, trả DTO về controller và trình duyệt dưới dạng JSON.
 
 Controller nhận request, mã HTTP và trả dữ liệu; quy tắc nghiệp vụ tiếp tục viết trong BUS, truy vấn SQL trong DAO. JavaScript không kết nối trực tiếp database.
 
 ## Cấu hình và chạy
 
-Chạy script SQL của dự án trước khi tải nhân viên. Tại thư mục solution:
+Chạy script SQL của dự án trước khi tải bảng lương. Tại thư mục solution:
 
 ```powershell
 $env:HRM_CONNECTION_STRING = 'Server=localhost;Database=HumanResourceManagement;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
@@ -80,15 +79,33 @@ Chạy bằng Visual Studio: chọn API làm Startup Project, profile API. Chạ
 
 | Đường dẫn | Kết quả |
 |---|---|
-| `GET /` | Trang web khởi đầu |
+| `GET /` | Trang bảng lương nhân viên duy nhất |
 | `GET /health` | HTTP 200, trạng thái tiến trình; không kiểm tra SQL Server |
 | `GET /api/employees` | HTTP 200 và mảng nhân viên khi cấu hình/database hợp lệ |
 | `GET /api/employees` khi thiếu cấu hình | HTTP 503 dạng ProblemDetails |
+| `GET /pages/SalaryInformation/Payroll/` | Chuyển về `/` để giữ đường dẫn cũ hoạt động |
+| `GET /api/payroll` | Danh sách bảng lương |
+| `GET /api/payroll/monthly-attendance` | Chấm công tháng để lập bảng lương |
+| `POST /api/payroll/preview` | Tính thử; không ghi database |
+| `POST /api/payroll` | Tính và tạo bảng lương |
+| `PUT /api/payroll/{id}` | Tính lại và cập nhật bảng lương |
+| `DELETE /api/payroll/{id}` | Xóa bảng lương |
 
-Lỗi ngoài dự kiến được ghi log phía server và trả ProblemDetails tổng quát. Chưa có endpoint thêm/sửa/xóa, tìm kiếm, xác thực/phân quyền hoặc Swagger/OpenAPI UI.
+Trang bảng lương dùng bố cục của `PayrollForm` trên WinForms: thanh **Tải lại / Thêm mới / Lưu / Xóa / Tìm nâng cao / Tính lương**, vùng nhập hai cột phía trên và bảng dữ liệu phía dưới. Bấm một dòng để đưa dữ liệu lên vùng nhập và sửa. Các trường, cột và thứ tự hiển thị theo form app; chỉ có phần bảng lương nhân viên.
 
-## Thêm chức năng quản lý đối tượng
+Tìm nhanh theo mã nhân viên, họ tên, kỳ lương hoặc trạng thái. Tìm nâng cao hỗ trợ điều kiện lương thực nhận, các toán tử so sánh và AND/OR/NOT như app. Các khoản tính tự động chỉ hiển thị để xem; BUS tính lại từ dữ liệu chấm công tháng, hợp đồng, phụ cấp và thưởng khi lưu.
 
-Ví dụ phòng ban: viết DTO trong `DTO/HumanResources/Departments`, truy cập dữ liệu trong DAO, nghiệp vụ trong BUS, đăng ký service trong `API/Extensions/ServiceCollectionExtensions.cs`, rồi tạo `DepartmentsController` trong `API/Controllers/HumanResources/Departments`.
+Request tạo, cập nhật và tính thử có cùng dạng:
 
-Sau đó tạo trang ở `wwwroot/pages/HumanResources/Departments`, thêm hàm gọi API trong `wwwroot/js/services`, và nối đường dẫn từ trang chính. Dùng GET/POST/PUT/DELETE khi triển khai xem/thêm/sửa/xóa. Các yêu cầu đặc thù WinForms như biến static để chọn dữ liệu vẫn thuộc GUI.
+```json
+{
+  "monthlyAttendanceId": 1,
+  "positionAllowance": 500000,
+  "penalty": 0,
+  "status": "Chờ chi trả"
+}
+```
+
+Cần chạy script `05_SalaryInformation.sql` sau các script phụ thuộc và có chấm công tháng cùng hợp đồng phù hợp kỳ lương. Có thể tổng hợp công tháng bằng WinForms; mỗi kỳ của một nhân viên chỉ có một bảng lương. Web dùng cùng database và `MyConnection` qua BUS → DAO như WinForms.
+
+Lỗi ngoài dự kiến được ghi log phía server và trả ProblemDetails tổng quát. Chưa có xác thực/phân quyền hoặc Swagger/OpenAPI UI.

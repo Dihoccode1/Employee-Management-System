@@ -10,5 +10,7 @@ app.UseExceptionHandler();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapControllers();
+// Đường dẫn cũ quay về trang bảng lương duy nhất ở trang gốc.
+app.MapGet("/pages/SalaryInformation/Payroll/{**path}", () => Results.Redirect("/"));
 app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 app.Run();

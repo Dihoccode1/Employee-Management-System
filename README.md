@@ -144,9 +144,9 @@ Sau khi tạo database và đặt `HRM_CONNECTION_STRING` như trên:
 dotnet run --project src/API
 ```
 
-Mở `http://localhost:5080` để xem trang web khởi đầu. Trang này có nút tải danh sách nhân viên từ `GET /api/employees`. `GET /health` kiểm tra API đang chạy, không kiểm tra database. Có thể dùng file `src/API/API.http` để gửi request.
+Mở `http://localhost:5080` để vào thẳng bảng lương nhân viên. Web chỉ có trang bảng lương, bố cục và thao tác theo form WinForms. `GET /health` kiểm tra API đang chạy, không kiểm tra database. Có thể dùng file `src/API/API.http` để gửi request.
 
-Web vẫn mở được khi chưa cấu hình database; API nhân viên trả HTTP 503 kèm thông báo cấu hình. Chưa có trang CRUD cho toàn bộ đối tượng. Xem [hướng dẫn web/API](docs/web-api.md) để phát triển tiếp.
+Web vẫn mở được khi chưa cấu hình database; API bảng lương trả HTTP 503 kèm thông báo cấu hình. Xem [hướng dẫn web/API](docs/web-api.md) để cấu hình và sử dụng trang bảng lương.
 
 ## Quy ước
 

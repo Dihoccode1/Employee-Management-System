@@ -3,24 +3,77 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Quản lý nhân sự</title>
-  <link rel="stylesheet" href="/css/site.css">
-  <script type="module" src="/js/app.js"></script>
+  <title>Bảng lương · Quản lý nhân sự</title>
+  <link rel="stylesheet" href="/css/payroll.css">
+  <script type="module" src="/js/payroll.js"></script>
 </head>
 <body>
-  <header><span>QUẢN LÝ NHÂN SỰ</span><h1>Không gian quản lý</h1>
-    <p>Giao diện web khởi đầu cho hệ thống quản lý nhân sự.</p></header>
-  <main>
-    <div class="modules">
-      <section class="module human"><h2>Nhân sự</h2><p>Phòng ban · Chức vụ · Nhân viên · Hợp đồng</p><a href="#employees">Xem nhân viên ↓</a></section>
-      <section class="module projects"><h2>Dự án & công việc</h2><p>Dự án · Chi tiết dự án · Công việc · Phân công</p><small>Đang chuẩn bị</small></section>
-      <section class="module salary"><h2>Thông tin lương</h2><p>Chấm công · Bảng lương · Phụ cấp · Khen thưởng</p><small>Đang chuẩn bị</small></section>
+  <main class="workspace">
+    <header class="screen-header"><h1>Bảng lương</h1><span>Thông tin lương</span></header>
+    <div id="management-panel" class="management-panel">
+      <form id="payroll-form" class="payroll-form">
+        <div class="toolbar" role="toolbar" aria-label="Thao tác bảng lương">
+          <input id="search" type="search" aria-label="Tìm mã, tên, trạng thái" placeholder="Tìm mã, tên, trạng thái..." autocomplete="off">
+          <button id="reload-payroll" type="button">Tải lại</button>
+          <button id="new-payroll" type="button">Thêm mới</button>
+          <button id="save-payroll" type="submit">Lưu</button>
+          <button id="delete-payroll" type="button">Xóa</button>
+          <span id="record-label" class="record-label">Đang thêm mới</span>
+          <button id="advanced-search" type="button">Tìm nâng cao</button>
+          <button id="preview-payroll" type="button">Tính lương</button>
+        </div>
+        <section class="editor" aria-label="Thông tin bảng lương">
+          <div class="editor-grid">
+            <label for="monthly-attendance">Chấm công tháng</label>
+            <select id="monthly-attendance" required><option value="">Chọn chấm công tháng</option></select>
+            <label for="position-allowance">Phụ cấp chức vụ</label>
+            <input id="position-allowance" type="number" min="0" max="9999999999999999.99" step="0.01" value="0" required>
+            <label for="penalty">Tiền phạt</label>
+            <input id="penalty" type="number" min="0" max="9999999999999999.99" step="0.01" value="0" required>
+            <label for="payroll-status">Trạng thái</label>
+            <input id="payroll-status" type="text" list="payment-statuses" maxlength="50" value="Chờ chi trả" required>
+            <label for="employee-name">Nhân viên</label><input id="employee-name" readonly>
+            <label for="salary-month">Tháng</label><input id="salary-month" readonly>
+            <label for="salary-year">Năm</label><input id="salary-year" readonly>
+            <label for="salary-quarter">Quý</label><input id="salary-quarter" readonly>
+            <label for="work-days">Ngày công</label><input id="work-days" readonly>
+            <label for="base-salary">Lương cơ bản</label><input id="base-salary" readonly>
+            <label for="holiday-bonus">Thưởng lễ/Tết</label><input id="holiday-bonus" readonly>
+            <label for="project-bonus">Thưởng dự án</label><input id="project-bonus" readonly>
+            <label for="seniority-allowance">Phụ cấp thâm niên</label><input id="seniority-allowance" readonly>
+            <label for="project-allowance">Phụ cấp dự án</label><input id="project-allowance" readonly>
+            <label for="net-salary">Lương thực nhận</label><input id="net-salary" class="net-salary" readonly>
+          </div>
+          <datalist id="payment-statuses"><option value="Chờ chi trả"></option><option value="Đã chi trả"></option></datalist>
+        </section>
+      </form>
+      <section class="grid-panel" aria-label="Danh sách bảng lương nhân viên">
+        <div class="table-scroll" tabindex="0" aria-label="Bảng dữ liệu, cuộn ngang để xem đầy đủ các cột">
+          <table>
+            <thead><tr><th>Mã</th><th>Nhân viên</th><th>Tháng</th><th>Năm</th><th>Quý</th><th>Ngày công</th><th>Lương cơ bản</th><th>Thưởng lễ/Tết</th><th>Thưởng dự án</th><th>Phụ cấp thâm niên</th><th>Phụ cấp dự án</th><th>Lương thực nhận</th><th>Phụ cấp chức vụ</th><th>Tiền phạt</th><th>Trạng thái</th></tr></thead>
+            <tbody id="payroll-rows"></tbody>
+          </table>
+        </div>
+        <p id="empty-state" class="empty-state" hidden>Chưa có bảng lương.</p>
+      </section>
+      <footer id="page-message" class="status-bar" role="status">Đang tải dữ liệu…</footer>
     </div>
-    <section id="employees" class="employees">
-      <div class="section-title"><h2>Danh sách nhân viên</h2><button id="load-employees" type="button">Tải danh sách</button></div>
-      <p id="status" role="status">Bấm tải danh sách sau khi cấu hình SQL Server.</p>
-      <div class="table-wrap"><table><thead><tr><th>Mã nhân viên</th><th>Họ tên</th><th>Email</th><th>Trạng thái</th></tr></thead><tbody id="employees-body"></tbody></table></div>
-    </section>
   </main>
+  <dialog id="search-dialog" aria-labelledby="search-title">
+    <form id="search-form">
+      <h2 id="search-title">Tìm kiếm nâng cao</h2>
+      <div class="search-grid">
+        <label class="check-label"><input id="use-amount" type="checkbox"> Bật điều kiện số</label><span></span>
+        <label for="search-join">Kết hợp với từ khóa</label><select id="search-join"><option value="and">AND</option><option value="or">OR</option></select>
+        <label for="search-comparison">Toán tử</label><select id="search-comparison"><option value="eq">=</option><option value="ne">&lt;&gt;</option><option value="gt">&gt;</option><option value="ge">&gt;=</option><option value="lt">&lt;</option><option value="le">&lt;=</option></select>
+        <label for="search-amount">Lương thực nhận</label><input id="search-amount" type="number" min="0" max="9999999999999999.99" step="0.01" value="0" required>
+        <label class="check-label full-width"><input id="search-negate" type="checkbox"> NOT (phủ định kết quả)</label>
+      </div>
+      <div class="dialog-actions"><button id="reset-search" type="button">Bỏ bộ lọc</button><div><button id="cancel-search" type="button">Hủy</button><button type="submit">Áp dụng</button></div></div>
+    </form>
+  </dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <form method="dialog"><h2 id="delete-title">Xác nhận xóa</h2><p id="delete-description"></p><div class="dialog-actions"><button value="cancel">Không</button><button value="confirm">Có, xóa bản ghi</button></div></form>
+  </dialog>
 </body>
 </html>
