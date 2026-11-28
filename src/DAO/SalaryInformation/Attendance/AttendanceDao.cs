@@ -6,11 +6,23 @@ using Microsoft.Data.SqlClient;
 
 namespace DAO.SalaryInformation.Attendance;
 
-public sealed class AttendanceDao(MyConnection connection_factory)
+// Đọc hoặc ghi dữ liệu chấm công cho AttendanceService.cs. MyConnection.cs cung cấp kết nối.
+public sealed class AttendanceDao
 {
+    private readonly MyConnection _connectionFactory;
+
+    // TƯ DUY: Nhận đối tượng tạo kết nối để khởi tạo lớp truy cập dữ liệu.
+    public AttendanceDao(MyConnection connection_factory)
+    {
+        // Bước 1: Lưu nguồn tạo kết nối để dùng cho từng truy vấn.
+        _connectionFactory = connection_factory;
+    }
+
+    // TƯ DUY: Trả về các dòng chấm công hoặc trạng thái đã lưu.
     public async Task<List<AttendanceStatusDto>> GetStatusesAsync()
     {
-        using var connection = connection_factory.CreateConnection();
+        // Bước 1: Mở kết nối và lấy các cột theo thứ tự dùng trên màn hình.
+        using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = """
@@ -34,18 +46,14 @@ public sealed class AttendanceDao(MyConnection connection_factory)
         return statuses;
     }
 
+    // TƯ DUY: Trả về các dòng chấm công hoặc trạng thái đã lưu.
     public async Task<List<AttendanceDto>> GetRecordsAsync()
     {
-        using var connection = connection_factory.CreateConnection();
+        // Bước 1: Mở kết nối và lấy các cột theo thứ tự dùng trên màn hình.
+        using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            SELECT a.Id, a.EmployeeId, a.AttendanceStatusId, a.WorkDate,
-                   a.CheckIn, a.CheckOut, a.AttendanceStatus, e.EmployeeCode, e.FullName
-            FROM dbo.Attendance AS a
-            JOIN dbo.Employees AS e ON e.Id = a.EmployeeId
-            ORDER BY a.WorkDate DESC, a.Id DESC;
-            """;
+        command.CommandText = GetRecordsSql;
 
         var records = new List<AttendanceDto>();
         using var reader = await command.ExecuteReaderAsync();
@@ -68,9 +76,11 @@ public sealed class AttendanceDao(MyConnection connection_factory)
         return records;
     }
 
+    // TƯ DUY: Nhận dữ liệu hiện tại và trả về kết quả lưu bản ghi.
     public async Task<int> SaveStatusAsync(int status_id, string status_name, string description)
     {
-        using var connection = connection_factory.CreateConnection();
+        // Bước 1: Chuẩn bị các trường cần lưu, dùng mã bản ghi để phân biệt thêm và sửa.
+        using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = status_id == 0
@@ -92,31 +102,18 @@ public sealed class AttendanceDao(MyConnection connection_factory)
         return await SaveAsync(command);
     }
 
+    // TƯ DUY: Nhận dữ liệu hiện tại và trả về kết quả lưu bản ghi.
     public async Task<int> SaveRecordAsync(AttendanceDto record)
     {
-        using var connection = connection_factory.CreateConnection();
+        // Bước 1: Chuẩn bị các trường cần lưu, dùng mã bản ghi để phân biệt thêm và sửa.
+        using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
 
         // Lấy tên trạng thái từ bảng cha ngay khi lưu để mã và tên khớp nhau.
         command.CommandText = record.Id == 0
-            ? """
-                INSERT dbo.Attendance
-                    (EmployeeId, AttendanceStatusId, WorkDate, CheckIn, CheckOut, AttendanceStatus)
-                OUTPUT INSERTED.Id
-                SELECT @EmployeeId, s.Id, @WorkDate, @CheckIn, @CheckOut, s.AttendanceStatus
-                FROM dbo.AttendanceStatuses AS s
-                WHERE s.Id = @StatusId;
-                """
-            : """
-                UPDATE a
-                SET EmployeeId = @EmployeeId, AttendanceStatusId = s.Id, WorkDate = @WorkDate,
-                    CheckIn = @CheckIn, CheckOut = @CheckOut, AttendanceStatus = s.AttendanceStatus
-                OUTPUT INSERTED.Id
-                FROM dbo.Attendance AS a
-                JOIN dbo.AttendanceStatuses AS s ON s.Id = @StatusId
-                WHERE a.Id = @Id;
-                """;
+            ? SaveRecordStatement1Sql
+            : SaveRecordStatement2Sql;
 
         command.Parameters.Add("@Id", SqlDbType.Int).Value = record.Id;
         command.Parameters.Add("@EmployeeId", SqlDbType.Int).Value = record.EmployeeId;
@@ -127,14 +124,24 @@ public sealed class AttendanceDao(MyConnection connection_factory)
         return await SaveAsync(command);
     }
 
-    public Task DeleteStatusAsync(int status_id) =>
-        DeleteAsync("DELETE FROM dbo.AttendanceStatuses WHERE Id = @Id;", status_id);
+    // TƯ DUY: Nhận hoặc lấy mã trạng thái và thực hiện xóa.
+    public Task DeleteStatusAsync(int status_id)
+    {
+        // Bước 1: Xác định trạng thái đang chọn trước khi gửi lệnh xóa.
+        return DeleteAsync("DELETE FROM dbo.AttendanceStatuses WHERE Id = @Id;", status_id);
+    }
 
-    public Task DeleteRecordAsync(int record_id) =>
-        DeleteAsync("DELETE FROM dbo.Attendance WHERE Id = @Id;", record_id);
+    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa chấm công.
+    public Task DeleteRecordAsync(int record_id)
+    {
+        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
+        return DeleteAsync("DELETE FROM dbo.Attendance WHERE Id = @Id;", record_id);
+    }
 
+    // TƯ DUY: Nhận dữ liệu chấm công, trả về kết quả lưu hoặc báo lỗi.
     private static async Task<int> SaveAsync(SqlCommand command)
     {
+        // Bước 1: Kiểm tra dữ liệu hoặc chuẩn bị tham số trước khi ghi.
         try
         {
             if (await command.ExecuteScalarAsync() is int saved_id)
@@ -148,9 +155,11 @@ public sealed class AttendanceDao(MyConnection connection_factory)
         }
     }
 
+    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa chấm công.
     private async Task DeleteAsync(string sql, int id)
     {
-        using var connection = connection_factory.CreateConnection();
+        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
+        using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -167,4 +176,32 @@ public sealed class AttendanceDao(MyConnection connection_factory)
             throw new InvalidOperationException("Không thể xóa vì vẫn còn dữ liệu liên quan.", exception);
         }
     }
+
+    // Các câu SQL được đặt riêng để dễ theo dõi các bước đọc và ghi phía trên.
+    private const string GetRecordsSql = """
+            SELECT a.Id, a.EmployeeId, a.AttendanceStatusId, a.WorkDate,
+                   a.CheckIn, a.CheckOut, a.AttendanceStatus, e.EmployeeCode, e.FullName
+            FROM dbo.Attendance AS a
+            JOIN dbo.Employees AS e ON e.Id = a.EmployeeId
+            ORDER BY a.WorkDate DESC, a.Id DESC;
+            """;
+
+    private const string SaveRecordStatement1Sql = """
+                INSERT dbo.Attendance
+                    (EmployeeId, AttendanceStatusId, WorkDate, CheckIn, CheckOut, AttendanceStatus)
+                OUTPUT INSERTED.Id
+                SELECT @EmployeeId, s.Id, @WorkDate, @CheckIn, @CheckOut, s.AttendanceStatus
+                FROM dbo.AttendanceStatuses AS s
+                WHERE s.Id = @StatusId;
+                """;
+
+    private const string SaveRecordStatement2Sql = """
+                UPDATE a
+                SET EmployeeId = @EmployeeId, AttendanceStatusId = s.Id, WorkDate = @WorkDate,
+                    CheckIn = @CheckIn, CheckOut = @CheckOut, AttendanceStatus = s.AttendanceStatus
+                OUTPUT INSERTED.Id
+                FROM dbo.Attendance AS a
+                JOIN dbo.AttendanceStatuses AS s ON s.Id = @StatusId
+                WHERE a.Id = @Id;
+                """;
 }

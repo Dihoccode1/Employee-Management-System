@@ -2,10 +2,13 @@ using System.Drawing.Drawing2D;
 
 namespace GUI.Controls;
 
+// Vẽ phần tên hệ thống ở trang chính do MainForm.cs tạo.
 internal sealed class ManagementMenuHeader : Panel
 {
+    // TƯ DUY: Khởi tạo thành phần hiển thị của trang chính.
     public ManagementMenuHeader()
     {
+        // Bước 1: Đặt cấu hình control trước khi vẽ nội dung.
         BackColor = Color.FromArgb(247, 249, 251);
         Dock = DockStyle.Fill;
         Margin = Padding.Empty;
@@ -13,8 +16,10 @@ internal sealed class ManagementMenuHeader : Panel
         AccessibleName = "Hệ thống quản lý nhân sự";
     }
 
+    // TƯ DUY: Nhận bề mặt vẽ để vẽ phần đầu của menu chính.
     protected override void OnPaint(PaintEventArgs args)
     {
+        // Bước 1: Đọc kích thước và vẽ nền trước các nhãn.
         base.OnPaint(args);
         int height = ClientSize.Height;
         int brand_width = ClientSize.Width / 4;
@@ -30,6 +35,13 @@ internal sealed class ManagementMenuHeader : Panel
 
         using var navy = new SolidBrush(Color.FromArgb(36, 54, 71));
         graphics.FillPath(navy, path);
+        DrawLabels(graphics, height, brand_width);
+    }
+
+    // TƯ DUY: Nhận vùng vẽ và kích thước để hiện tên ứng dụng.
+    private void DrawLabels(Graphics graphics, int height, int brand_width)
+    {
+        // Bước 1: Vẽ dấu màu và hai dòng chữ ở vị trí đã thiết kế.
         using var accent = new SolidBrush(Color.FromArgb(102, 224, 207));
         graphics.FillEllipse(accent, 25, height - 48, 14, 14);
 

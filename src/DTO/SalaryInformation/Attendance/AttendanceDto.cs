@@ -1,5 +1,6 @@
 namespace DTO.SalaryInformation.Attendance;
 
+// Mang dữ liệu chấm công giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed class AttendanceDto
 {
     public int Id { get; init; }

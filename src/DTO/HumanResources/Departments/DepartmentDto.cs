@@ -1,6 +1,7 @@
-﻿namespace DTO.HumanResources.Departments;
+namespace DTO.HumanResources.Departments;
 
 /// <summary>Thông tin phòng ban theo ERD (bao gồm Id khóa thay thế và mã nghiệp vụ Code).</summary>
+// Mang dữ liệu phòng ban giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed class DepartmentDto
 {
     public int Id { get; set; }

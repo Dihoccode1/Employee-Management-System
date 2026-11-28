@@ -2,11 +2,27 @@ using System.Collections.Generic;
 
 namespace DTO.HumanResources.Employees;
 
-/// <summary>Kết quả kiểm tra và nhập dữ liệu nhân viên từ tệp Excel (.xls).</summary>
+// Lưu kết quả nhập nhân viên từ tệp Excel (.xls). EmployeeExcelService.cs cập nhật
+// số dòng và danh sách lỗi, rồi EmployeeForm.cs dùng kết quả để thông báo cho người dùng.
 public sealed class EmployeeImportResultDto
 {
+    // Số dòng dữ liệu dịch vụ đã đưa vào kiểm tra, kể cả dòng có lỗi.
+    // Dòng tiêu đề và dòng trống được bỏ qua. Bộ đếm bắt đầu từ 0.
     public int TotalRows { get; set; }
+
+    // Số nhân viên dịch vụ đã lưu thành công. Bộ đếm bắt đầu từ 0.
     public int ImportedCount { get; set; }
-    public List<string> Errors { get; } = [];
-    public bool HasErrors => Errors.Count > 0;
+
+    // Danh sách bắt đầu rỗng. Dịch vụ thêm thông báo vào đây khi phát hiện lỗi.
+    public List<string> Errors { get; } = new List<string>();
+
+    // TƯ DUY: Đọc danh sách lỗi của kết quả này và trả về true khi có ít nhất một lỗi.
+    public bool HasErrors
+    {
+        get
+        {
+            // Bước 1: Đọc số lỗi hiện tại để kết quả phản ánh cả khi danh sách thay đổi.
+            return Errors.Count > 0;
+        }
+    }
 }

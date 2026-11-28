@@ -10,6 +10,7 @@ using GUI.Forms.Lookups;
 
 namespace GUI.Forms.ProjectManagement.Projects;
 
+// Hiển thị và nhận thao tác dự án qua ProjectService.cs.
 public sealed class ProjectForm : ManagementFormBase
 {
     private readonly ProjectService _service;
@@ -37,6 +38,7 @@ public sealed class ProjectForm : ManagementFormBase
     private readonly TextBox _adv_value_box = new() { Width = 150, PlaceholderText = "Giá trị / dd/MM/yyyy..." };
     private readonly Label _adv_summary_label = new() { AutoSize = true, Padding = new Padding(4, 6, 0, 0) };
 
+    // TƯ DUY: Nhận service hoặc cấu hình cần thiết để mở màn hình dự án.
     public ProjectForm(
         ProjectService service,
         ProjectLookupService lookups,
@@ -44,63 +46,24 @@ public sealed class ProjectForm : ManagementFormBase
         EmployeeService? employee_service = null)
         : base("Quản lý dự án")
     {
+        // Bước 1: Chuẩn bị vùng nhập và vùng hiển thị dự án trước khi nhận thao tác.
         _service = service;
         _lookups = lookups;
         _department_service = department_service;
         _employee_service = employee_service;
 
-        AddField("Tên", _nameBox);
-        AddField("Ngày bắt đầu", _startDateBox);
-        AddField("Ngày kết thúc thực tế", _endDateBox);
-        AddField("Hạn hoàn thành", _deadlineBox);
-        AddField("Mô tả", _descriptionBox);
-        AddField("Ngân sách", _budgetBox);
-        if (_department_service is not null)
-            AddFieldWithLookup("Phòng ban", _departmentIdBox, (_, _) => _ = LookupDepartmentAsync());
-        else
-            AddField("Phòng ban", _departmentIdBox);
+        InitializeEditorFields();
 
-        if (_employee_service is not null)
-            AddFieldWithLookup("Người quản lý", _managerIdBox, (_, _) => _ = LookupManagerAsync());
-        else
-            AddField("Người quản lý", _managerIdBox);
-        AddField("Trạng thái", _statusBox);
-
-        AddColumn(nameof(ProjectDto.Id), "Mã", null);
-        AddColumn(nameof(ProjectDto.Name), "Tên", null);
-        AddColumn(nameof(ProjectDto.DepartmentName), "Phòng ban", null);
-        AddColumn(nameof(ProjectDto.ManagerName), "Người quản lý", null);
-        AddColumn(nameof(ProjectDto.Status), "Trạng thái", null);
-        AddColumn(nameof(ProjectDto.Budget), "Ngân sách", "N2");
-        AddColumn(nameof(ProjectDto.StartDate), "Ngày bắt đầu", "dd/MM/yyyy");
-        AddColumn(nameof(ProjectDto.Deadline), "Hạn hoàn thành", "dd/MM/yyyy");
-        AddColumn(nameof(ProjectDto.EndDate), "Ngày kết thúc thực tế", "dd/MM/yyyy");
-        AddColumn(nameof(ProjectDto.Description), "Mô tả", null);
+        InitializeColumns();
 
         BuildAdvancedSearchBar();
     }
 
+    // TƯ DUY: Tạo thanh tìm kiếm nâng cao phía trên danh sách dự án.
     private void BuildAdvancedSearchBar()
     {
-        _adv_logic_box.Items.AddRange(["AND", "OR", "NOT"]);
-        _adv_logic_box.SelectedIndex = 0;
-
-        _adv_field_box.DisplayMember = nameof(FieldChoice.Label);
-        _adv_field_box.ValueMember = nameof(FieldChoice.Key);
-        _adv_field_box.DataSource = new List<FieldChoice>
-        {
-            new("Name", "Tên dự án"),
-            new("Status", "Trạng thái"),
-            new("DepartmentName", "Phòng ban"),
-            new("ManagerName", "Người quản lý"),
-            new("StartDate", "Ngày bắt đầu"),
-            new("Deadline", "Hạn hoàn thành"),
-            new("EndDate", "Ngày kết thúc"),
-            new("Budget", "Ngân sách")
-        };
-
-        _adv_op_box.Items.AddRange(["LIKE", "=", "<>", ">", ">=", "<", "<="]);
-        _adv_op_box.SelectedIndex = 0;
+        // Bước 1: Chuẩn bị lựa chọn rồi gắn các control tìm kiếm vào thanh.
+        InitializeAdvancedChoices();
 
         var bar = new FlowLayoutPanel
         {
@@ -115,26 +78,17 @@ public sealed class ProjectForm : ManagementFormBase
         bar.Controls.Add(_adv_op_box);
         bar.Controls.Add(_adv_value_box);
 
-        var add_cond_btn = new Button { Text = "+ Thêm ĐK", AutoSize = true };
-        add_cond_btn.Click += (_, _) => AddAdvancedCondition();
-
-        var apply_btn = new Button { Text = "Áp dụng lọc", AutoSize = true };
-        apply_btn.Click += (_, _) => ApplyAdvancedFilter();
-
-        var clear_btn = new Button { Text = "Xóa ĐK", AutoSize = true };
-        clear_btn.Click += (_, _) => ClearAdvancedConditions();
-
-        bar.Controls.Add(add_cond_btn);
-        bar.Controls.Add(apply_btn);
-        bar.Controls.Add(clear_btn);
+        AddAdvancedSearchButtons(bar);
         bar.Controls.Add(_adv_summary_label);
 
         ExtraToolbarPanel.Controls.Add(bar);
         SetExtraToolbarHeight(46);
     }
 
+    // TƯ DUY: Cập nhật bộ lọc hoặc hiển thị danh sách theo bộ lọc hiện tại.
     private void AddAdvancedCondition()
     {
+        // Bước 1: Đọc điều kiện nhập trên form rồi áp dụng theo quy tắc của service.
         if (_adv_field_box.SelectedItem is not FieldChoice field)
             return;
 
@@ -160,8 +114,10 @@ public sealed class ProjectForm : ManagementFormBase
         }
     }
 
+    // TƯ DUY: Cập nhật bộ lọc hoặc hiển thị danh sách theo bộ lọc hiện tại.
     private void ApplyAdvancedFilter()
     {
+        // Bước 1: Đọc điều kiện nhập trên form rồi áp dụng theo quy tắc của service.
         try
         {
             if (_advanced_conditions.Count == 0 && !string.IsNullOrWhiteSpace(_adv_value_box.Text))
@@ -190,8 +146,10 @@ public sealed class ProjectForm : ManagementFormBase
         }
     }
 
+    // TƯ DUY: Cập nhật bộ lọc hoặc hiển thị danh sách theo bộ lọc hiện tại.
     private void ClearAdvancedConditions()
     {
+        // Bước 1: Đọc điều kiện nhập trên form rồi áp dụng theo quy tắc của service.
         _advanced_conditions.Clear();
         _adv_value_box.Clear();
         _use_advanced_filter = false;
@@ -200,8 +158,10 @@ public sealed class ProjectForm : ManagementFormBase
         SetStatusMessage($"Đang hiển thị {Grid.Rows.Count} dự án.");
     }
 
+    // TƯ DUY: Cập nhật bộ lọc hoặc hiển thị danh sách theo bộ lọc hiện tại.
     private void UpdateAdvancedSummary()
     {
+        // Bước 1: Đọc điều kiện nhập trên form rồi áp dụng theo quy tắc của service.
         if (_advanced_conditions.Count == 0)
         {
             _adv_summary_label.Text = "";
@@ -215,8 +175,10 @@ public sealed class ProjectForm : ManagementFormBase
                     : $"{c.LogicalOperator} {c.FieldName} {c.ComparisonOperator} '{c.Value}'"));
     }
 
+    // TƯ DUY: Mở hộp thoại tra cứu và cập nhật vùng nhập nếu người dùng chọn.
     private async Task LookupDepartmentAsync()
     {
+        // Bước 1: Tải danh sách cần chọn trước khi mở hộp thoại.
         if (_department_service is null)
             return;
 
@@ -237,8 +199,10 @@ public sealed class ProjectForm : ManagementFormBase
         }
     }
 
+    // TƯ DUY: Mở hộp thoại tra cứu và cập nhật vùng nhập nếu người dùng chọn.
     private async Task LookupManagerAsync()
     {
+        // Bước 1: Tải danh sách cần chọn trước khi mở hộp thoại.
         if (_employee_service is null)
             return;
 
@@ -259,15 +223,19 @@ public sealed class ProjectForm : ManagementFormBase
         }
     }
 
+    // TƯ DUY: Tải lại dữ liệu nguồn để cập nhật màn hình dự án.
     protected override async Task LoadRecordsAsync()
     {
+        // Bước 1: Lấy dữ liệu theo yêu cầu hiện tại trước khi hiển thị và khôi phục lựa chọn.
         BindChoices(_departmentIdBox, await _lookups.GetDepartmentsAsync());
         BindChoices(_managerIdBox, await _lookups.GetEmployeesAsync());
         _items = new ArrayList(await _service.GetAllAsync());
     }
 
+    // TƯ DUY: Cập nhật bộ lọc hoặc hiển thị danh sách theo bộ lọc hiện tại.
     protected override void ApplySearch()
     {
+        // Bước 1: Đọc điều kiện nhập trên form rồi áp dụng theo quy tắc của service.
         List<ProjectDto> source_list = _use_advanced_filter
             ? _service.SearchAdvanced(_items, _advanced_conditions)
             : _service.Search(_items, SearchBox.Text);
@@ -278,8 +246,10 @@ public sealed class ProjectForm : ManagementFormBase
         Grid.DataSource = source_list;
     }
 
+    // TƯ DUY: Chuyển dữ liệu của dòng đã chọn vào vùng nhập hoặc danh sách liên quan.
     protected override void FillInputs()
     {
+        // Bước 1: Kiểm tra lựa chọn hợp lệ trước khi đưa thông tin lên form.
         if (Grid.CurrentRow?.DataBoundItem is not ProjectDto item) return;
         SelectedId = item.Id;
         _nameBox.Text = item.Name;
@@ -293,8 +263,10 @@ public sealed class ProjectForm : ManagementFormBase
         _statusBox.Text = item.Status;
     }
 
+    // TƯ DUY: Đặt lại vùng nhập để chuẩn bị cho một bản ghi mới.
     protected override void ClearInputs()
     {
+        // Bước 1: Xóa lựa chọn cũ và phục hồi các giá trị mặc định.
         _nameBox.Text = "";
         SetDate(_startDateBox, DateTime.Today);
         SetDate(_endDateBox, null);
@@ -306,9 +278,11 @@ public sealed class ProjectForm : ManagementFormBase
         _statusBox.Text = "Chưa bắt đầu";
     }
 
+    // TƯ DUY: Nhận dữ liệu hiện tại và trả về kết quả lưu bản ghi.
     protected override Task<int> SaveRecordAsync()
     {
         // GUI đọc ô nhập; BUS chịu trách nhiệm kiểm tra trước khi lưu.
+        // Bước 1: Chuẩn bị các trường cần lưu, dùng mã bản ghi để phân biệt thêm và sửa.
         var item = new ProjectDto
         {
             Id = SelectedId,
@@ -325,10 +299,96 @@ public sealed class ProjectForm : ManagementFormBase
         return _service.SaveAsync(item);
     }
 
+    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa dự án.
     protected override Task DeleteRecordAsync()
     {
+        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
         return _service.DeleteAsync(SelectedId);
     }
 
+    // Giữ tên hiển thị và khóa của trường tìm kiếm trong ProjectForm.cs.
     private sealed record FieldChoice(string Key, string Label);
+
+    // TƯ DUY: Thiết lập các cột hiển thị dự án.
+    private void InitializeColumns()
+    {
+        // Bước 1: Đặt tiêu đề, trường dữ liệu và định dạng theo thứ tự ban đầu.
+        AddColumn(nameof(ProjectDto.Id), "Mã", null);
+        AddColumn(nameof(ProjectDto.Name), "Tên", null);
+        AddColumn(nameof(ProjectDto.DepartmentName), "Phòng ban", null);
+        AddColumn(nameof(ProjectDto.ManagerName), "Người quản lý", null);
+        AddColumn(nameof(ProjectDto.Status), "Trạng thái", null);
+        AddColumn(nameof(ProjectDto.Budget), "Ngân sách", "N2");
+        AddColumn(nameof(ProjectDto.StartDate), "Ngày bắt đầu", "dd/MM/yyyy");
+        AddColumn(nameof(ProjectDto.Deadline), "Hạn hoàn thành", "dd/MM/yyyy");
+        AddColumn(nameof(ProjectDto.EndDate), "Ngày kết thúc thực tế", "dd/MM/yyyy");
+        AddColumn(nameof(ProjectDto.Description), "Mô tả", null);
+    }
+
+    // TƯ DUY: Thiết lập danh sách trường và phép so sánh tìm kiếm.
+    private void InitializeAdvancedChoices()
+    {
+        // Bước 1: Gắn đủ các lựa chọn để màn hình chuyển đúng trường cho service.
+        _adv_logic_box.Items.AddRange(["AND", "OR", "NOT"]);
+        _adv_logic_box.SelectedIndex = 0;
+
+        _adv_field_box.DisplayMember = nameof(FieldChoice.Label);
+        _adv_field_box.ValueMember = nameof(FieldChoice.Key);
+        _adv_field_box.DataSource = new List<FieldChoice>
+        {
+            new("Name", "Tên dự án"),
+            new("Status", "Trạng thái"),
+            new("DepartmentName", "Phòng ban"),
+            new("ManagerName", "Người quản lý"),
+            new("StartDate", "Ngày bắt đầu"),
+            new("Deadline", "Hạn hoàn thành"),
+            new("EndDate", "Ngày kết thúc"),
+            new("Budget", "Ngân sách")
+        };
+
+        _adv_op_box.Items.AddRange(["LIKE", "=", "<>", ">", ">=", "<", "<="]);
+        _adv_op_box.SelectedIndex = 0;
+    }
+
+    // TƯ DUY: Tạo các ô nhập của màn hình dự án.
+    private void InitializeEditorFields()
+    {
+        // Bước 1: Dùng nút tra cứu khi service tương ứng đã được truyền vào.
+        AddField("Tên", _nameBox);
+        AddField("Ngày bắt đầu", _startDateBox);
+        AddField("Ngày kết thúc thực tế", _endDateBox);
+        AddField("Hạn hoàn thành", _deadlineBox);
+        AddField("Mô tả", _descriptionBox);
+        AddField("Ngân sách", _budgetBox);
+        if (_department_service is not null)
+            AddFieldWithLookup("Phòng ban", _departmentIdBox, (_, _) => _ = LookupDepartmentAsync());
+        else
+            AddField("Phòng ban", _departmentIdBox);
+
+        if (_employee_service is not null)
+            AddFieldWithLookup("Người quản lý", _managerIdBox, (_, _) => _ = LookupManagerAsync());
+        else
+            AddField("Người quản lý", _managerIdBox);
+        AddField("Trạng thái", _statusBox);
+    }
+
+
+    // TƯ DUY: Nhận thanh lọc và gắn các nút thêm, áp dụng hoặc xóa điều kiện.
+    private void AddAdvancedSearchButtons(FlowLayoutPanel bar)
+    {
+        // Bước 1: Nối mỗi nút với hàm xử lý bộ lọc đang nhập.
+        var add_cond_btn = new Button { Text = "+ Thêm ĐK", AutoSize = true };
+        add_cond_btn.Click += (_, _) => AddAdvancedCondition();
+
+        var apply_btn = new Button { Text = "Áp dụng lọc", AutoSize = true };
+        apply_btn.Click += (_, _) => ApplyAdvancedFilter();
+
+        var clear_btn = new Button { Text = "Xóa ĐK", AutoSize = true };
+        clear_btn.Click += (_, _) => ClearAdvancedConditions();
+
+        bar.Controls.Add(add_cond_btn);
+        bar.Controls.Add(apply_btn);
+        bar.Controls.Add(clear_btn);
+    }
+
 }

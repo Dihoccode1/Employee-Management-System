@@ -1,16 +1,17 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using BUS.HumanResources;
+using BUS;
 using BUS.HumanResources.Departments;
 using DTO.HumanResources.Departments;
 
 namespace GUI.Forms.HumanResources.Departments;
 
 /// <summary>Quản lý Phòng ban đầy đủ thuộc tính ERD và tách rõ chế độ Thêm mới / Sửa.</summary>
+// Hiển thị và nhận thao tác phòng ban qua DepartmentService.cs.
 public sealed class DepartmentForm : Form
 {
     private readonly DepartmentService _service;
@@ -48,12 +49,14 @@ public sealed class DepartmentForm : Form
         HideSelection = false
     };
 
+    // TƯ DUY: Nhận cấu hình kết nối để tạo màn hình quản lý phòng ban.
     public DepartmentForm(string? connection_string = null)
     {
-        string conn = connection_string
+        // Bước 1: Xác định cấu hình và tạo dịch vụ rồi chuẩn bị cửa sổ.
+        string connectionString = connection_string
                       ?? Environment.GetEnvironmentVariable("HRM_CONNECTION_STRING")
                       ?? "Server=localhost;Database=HumanResourceManagement;Integrated Security=True;TrustServerCertificate=True";
-        _service = HumanResourcesServiceFactory.CreateDepartmentService(conn);
+        _service = ServiceFactory.CreateDepartmentService(connectionString);
 
         Text = "Quản lý Phòng ban";
         StartPosition = FormStartPosition.CenterParent;
@@ -66,31 +69,18 @@ public sealed class DepartmentForm : Form
         _department_list.Columns.Add("Tên phòng ban", 230);
         _department_list.Columns.Add("Mô tả", 325);
 
-        Controls.AddRange([
-            _mode_label,
-            new Label { Text = "Mã phòng ban:", Location = new Point(20, 45), AutoSize = true }, _txt_code,
-            new Label { Text = "Tên phòng ban:", Location = new Point(20, 79), AutoSize = true }, _txt_name,
-            new Label { Text = "Mô tả:", Location = new Point(20, 113), AutoSize = true }, _txt_description,
-            new Label { Text = "Tìm kiếm:", Location = new Point(20, 151), AutoSize = true }, _txt_search,
-            _btn_new, _btn_add, _btn_update, _btn_delete, _btn_load, _btn_search,
-            _department_list
-        ]);
+        AttachFormControls();
 
-        _btn_load.Click += async (_, _) => await LoadDataAsync();
-        _btn_new.Click += (_, _) => SwitchToAddMode();
-        _btn_add.Click += async (_, _) => await SaveAsync(is_edit_mode: false);
-        _btn_update.Click += async (_, _) => await SaveAsync(is_edit_mode: true);
-        _btn_delete.Click += async (_, _) => await DeleteSelectedAsync();
-        _btn_search.Click += (_, _) => RenderList(_service.Search(_cached_items, _txt_search.Text));
-        _txt_search.TextChanged += (_, _) => RenderList(_service.Search(_cached_items, _txt_search.Text));
-        _department_list.SelectedIndexChanged += (_, _) => SelectFromList();
+        WireFormEvents();
 
         SwitchToAddMode();
         Shown += async (_, _) => await LoadDataAsync();
     }
 
+    // TƯ DUY: Đặt lại vùng nhập để chuẩn bị cho một bản ghi mới.
     private void SwitchToAddMode()
     {
+        // Bước 1: Xóa lựa chọn cũ và phục hồi các giá trị mặc định.
         _is_edit_mode = false;
         _selected_id = 0;
         _txt_code.Clear();
@@ -104,8 +94,10 @@ public sealed class DepartmentForm : Form
         _mode_label.Text = "Chế độ: Thêm mới phòng ban";
     }
 
+    // TƯ DUY: Chuyển dữ liệu của dòng đã chọn vào vùng nhập hoặc danh sách liên quan.
     private void SelectFromList()
     {
+        // Bước 1: Kiểm tra lựa chọn hợp lệ trước khi đưa thông tin lên form.
         if (_department_list.SelectedItems.Count != 1 || _department_list.SelectedItems[0].Tag is not DepartmentDto dept)
             return;
 
@@ -122,8 +114,10 @@ public sealed class DepartmentForm : Form
         _mode_label.Text = $"Chế độ: Đang sửa phòng ban [{dept.Code}]";
     }
 
+    // TƯ DUY: Tải lại dữ liệu nguồn để cập nhật màn hình phòng ban.
     private async Task LoadDataAsync()
     {
+        // Bước 1: Lấy dữ liệu theo yêu cầu hiện tại trước khi hiển thị và khôi phục lựa chọn.
         try
         {
             List<DepartmentDto> list = await _service.GetAllAsync();
@@ -136,8 +130,10 @@ public sealed class DepartmentForm : Form
         }
     }
 
+    // TƯ DUY: Nhận dữ liệu phòng ban, trả về kết quả lưu hoặc báo lỗi.
     private async Task SaveAsync(bool is_edit_mode)
     {
+        // Bước 1: Kiểm tra dữ liệu hoặc chuẩn bị tham số trước khi ghi.
         try
         {
             var dto = new DepartmentDto
@@ -160,8 +156,10 @@ public sealed class DepartmentForm : Form
         }
     }
 
+    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa phòng ban.
     private async Task DeleteSelectedAsync()
     {
+        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
         if (!_is_edit_mode || string.IsNullOrWhiteSpace(_txt_code.Text))
         {
             MessageBox.Show(this, "Vui lòng chọn phòng ban cần xóa.", "Thông báo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -184,8 +182,10 @@ public sealed class DepartmentForm : Form
         }
     }
 
+    // TƯ DUY: Cập nhật danh sách hiển thị từ dữ liệu nguồn và lựa chọn hiện tại.
     private void RenderList(ArrayList source)
     {
+        // Bước 1: Tạo các dòng theo thứ tự đã lọc và giữ dữ liệu gốc để xử lý khi chọn.
         _department_list.BeginUpdate();
         try
         {
@@ -211,4 +211,34 @@ public sealed class DepartmentForm : Form
             _department_list.EndUpdate();
         }
     }
+
+    // TƯ DUY: Gắn các nút và ô tìm kiếm với các thao tác quản lý phòng ban.
+    private void WireFormEvents()
+    {
+        // Bước 1: Giữ thứ tự xử lý để thay đổi lựa chọn và tìm kiếm cập nhật đúng danh sách.
+        _btn_load.Click += async (_, _) => await LoadDataAsync();
+        _btn_new.Click += (_, _) => SwitchToAddMode();
+        _btn_add.Click += async (_, _) => await SaveAsync(is_edit_mode: false);
+        _btn_update.Click += async (_, _) => await SaveAsync(is_edit_mode: true);
+        _btn_delete.Click += async (_, _) => await DeleteSelectedAsync();
+        _btn_search.Click += (_, _) => RenderList(_service.Search(_cached_items, _txt_search.Text));
+        _txt_search.TextChanged += (_, _) => RenderList(_service.Search(_cached_items, _txt_search.Text));
+        _department_list.SelectedIndexChanged += (_, _) => SelectFromList();
+    }
+
+    // TƯ DUY: Gắn vùng nhập và danh sách vào cửa sổ quản lý.
+    private void AttachFormControls()
+    {
+        // Bước 1: Thêm các control theo thứ tự nhập và hiển thị đã cấu hình.
+        Controls.AddRange([
+            _mode_label,
+            new Label { Text = "Mã phòng ban:", Location = new Point(20, 45), AutoSize = true }, _txt_code,
+            new Label { Text = "Tên phòng ban:", Location = new Point(20, 79), AutoSize = true }, _txt_name,
+            new Label { Text = "Mô tả:", Location = new Point(20, 113), AutoSize = true }, _txt_description,
+            new Label { Text = "Tìm kiếm:", Location = new Point(20, 151), AutoSize = true }, _txt_search,
+            _btn_new, _btn_add, _btn_update, _btn_delete, _btn_load, _btn_search,
+            _department_list
+        ]);
+    }
+
 }

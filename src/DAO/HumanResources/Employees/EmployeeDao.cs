@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Threading;
@@ -9,17 +9,234 @@ using Microsoft.Data.SqlClient;
 
 namespace DAO.HumanResources.Employees;
 
-public sealed class EmployeeDao(MyConnection connection_factory) : IEmployeeDao
+// Đọc và ghi hồ sơ cho EmployeeService.cs.
+// MyConnection.cs tạo kết nối, còn HrSqlParameterHelper.cs hỗ trợ tham số và lỗi SQL.
+public sealed class EmployeeDao
 {
+    private readonly MyConnection _connectionFactory;
+
+    // TƯ DUY: Nhận đối tượng tạo kết nối để khởi tạo DAO nhân viên.
+    public EmployeeDao(MyConnection connection_factory)
+    {
+        // Bước 1: Lưu đối tượng tạo kết nối để dùng khi DAO cần truy vấn.
+        _connectionFactory = connection_factory;
+    }
+
+    // TƯ DUY: Nhận yêu cầu hủy, trả về danh sách hồ sơ theo thứ tự mã nhân viên.
     public async Task<List<EmployeeDto>> GetAllAsync(CancellationToken cancellation_token = default)
     {
-        var items = new List<EmployeeDto>();
-        using var connection = connection_factory.CreateConnection();
+        // Bước 1: Mở kết nối và kiểm tra tương thích với cơ sở dữ liệu cũ.
+        using SqlConnection connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
         await HrSqlParameterHelper.EnsureSchemaAsync(connection, cancellation_token);
 
-        using var command = connection.CreateCommand();
-        command.CommandText = """
+        // Bước 2: Chạy truy vấn nhân viên cùng thông tin phòng ban, chức vụ.
+        using SqlCommand command = connection.CreateCommand();
+        command.CommandText = SelectEmployeesSql;
+
+        using SqlDataReader reader = await command.ExecuteReaderAsync(cancellation_token);
+        // Bước 3: Đọc từng dòng để trả về danh sách hồ sơ.
+        return await ReadEmployeeListAsync(reader, cancellation_token);
+    }
+
+    // TƯ DUY: Nhận mã nhân viên và yêu cầu hủy, trả về true nếu mã đã tồn tại.
+    public async Task<bool> ExistsAsync(string employee_code, CancellationToken cancellation_token = default)
+    {
+        // Bước 1: Mở kết nối để kiểm tra mã.
+        using SqlConnection connection = _connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellation_token);
+        // Bước 2: Truyền mã vào tham số để đếm số hồ sơ trùng mã.
+        using SqlCommand command = connection.CreateCommand();
+        command.CommandText = CountEmployeesByCodeSql;
+        command.Parameters.Add("@EmployeeCode", SqlDbType.VarChar, 20).Value = employee_code;
+        // Bước 3: Ít nhất một dòng khớp nghĩa là mã đã tồn tại.
+        int matchingEmployeeCount = Convert.ToInt32(await command.ExecuteScalarAsync(cancellation_token));
+        return matchingEmployeeCount > 0;
+    }
+
+    // TƯ DUY: Nhận hồ sơ và yêu cầu hủy, trả về Id do SQL Server sinh và cập nhật Id vào hồ sơ.
+    public async Task<int> InsertAsync(EmployeeDto item, CancellationToken cancellation_token = default)
+    {
+        // Bước 1: Mở kết nối và kiểm tra tương thích trước khi thêm.
+        using SqlConnection connection = _connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellation_token);
+        await HrSqlParameterHelper.EnsureSchemaAsync(connection, cancellation_token);
+
+        // Bước 2: Gán câu SQL và tham số từ hồ sơ cần thêm.
+        using SqlCommand command = connection.CreateCommand();
+        command.CommandText = InsertEmployeeSql;
+        AddEmployeeParameters(command, item);
+
+        // Bước 3: Chạy lệnh thêm và ghi Id mới vào hồ sơ.
+        try
+        {
+            int insertedEmployeeId = Convert.ToInt32(await command.ExecuteScalarAsync(cancellation_token));
+            item.Id = insertedEmployeeId;
+            return insertedEmployeeId;
+        }
+        catch (SqlException exception)
+        {
+            // Bước 4: Chuyển lỗi khi chạy lệnh sang thông báo cho nơi gọi.
+            throw CreateEmployeeWriteException(exception);
+        }
+    }
+
+    // TƯ DUY: Nhận hồ sơ và yêu cầu hủy, hoàn tất khi có hồ sơ được cập nhật.
+    public async Task UpdateAsync(EmployeeDto item, CancellationToken cancellation_token = default)
+    {
+        // Bước 1: Mở kết nối và kiểm tra tương thích trước khi sửa.
+        using SqlConnection connection = _connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellation_token);
+        await HrSqlParameterHelper.EnsureSchemaAsync(connection, cancellation_token);
+
+        // Bước 2: Gán Id và các tham số của hồ sơ cần cập nhật.
+        using SqlCommand command = connection.CreateCommand();
+        command.CommandText = UpdateEmployeeSql;
+        command.Parameters.Add("@Id", SqlDbType.Int).Value = item.Id;
+        AddEmployeeParameters(command, item);
+
+        // Bước 3: Chạy lệnh sửa và báo lỗi khi không có dòng nào được cập nhật.
+        try
+        {
+            if (await command.ExecuteNonQueryAsync(cancellation_token) == 0)
+            {
+                throw new InvalidOperationException("Không tìm thấy hồ sơ nhân viên cần cập nhật.");
+            }
+        }
+        catch (SqlException exception)
+        {
+            // Bước 4: Chuyển lỗi khi chạy lệnh sang thông báo cho nơi gọi.
+            throw CreateEmployeeWriteException(exception);
+        }
+    }
+
+    // TƯ DUY: Nhận mã nhân viên và yêu cầu hủy, hoàn tất khi xóa được hồ sơ theo mã.
+    public async Task DeleteAsync(string employee_code, CancellationToken cancellation_token = default)
+    {
+        // Bước 1: Mở kết nối để thực hiện lệnh xóa.
+        using SqlConnection connection = _connectionFactory.CreateConnection();
+        await connection.OpenAsync(cancellation_token);
+        // Bước 2: Gán mã nhân viên vào tham số của câu lệnh.
+        using SqlCommand command = connection.CreateCommand();
+        command.CommandText = DeleteEmployeeSql;
+        command.Parameters.Add("@EmployeeCode", SqlDbType.VarChar, 20).Value = employee_code;
+
+        // Bước 3: Chạy lệnh xóa và báo lỗi khi không có dòng nào được xóa.
+        try
+        {
+            if (await command.ExecuteNonQueryAsync(cancellation_token) == 0)
+            {
+                throw new InvalidOperationException("Mã nhân viên không tồn tại.");
+            }
+        }
+        catch (SqlException exception) when (exception.Number == 547)
+        {
+            // Bước 4: Giải thích ràng buộc ngăn xóa hồ sơ còn dữ liệu liên quan.
+            throw new InvalidOperationException(
+                "Không thể xóa nhân viên vì đang có dữ liệu Hợp đồng, Dự án, Phân công hoặc Chấm công liên quan.",
+                exception);
+        }
+    }
+
+    // TƯ DUY: Nhận kết quả truy vấn và yêu cầu hủy, trả về danh sách hồ sơ đã đọc.
+    private static async Task<List<EmployeeDto>> ReadEmployeeListAsync(
+        SqlDataReader reader, CancellationToken cancellationToken)
+    {
+        // Bước 1: Tìm vị trí cột một lần, kể cả khi truy vấn không trả về dòng nào.
+        EmployeeColumnOrdinals columns = new EmployeeColumnOrdinals(reader);
+        List<EmployeeDto> employees = new List<EmployeeDto>();
+
+        // Bước 2: Đọc từng hồ sơ và đồng bộ họ tên cho dữ liệu cũ.
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            EmployeeDto employee = new EmployeeDto();
+            ReadPersonalDetails(reader, columns, employee);
+            ReadEmploymentDetails(reader, columns, employee);
+            employee.SynchronizeNameFields();
+            employees.Add(employee);
+        }
+
+        return employees;
+    }
+
+    // TƯ DUY: Nhận dòng SQL, vị trí cột và hồ sơ cần điền thông tin cá nhân.
+    private static void ReadPersonalDetails(SqlDataReader reader, EmployeeColumnOrdinals columns, EmployeeDto employee)
+    {
+        // Bước 1: Đọc mã và họ tên để nhận diện hồ sơ.
+        employee.Id = reader.GetInt32(columns.Id);
+        employee.EmployeeCode = reader.GetString(columns.EmployeeCode);
+        employee.LastName = reader.IsDBNull(columns.LastName) ? string.Empty : reader.GetString(columns.LastName);
+        employee.FirstName = reader.IsDBNull(columns.FirstName) ? string.Empty : reader.GetString(columns.FirstName);
+        employee.FullName = reader.GetString(columns.FullName);
+
+        // Bước 2: Đọc ngày sinh, giới tính và liên hệ, dùng giá trị mặc định khi SQL trả NULL.
+        employee.DateOfBirth = reader.IsDBNull(columns.DateOfBirth) ? new DateTime(2000, 1, 1) : reader.GetDateTime(columns.DateOfBirth);
+        employee.Gender = reader.IsDBNull(columns.Gender) ? "Nam" : reader.GetString(columns.Gender);
+        employee.PhoneNumber = reader.IsDBNull(columns.PhoneNumber) ? string.Empty : reader.GetString(columns.PhoneNumber);
+        employee.Email = reader.IsDBNull(columns.Email) ? null : reader.GetString(columns.Email);
+    }
+
+    // TƯ DUY: Nhận dòng SQL, vị trí cột và hồ sơ cần điền thông tin công việc.
+    private static void ReadEmploymentDetails(SqlDataReader reader, EmployeeColumnOrdinals columns, EmployeeDto employee)
+    {
+        // Bước 1: Đọc phòng ban và chức vụ, cho phép hồ sơ chưa có liên kết.
+        employee.DepartmentId = reader.IsDBNull(columns.DepartmentId) ? null : reader.GetInt32(columns.DepartmentId);
+        employee.DepartmentCode = reader.GetString(columns.DepartmentCode);
+        employee.DepartmentName = reader.GetString(columns.DepartmentName);
+        employee.PositionId = reader.IsDBNull(columns.PositionId) ? null : reader.GetInt32(columns.PositionId);
+        employee.PositionCode = reader.GetString(columns.PositionCode);
+        employee.PositionName = reader.GetString(columns.PositionName);
+
+        // Bước 2: Đọc ngày vào làm, trạng thái, lương và bằng cấp.
+        employee.HireDate = reader.GetDateTime(columns.HireDate);
+        employee.Status = reader.IsDBNull(columns.Status) ? "Đang làm việc" : reader.GetString(columns.Status);
+        employee.IsActive = reader.GetBoolean(columns.IsActive);
+        employee.CurrentBaseSalary = reader.IsDBNull(columns.CurrentBaseSalary) ? 0m : reader.GetDecimal(columns.CurrentBaseSalary);
+        employee.Degree = reader.IsDBNull(columns.Degree) ? null : reader.GetString(columns.Degree);
+    }
+
+    // TƯ DUY: Nhận lệnh SQL và hồ sơ, rồi gán tham số dùng chung cho lệnh thêm và sửa.
+    private static void AddEmployeeParameters(SqlCommand command, EmployeeDto employee)
+    {
+        // Bước 1: Gán thông tin cá nhân theo kiểu và độ dài của từng tham số SQL.
+        command.Parameters.Add("@EmployeeCode", SqlDbType.VarChar, 20).Value = employee.EmployeeCode;
+        command.Parameters.Add("@LastName", SqlDbType.NVarChar, 100).Value = employee.LastName;
+        command.Parameters.Add("@FirstName", SqlDbType.NVarChar, 50).Value = employee.FirstName;
+        command.Parameters.Add("@FullName", SqlDbType.NVarChar, 150).Value = employee.FullName;
+        command.Parameters.Add("@DateOfBirth", SqlDbType.Date).Value = employee.DateOfBirth.Date;
+        command.Parameters.Add("@Gender", SqlDbType.NVarChar, 20).Value = employee.Gender;
+        command.Parameters.Add("@PhoneNumber", SqlDbType.VarChar, 20).Value = employee.PhoneNumber;
+        command.Parameters.Add("@Email", SqlDbType.NVarChar, 254).Value = (object?)employee.Email ?? DBNull.Value;
+
+        // Bước 2: Truyền cả Id và mã để SQL xác định phòng ban và chức vụ.
+        command.Parameters.Add("@DepartmentId", SqlDbType.Int).Value = (object?)employee.DepartmentId ?? DBNull.Value;
+        command.Parameters.Add("@DepartmentCode", SqlDbType.VarChar, 20).Value = employee.DepartmentCode ?? string.Empty;
+        command.Parameters.Add("@PositionId", SqlDbType.Int).Value = (object?)employee.PositionId ?? DBNull.Value;
+        command.Parameters.Add("@PositionCode", SqlDbType.VarChar, 20).Value = employee.PositionCode ?? string.Empty;
+
+        // Bước 3: Gán thông tin làm việc, lương và bằng cấp.
+        command.Parameters.Add("@HireDate", SqlDbType.Date).Value = employee.HireDate.Date;
+        command.Parameters.Add("@Status", SqlDbType.NVarChar, 50).Value = employee.Status;
+        command.Parameters.Add("@IsActive", SqlDbType.Bit).Value = employee.IsActive;
+        HrSqlParameterHelper.AddDecimal(command, "@CurrentBaseSalary", employee.CurrentBaseSalary);
+        command.Parameters.Add("@Degree", SqlDbType.NVarChar, 100).Value = (object?)employee.Degree ?? DBNull.Value;
+    }
+
+    // TƯ DUY: Nhận lỗi SQL khi thêm hoặc sửa, trả về ngoại lệ để báo cho nơi gọi.
+    private static Exception CreateEmployeeWriteException(SqlException exception)
+    {
+        // Bước 1: Giữ thông báo SQL khi phòng ban hoặc chức vụ không tồn tại.
+        if (exception.Number == 50011 || exception.Number == 50012)
+        {
+            return new InvalidOperationException(exception.Message, exception);
+        }
+
+        // Bước 2: Dùng quy tắc chung của nhóm nhân sự cho các lỗi ghi còn lại.
+        return HrSqlParameterHelper.CreateWriteException(exception);
+    }
+
+    // Các câu SQL dùng trong các thao tác phía trên.
+    private const string SelectEmployeesSql = """
             SELECT e.Id,
                    e.EmployeeCode,
                    e.LastName,
@@ -46,80 +263,9 @@ public sealed class EmployeeDao(MyConnection connection_factory) : IEmployeeDao
             ORDER BY e.EmployeeCode ASC;
             """;
 
-        using var reader = await command.ExecuteReaderAsync(cancellation_token);
-        int id_ordinal = reader.GetOrdinal("Id");
-        int code_ordinal = reader.GetOrdinal("EmployeeCode");
-        int last_name_ordinal = reader.GetOrdinal("LastName");
-        int first_name_ordinal = reader.GetOrdinal("FirstName");
-        int full_name_ordinal = reader.GetOrdinal("FullName");
-        int dob_ordinal = reader.GetOrdinal("DateOfBirth");
-        int gender_ordinal = reader.GetOrdinal("Gender");
-        int phone_ordinal = reader.GetOrdinal("PhoneNumber");
-        int email_ordinal = reader.GetOrdinal("Email");
-        int dept_id_ordinal = reader.GetOrdinal("DepartmentId");
-        int dept_code_ordinal = reader.GetOrdinal("DepartmentCode");
-        int dept_name_ordinal = reader.GetOrdinal("DepartmentName");
-        int pos_id_ordinal = reader.GetOrdinal("PositionId");
-        int pos_code_ordinal = reader.GetOrdinal("PositionCode");
-        int pos_name_ordinal = reader.GetOrdinal("PositionName");
-        int hire_date_ordinal = reader.GetOrdinal("HireDate");
-        int status_ordinal = reader.GetOrdinal("Status");
-        int active_ordinal = reader.GetOrdinal("IsActive");
-        int salary_ordinal = reader.GetOrdinal("CurrentBaseSalary");
-        int degree_ordinal = reader.GetOrdinal("Degree");
+    private const string CountEmployeesByCodeSql = "SELECT COUNT(1) FROM dbo.Employees WHERE EmployeeCode = @EmployeeCode;";
 
-        while (await reader.ReadAsync(cancellation_token))
-        {
-            var employee = new EmployeeDto
-            {
-                Id = reader.GetInt32(id_ordinal),
-                EmployeeCode = reader.GetString(code_ordinal),
-                LastName = reader.IsDBNull(last_name_ordinal) ? string.Empty : reader.GetString(last_name_ordinal),
-                FirstName = reader.IsDBNull(first_name_ordinal) ? string.Empty : reader.GetString(first_name_ordinal),
-                FullName = reader.GetString(full_name_ordinal),
-                DateOfBirth = reader.IsDBNull(dob_ordinal) ? new DateTime(2000, 1, 1) : reader.GetDateTime(dob_ordinal),
-                Gender = reader.IsDBNull(gender_ordinal) ? "Nam" : reader.GetString(gender_ordinal),
-                PhoneNumber = reader.IsDBNull(phone_ordinal) ? string.Empty : reader.GetString(phone_ordinal),
-                Email = reader.IsDBNull(email_ordinal) ? null : reader.GetString(email_ordinal),
-                DepartmentId = reader.IsDBNull(dept_id_ordinal) ? null : reader.GetInt32(dept_id_ordinal),
-                DepartmentCode = reader.GetString(dept_code_ordinal),
-                DepartmentName = reader.GetString(dept_name_ordinal),
-                PositionId = reader.IsDBNull(pos_id_ordinal) ? null : reader.GetInt32(pos_id_ordinal),
-                PositionCode = reader.GetString(pos_code_ordinal),
-                PositionName = reader.GetString(pos_name_ordinal),
-                HireDate = reader.GetDateTime(hire_date_ordinal),
-                Status = reader.IsDBNull(status_ordinal) ? "Đang làm việc" : reader.GetString(status_ordinal),
-                IsActive = reader.GetBoolean(active_ordinal),
-                CurrentBaseSalary = reader.IsDBNull(salary_ordinal) ? 0m : reader.GetDecimal(salary_ordinal),
-                Degree = reader.IsDBNull(degree_ordinal) ? null : reader.GetString(degree_ordinal)
-            };
-
-            // Tách Họ/Tên tự động nếu bản ghi cũ trong DB mới chỉ lưu FullName.
-            employee.SynchronizeNameFields();
-            items.Add(employee);
-        }
-
-        return items;
-    }
-
-    public async Task<bool> ExistsAsync(string employee_code, CancellationToken cancellation_token = default)
-    {
-        using var connection = connection_factory.CreateConnection();
-        await connection.OpenAsync(cancellation_token);
-        using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(1) FROM dbo.Employees WHERE EmployeeCode = @EmployeeCode;";
-        command.Parameters.Add("@EmployeeCode", SqlDbType.VarChar, 20).Value = employee_code;
-        return Convert.ToInt32(await command.ExecuteScalarAsync(cancellation_token)) > 0;
-    }
-
-    public async Task<int> InsertAsync(EmployeeDto item, CancellationToken cancellation_token = default)
-    {
-        using var connection = connection_factory.CreateConnection();
-        await connection.OpenAsync(cancellation_token);
-        await HrSqlParameterHelper.EnsureSchemaAsync(connection, cancellation_token);
-
-        using var command = connection.CreateCommand();
-        command.CommandText = """
+    private const string InsertEmployeeSql = """
             -- Quy đổi từ mã nghiệp vụ sang khóa Id để giữ liên kết khóa ngoại ổn định.
             DECLARE @DeptId INT = NULL;
             IF @DepartmentId IS NOT NULL AND @DepartmentId > 0
@@ -149,32 +295,8 @@ public sealed class EmployeeDao(MyConnection connection_factory) : IEmployeeDao
                 (@EmployeeCode, @LastName, @FirstName, @FullName, @DateOfBirth, @Gender, @PhoneNumber, @Email,
                  @DeptId, @PosId, @HireDate, @Status, @IsActive, @CurrentBaseSalary, @Degree);
             """;
-        AddParameters(command, item);
 
-        try
-        {
-            int inserted_id = Convert.ToInt32(await command.ExecuteScalarAsync(cancellation_token));
-            item.Id = inserted_id;
-            return inserted_id;
-        }
-        catch (SqlException exception) when (exception.Number is 50011 or 50012)
-        {
-            throw new InvalidOperationException(exception.Message, exception);
-        }
-        catch (SqlException exception)
-        {
-            throw HrSqlParameterHelper.CreateWriteException(exception);
-        }
-    }
-
-    public async Task UpdateAsync(EmployeeDto item, CancellationToken cancellation_token = default)
-    {
-        using var connection = connection_factory.CreateConnection();
-        await connection.OpenAsync(cancellation_token);
-        await HrSqlParameterHelper.EnsureSchemaAsync(connection, cancellation_token);
-
-        using var command = connection.CreateCommand();
-        command.CommandText = """
+    private const string UpdateEmployeeSql = """
             DECLARE @DeptId INT = NULL;
             IF @DepartmentId IS NOT NULL AND @DepartmentId > 0
                 SELECT TOP (1) @DeptId = Id FROM dbo.Departments WHERE Id = @DepartmentId;
@@ -212,63 +334,59 @@ public sealed class EmployeeDao(MyConnection connection_factory) : IEmployeeDao
                 Degree = @Degree
             WHERE (@Id > 0 AND Id = @Id) OR EmployeeCode = @EmployeeCode;
             """;
-        command.Parameters.Add("@Id", SqlDbType.Int).Value = item.Id;
-        AddParameters(command, item);
 
-        try
-        {
-            if (await command.ExecuteNonQueryAsync(cancellation_token) == 0)
-                throw new InvalidOperationException("Không tìm thấy hồ sơ nhân viên cần cập nhật.");
-        }
-        catch (SqlException exception) when (exception.Number is 50011 or 50012)
-        {
-            throw new InvalidOperationException(exception.Message, exception);
-        }
-        catch (SqlException exception)
-        {
-            throw HrSqlParameterHelper.CreateWriteException(exception);
-        }
-    }
+    private const string DeleteEmployeeSql = "DELETE FROM dbo.Employees WHERE EmployeeCode = @EmployeeCode;";
 
-    public async Task DeleteAsync(string employee_code, CancellationToken cancellation_token = default)
+    // Lưu vị trí cột theo tên để các hàm đọc hồ sơ dùng lại cho từng dòng.
+    private sealed class EmployeeColumnOrdinals
     {
-        using var connection = connection_factory.CreateConnection();
-        await connection.OpenAsync(cancellation_token);
-        using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM dbo.Employees WHERE EmployeeCode = @EmployeeCode;";
-        command.Parameters.Add("@EmployeeCode", SqlDbType.VarChar, 20).Value = employee_code;
+        public readonly int Id;
+        public readonly int EmployeeCode;
+        public readonly int LastName;
+        public readonly int FirstName;
+        public readonly int FullName;
+        public readonly int DateOfBirth;
+        public readonly int Gender;
+        public readonly int PhoneNumber;
+        public readonly int Email;
+        public readonly int DepartmentId;
+        public readonly int DepartmentCode;
+        public readonly int DepartmentName;
+        public readonly int PositionId;
+        public readonly int PositionCode;
+        public readonly int PositionName;
+        public readonly int HireDate;
+        public readonly int Status;
+        public readonly int IsActive;
+        public readonly int CurrentBaseSalary;
+        public readonly int Degree;
 
-        try
+        // TƯ DUY: Nhận kết quả truy vấn và khởi tạo bảng vị trí cột theo tên SQL.
+        public EmployeeColumnOrdinals(SqlDataReader reader)
         {
-            if (await command.ExecuteNonQueryAsync(cancellation_token) == 0)
-                throw new InvalidOperationException("Mã nhân viên không tồn tại.");
-        }
-        catch (SqlException exception) when (exception.Number == 547)
-        {
-            throw new InvalidOperationException(
-                "Không thể xóa nhân viên vì đang có dữ liệu Hợp đồng, Dự án, Phân công hoặc Chấm công liên quan.",
-                exception);
-        }
-    }
+            // Bước 1: Tìm vị trí các cột nhận diện và thông tin cá nhân.
+            Id = reader.GetOrdinal("Id");
+            EmployeeCode = reader.GetOrdinal("EmployeeCode");
+            LastName = reader.GetOrdinal("LastName");
+            FirstName = reader.GetOrdinal("FirstName");
+            FullName = reader.GetOrdinal("FullName");
+            DateOfBirth = reader.GetOrdinal("DateOfBirth");
+            Gender = reader.GetOrdinal("Gender");
+            PhoneNumber = reader.GetOrdinal("PhoneNumber");
+            Email = reader.GetOrdinal("Email");
 
-    private static void AddParameters(SqlCommand command, EmployeeDto item)
-    {
-        command.Parameters.Add("@EmployeeCode", SqlDbType.VarChar, 20).Value = item.EmployeeCode;
-        command.Parameters.Add("@LastName", SqlDbType.NVarChar, 100).Value = item.LastName;
-        command.Parameters.Add("@FirstName", SqlDbType.NVarChar, 50).Value = item.FirstName;
-        command.Parameters.Add("@FullName", SqlDbType.NVarChar, 150).Value = item.FullName;
-        command.Parameters.Add("@DateOfBirth", SqlDbType.Date).Value = item.DateOfBirth.Date;
-        command.Parameters.Add("@Gender", SqlDbType.NVarChar, 20).Value = item.Gender;
-        command.Parameters.Add("@PhoneNumber", SqlDbType.VarChar, 20).Value = item.PhoneNumber;
-        command.Parameters.Add("@Email", SqlDbType.NVarChar, 254).Value = (object?)item.Email ?? DBNull.Value;
-        command.Parameters.Add("@DepartmentId", SqlDbType.Int).Value = (object?)item.DepartmentId ?? DBNull.Value;
-        command.Parameters.Add("@DepartmentCode", SqlDbType.VarChar, 20).Value = item.DepartmentCode ?? string.Empty;
-        command.Parameters.Add("@PositionId", SqlDbType.Int).Value = (object?)item.PositionId ?? DBNull.Value;
-        command.Parameters.Add("@PositionCode", SqlDbType.VarChar, 20).Value = item.PositionCode ?? string.Empty;
-        command.Parameters.Add("@HireDate", SqlDbType.Date).Value = item.HireDate.Date;
-        command.Parameters.Add("@Status", SqlDbType.NVarChar, 50).Value = item.Status;
-        command.Parameters.Add("@IsActive", SqlDbType.Bit).Value = item.IsActive;
-        HrSqlParameterHelper.AddDecimal(command, "@CurrentBaseSalary", item.CurrentBaseSalary);
-        command.Parameters.Add("@Degree", SqlDbType.NVarChar, 100).Value = (object?)item.Degree ?? DBNull.Value;
+            // Bước 2: Tìm vị trí phòng ban, chức vụ và thông tin công việc.
+            DepartmentId = reader.GetOrdinal("DepartmentId");
+            DepartmentCode = reader.GetOrdinal("DepartmentCode");
+            DepartmentName = reader.GetOrdinal("DepartmentName");
+            PositionId = reader.GetOrdinal("PositionId");
+            PositionCode = reader.GetOrdinal("PositionCode");
+            PositionName = reader.GetOrdinal("PositionName");
+            HireDate = reader.GetOrdinal("HireDate");
+            Status = reader.GetOrdinal("Status");
+            IsActive = reader.GetOrdinal("IsActive");
+            CurrentBaseSalary = reader.GetOrdinal("CurrentBaseSalary");
+            Degree = reader.GetOrdinal("Degree");
+        }
     }
 }

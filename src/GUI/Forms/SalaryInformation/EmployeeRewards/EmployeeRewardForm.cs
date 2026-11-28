@@ -5,6 +5,7 @@ using DTO.SalaryInformation.EmployeeRewards;
 
 namespace GUI.Forms.SalaryInformation.EmployeeRewards;
 
+// Hiển thị và nhận thao tác khoản thưởng nhân viên qua SalaryInformationService.cs.
 internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeRewardDto>
 {
     private readonly SalaryInformationService _service;
@@ -17,10 +18,12 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeRewardDto>
     private readonly TextBox _payment_status = TextBoxFor(50);
     private int _employee_id;
 
+    // TƯ DUY: Nhận service hoặc cấu hình cần thiết để mở màn hình khoản thưởng nhân viên.
     public EmployeeRewardForm(SalaryInformationService service, EmployeeService employee_service)
         : base("Khen thưởng nhân viên", "Số tiền thưởng",
             item => $"{item.EmployeeName} {item.RuleName} {item.ProjectName} {item.PaymentStatus}", item => item.RewardAmount)
     {
+        // Bước 1: Chuẩn bị vùng nhập và vùng hiển thị khoản thưởng nhân viên trước khi nhận thao tác.
         _service = service;
         AddField("Nhân viên", EmployeeField(employee_service, _employee_name, id => _employee_id = id));
         AddField("Quy định thưởng", _rule);
@@ -40,16 +43,20 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeRewardDto>
         AddColumn(nameof(EmployeeRewardDto.Reason), "Lý do");
     }
 
+    // TƯ DUY: Tải lại dữ liệu nguồn để cập nhật màn hình khoản thưởng nhân viên.
     protected override async Task LoadRecordsAsync()
     {
+        // Bước 1: Lấy dữ liệu theo yêu cầu hiện tại trước khi hiển thị và khôi phục lựa chọn.
         var rules = await _service.GetRewardRulesAsync();
         BindChoices(_rule, rules.Select(item => new LookupDto { Id = item.Id, Name = item.Name }).ToList());
         BindOptionalProjects(_project, await _service.GetProjectsAsync());
         SetRecords(await _service.GetRewardsAsync());
     }
 
+    // TƯ DUY: Chuyển dữ liệu của dòng đã chọn vào vùng nhập hoặc danh sách liên quan.
     protected override void FillInputs()
     {
+        // Bước 1: Kiểm tra lựa chọn hợp lệ trước khi đưa thông tin lên form.
         if (Grid.CurrentRow?.DataBoundItem is not EmployeeRewardDto item)
             return;
 
@@ -64,8 +71,10 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeRewardDto>
         _payment_status.Text = item.PaymentStatus;
     }
 
+    // TƯ DUY: Đặt lại vùng nhập để chuẩn bị cho một bản ghi mới.
     protected override void ClearInputs()
     {
+        // Bước 1: Xóa lựa chọn cũ và phục hồi các giá trị mặc định.
         _employee_id = 0;
         _employee_name.Clear();
         _rule.SelectedIndex = -1;
@@ -76,8 +85,10 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeRewardDto>
         _payment_status.Text = "Chờ chi trả";
     }
 
+    // TƯ DUY: Nhận dữ liệu hiện tại và trả về kết quả lưu bản ghi.
     protected override Task<int> SaveRecordAsync()
     {
+        // Bước 1: Chuẩn bị các trường cần lưu, dùng mã bản ghi để phân biệt thêm và sửa.
         int project_id = ChoiceId(_project);
         return _service.SaveRewardAsync(new EmployeeRewardDto
         {
@@ -92,5 +103,10 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeRewardDto>
         });
     }
 
-    protected override Task DeleteRecordAsync() => _service.DeleteRewardAsync(SelectedId);
+    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa khoản thưởng nhân viên.
+    protected override Task DeleteRecordAsync()
+    {
+        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
+        return _service.DeleteRewardAsync(SelectedId);
+    }
 }

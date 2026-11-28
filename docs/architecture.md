@@ -8,7 +8,7 @@ Tham chiếu project: GUI → BUS, DTO; BUS → DAO, DTO; DAO → DTO. ServiceFa
 
 API → BUS, DTO; API không tham chiếu GUI hoặc DAO. `API/Extensions/ServiceCollectionExtensions.cs` đăng ký service bằng `ServiceFactory` của BUS. Chi tiết: [Web API](web-api.md).
 
-OOP: repository đóng gói truy cập dữ liệu; IEmployeeRepository tách hợp đồng khỏi triển khai; constructor nhận dependency để có thể thay repository khi kiểm thử.
+Các service nhân sự gọi trực tiếp DAO để đọc và ghi dữ liệu. Các service quản lý dự án nhận interface DAO vì bộ kiểm thử dùng cả DAO thật và DAO giả lập.
 
 ## Nhóm nghiệp vụ theo màu ERD
 

@@ -12,6 +12,7 @@ namespace BUS.Reporting;
 /// Xuất báo cáo thống kê dự án ra tệp PDF 1.4 nhúng font TrueType Unicode (CIDFontType2 + ToUnicode)
 /// giúp chữ tiếng Việt có dấu hiển thị rõ nét, đọc và tìm kiếm được trên mọi trình xem PDF [D7].
 /// </summary>
+// Chuyển dữ liệu thống kê thành PDF từ ProjectReportPreviewDialog.cs.
 public sealed class ProjectPdfReportService
 {
     private const float PageWidth = 595f;
@@ -20,8 +21,10 @@ public sealed class ProjectPdfReportService
     private const float TopY = 795f;
     private const float BottomMarginY = 50f;
 
+    // TƯ DUY: Nhận đường dẫn và dữ liệu thống kê, tạo file PDF.
     public void ExportSummaryToPdf(string file_path, ProjectStatisticsSummaryDto summary)
     {
+        // Bước 1: Kiểm tra đầu vào và nạp phông đủ ký tự tiếng Việt.
         if (string.IsNullOrWhiteSpace(file_path))
             throw new ArgumentException("Đường dẫn tệp PDF không được để trống.");
         ArgumentNullException.ThrowIfNull(summary);
@@ -37,6 +40,19 @@ public sealed class ProjectPdfReportService
         writer.DrawText($"Kỳ lọc: {summary.PeriodTitle}", 10.5f, use_bold: true, space_after: 15f);
         writer.DrawText($"Tiêu chí nhóm ngân sách: {summary.BudgetCriterionTitle}   |   Ngày lập: {summary.GeneratedAt:dd/MM/yyyy HH:mm}", 9.5f, use_bold: false, space_after: 20f);
 
+        DrawReportTables(writer, summary);
+
+        string? parent_dir = Path.GetDirectoryName(file_path);
+        if (!string.IsNullOrWhiteSpace(parent_dir))
+            Directory.CreateDirectory(parent_dir);
+
+        File.WriteAllBytes(file_path, writer.BuildPdfBytes());
+    }
+
+    // TƯ DUY: Nhận dữ liệu thống kê và bộ vẽ, đưa ba bảng vào báo cáo.
+    private static void DrawReportTables(PdfDocumentBuilder writer, ProjectStatisticsSummaryDto summary)
+    {
+        // Bước 1: Vẽ ngân sách, phụ cấp và thưởng theo thứ tự hiển thị.
         // Bảng 1: Thống kê tổng ngân sách dự án
         writer.DrawSectionTable(
             section_title: $"1. Thống kê tổng ngân sách dự án (nhóm theo {summary.BudgetCriterionTitle})",
@@ -63,16 +79,12 @@ public sealed class ProjectPdfReportService
             amount_header: "Tổng thưởng (VNĐ)",
             rows: summary.BonusRows,
             total_amount: summary.TotalBonus);
-
-        string? parent_dir = Path.GetDirectoryName(file_path);
-        if (!string.IsNullOrWhiteSpace(parent_dir))
-            Directory.CreateDirectory(parent_dir);
-
-        File.WriteAllBytes(file_path, writer.BuildPdfBytes());
     }
 
+    // TƯ DUY: Tìm và trả về đường dẫn phông thường, phông đậm.
     private static (string Regular, string Bold) ResolveUnicodeFonts()
     {
+        // Bước 1: Duyệt danh sách phông theo thứ tự ưu tiên trên Windows.
         string fonts_dir = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
         if (string.IsNullOrWhiteSpace(fonts_dir))
             fonts_dir = @"C:\Windows\Fonts";
@@ -98,6 +110,7 @@ public sealed class ProjectPdfReportService
         throw new InvalidOperationException("Không tìm thấy font TrueType hỗ trợ tiếng Việt (Tahoma/Arial/Segoe UI) trong thư mục Font của Windows.");
     }
 
+    // Dựng trang PDF và gắn phông cho ProjectPdfReportService.cs.
     private sealed class PdfDocumentBuilder
     {
         private readonly TrueTypeFontInfo _regular;
@@ -111,6 +124,7 @@ public sealed class ProjectPdfReportService
         private readonly List<StringBuilder> _pages = [];
         private float _cursor_y;
 
+        // TƯ DUY: Nhận phông và kích thước để khởi tạo bộ vẽ trang.
         public PdfDocumentBuilder(
             TrueTypeFontInfo regular,
             TrueTypeFontInfo bold,
@@ -120,6 +134,7 @@ public sealed class ProjectPdfReportService
             float top_y,
             float bottom_y)
         {
+            // Bước 1: Giữ thông số trình bày trước khi tạo trang đầu.
             _regular = regular;
             _bold = bold;
             _page_width = page_width;
@@ -133,20 +148,26 @@ public sealed class ProjectPdfReportService
 
         private StringBuilder CurrentStream => _pages[^1];
 
+        // TƯ DUY: Tạo trang và đặt lại vị trí ghi đầu trang.
         private void AddNewPage()
         {
+            // Bước 1: Mỗi trang có luồng lệnh vẽ riêng.
             _pages.Add(new StringBuilder());
             _cursor_y = _top_y;
         }
 
+        // TƯ DUY: Nhận chiều cao cần dùng và thêm trang nếu thiếu chỗ.
         private void EnsureSpace(float needed_height)
         {
+            // Bước 1: So sánh với lề cuối trang trước khi ghi nội dung.
             if (_cursor_y - needed_height < _bottom_y)
                 AddNewPage();
         }
 
+        // TƯ DUY: Nhận chuỗi và cỡ chữ để vẽ ở giữa trang.
         public void DrawCenteredText(string text, float font_size, bool use_bold, float space_after)
         {
+            // Bước 1: Đo độ rộng nội dung để tính tọa độ bắt đầu.
             EnsureSpace(space_after + 6f);
             TrueTypeFontInfo font = use_bold ? _bold : _regular;
             float width = font.MeasureWidth(text, font_size);
@@ -155,13 +176,16 @@ public sealed class ProjectPdfReportService
             _cursor_y -= space_after;
         }
 
+        // TƯ DUY: Nhận văn bản, cỡ chữ và khoảng cách để vẽ dòng.
         public void DrawText(string text, float font_size, bool use_bold, float space_after)
         {
+            // Bước 1: Giữ lề trái rồi dịch vị trí xuống sau khi ghi.
             EnsureSpace(space_after + 6f);
             EmitText(_margin_x, _cursor_y, text, font_size, use_bold);
             _cursor_y -= space_after;
         }
 
+        // TƯ DUY: Nhận tiêu đề, các dòng và tổng để vẽ một bảng.
         public void DrawSectionTable(
             string section_title,
             string name_header,
@@ -170,6 +194,7 @@ public sealed class ProjectPdfReportService
             IReadOnlyList<ProjectStatisticsRowDto> rows,
             decimal total_amount)
         {
+            // Bước 1: Đặt độ rộng cột và giữ chỗ cho tiêu đề trước khi vẽ.
             const float row_height = 20f;
             float[] col_widths = [42f, 240f, 100f, _content_width - 382f];
 
@@ -179,36 +204,18 @@ public sealed class ProjectPdfReportService
 
             DrawTableHeader(col_widths, ["STT", name_header, count_header, amount_header], row_height);
 
-            if (rows.Count == 0)
-            {
-                EnsureSpace(row_height);
-                DrawTableRow(col_widths, ["-", "Không có dữ liệu trong kỳ lọc này", "0", "0"], row_height, bold_row: false, fill_gray: false);
-            }
-            else
-            {
-                for (int i = 0; i < rows.Count; i++)
-                {
-                    if (_cursor_y - row_height < _bottom_y)
-                    {
-                        AddNewPage();
-                        DrawTableHeader(col_widths, ["STT", name_header, count_header, amount_header], row_height);
-                    }
+            DrawSectionRows(rows, col_widths, row_height, name_header, count_header, amount_header);
 
-                    ProjectStatisticsRowDto row = rows[i];
-                    DrawTableRow(
-                        col_widths,
-                        [
-                            (i + 1).ToString(CultureInfo.InvariantCulture),
-                            row.GroupName,
-                            row.ItemCount.ToString("N0", CultureInfo.InvariantCulture),
-                            row.Amount.ToString("N0", CultureInfo.InvariantCulture)
-                        ],
-                        row_height,
-                        bold_row: false,
-                        fill_gray: false);
-                }
-            }
+            DrawSectionTotal(rows, col_widths, row_height, total_amount);
+        }
 
+        // TƯ DUY: Nhận tiêu đề cột và vẽ hàng đầu bảng.
+
+        // TƯ DUY: Nhận dữ liệu và tổng tiền để vẽ dòng tổng cuối bảng.
+        private void DrawSectionTotal(IReadOnlyList<ProjectStatisticsRowDto> rows, float[] col_widths,
+            float row_height, decimal total_amount)
+        {
+            // Bước 1: Cộng số bản ghi rồi vẽ dòng nổi bật.
             EnsureSpace(row_height + 10f);
             int total_count = 0;
             foreach (ProjectStatisticsRowDto row in rows)
@@ -224,16 +231,11 @@ public sealed class ProjectPdfReportService
             _cursor_y -= 16f;
         }
 
-        private void DrawTableHeader(float[] col_widths, string[] headers, float row_height)
-        {
-            DrawTableRow(col_widths, headers, row_height, bold_row: true, fill_gray: true);
-        }
 
-        private void DrawTableRow(float[] col_widths, string[] cells, float row_height, bool bold_row, bool fill_gray)
+        // TƯ DUY: Nhận vị trí dòng và tô nền khi cần.
+        private void DrawRowBackground(float bottom_y, float row_height, bool fill_gray)
         {
-            float bottom_y = _cursor_y - row_height;
-            float x = _margin_x;
-
+            // Bước 1: Chỉ tô màu nền nếu dòng được đánh dấu nổi bật.
             if (fill_gray)
             {
                 CurrentStream.AppendFormat(
@@ -241,6 +243,42 @@ public sealed class ProjectPdfReportService
                     "0.93 0.95 0.97 rg {0:0.##} {1:0.##} {2:0.##} {3:0.##} re f 0 0 0 rg\n",
                     _margin_x, bottom_y, _content_width, row_height);
             }
+        }
+
+
+        // TƯ DUY: Nhận dòng thống kê và số thứ tự, vẽ một dòng dữ liệu đúng định dạng.
+        private void DrawSectionDataRow(ProjectStatisticsRowDto row, int rowNumber, float[] col_widths, float row_height)
+        {
+            // Bước 1: Định dạng số lượng và số tiền theo định dạng bảng.
+            DrawTableRow(
+                col_widths,
+                [
+                    rowNumber.ToString(CultureInfo.InvariantCulture),
+                    row.GroupName,
+                    row.ItemCount.ToString("N0", CultureInfo.InvariantCulture),
+                    row.Amount.ToString("N0", CultureInfo.InvariantCulture)
+                ],
+                row_height,
+                bold_row: false,
+                fill_gray: false);
+        }
+
+        // TƯ DUY: Nhận tiêu đề cột và vẽ hàng đầu bảng.
+        private void DrawTableHeader(float[] col_widths, string[] headers, float row_height)
+        {
+            // Bước 1: Dùng chữ đậm và nền xám cho hàng tiêu đề.
+            // Bước 1: Dùng chữ đậm và nền xám cho hàng tiêu đề.
+            DrawTableRow(col_widths, headers, row_height, bold_row: true, fill_gray: true);
+        }
+
+        // TƯ DUY: Nhận các ô và kiểu trình bày để vẽ một hàng.
+        private void DrawTableRow(float[] col_widths, string[] cells, float row_height, bool bold_row, bool fill_gray)
+        {
+            // Bước 1: Vẽ nền nếu cần rồi căn nội dung bên trong đường viền.
+            float bottom_y = _cursor_y - row_height;
+            float x = _margin_x;
+
+            DrawRowBackground(bottom_y, row_height, fill_gray);
 
             CurrentStream.Append("0.55 w 0.35 0.38 0.42 RG ");
             for (int c = 0; c < col_widths.Length; c++)
@@ -252,18 +290,7 @@ public sealed class ProjectPdfReportService
                     x, bottom_y, w, row_height);
 
                 TrueTypeFontInfo font = bold_row ? _bold : _regular;
-                string clipped = ClipTextToWidth(cells[c], font, 9f, w - 8f);
-                float text_y = bottom_y + 6.5f;
-
-                if (c >= 2)
-                {
-                    float tw = font.MeasureWidth(clipped, 9f);
-                    EmitText(x + w - 4f - tw, text_y, clipped, 9f, bold_row);
-                }
-                else
-                {
-                    EmitText(x + 4f, text_y, clipped, 9f, bold_row);
-                }
+                DrawCellText(cells[c], c, x, bottom_y, w, font, bold_row);
 
                 x += w;
             }
@@ -271,8 +298,10 @@ public sealed class ProjectPdfReportService
             _cursor_y = bottom_y;
         }
 
+        // TƯ DUY: Nhận chuỗi, phông và độ rộng, trả về chuỗi vừa với ô.
         private static string ClipTextToWidth(string text, TrueTypeFontInfo font, float font_size, float max_width)
         {
+            // Bước 1: Đo nội dung và cắt bớt nếu vượt chiều rộng cho phép.
             if (string.IsNullOrEmpty(text))
                 return string.Empty;
 
@@ -289,8 +318,10 @@ public sealed class ProjectPdfReportService
             return ellipsis;
         }
 
+        // TƯ DUY: Nhận tọa độ và chuỗi để ghi lệnh vẽ chữ vào PDF.
         private void EmitText(float x, float y, string text, float font_size, bool use_bold)
         {
+            // Bước 1: Đổi chuỗi thành mã glyph phù hợp với phông.
             TrueTypeFontInfo font = use_bold ? _bold : _regular;
             string font_alias = use_bold ? "F2" : "F1";
             string hex_gids = font.EncodeTextAsHexGlyphIds(text);
@@ -301,6 +332,7 @@ public sealed class ProjectPdfReportService
                 font_alias, font_size, x, y, hex_gids);
         }
 
+        // TƯ DUY: Trả về nội dung PDF hoàn chỉnh dưới dạng byte.
         public byte[] BuildPdfBytes()
         {
             // Bố trí số đối tượng PDF cố định để mọi tham chiếu chéo chính xác:
@@ -308,70 +340,23 @@ public sealed class ProjectPdfReportService
             // 3..7: Regular Font (/F1) [Type0, CIDFont, FontDescriptor, FontFile2, ToUnicode]
             // 8..12: Bold Font (/F2) [Type0, CIDFont, FontDescriptor, FontFile2, ToUnicode]
             // Từ 13 trở đi: mỗi trang gồm [Page obj, Content stream obj]
+            // Bước 1: Đăng ký các đối tượng phông và trang trước khi ghi bảng tra cứu.
             var objects = new Dictionary<int, byte[]>();
 
             AddFontObjects(objects, _regular, type0_id: 3, cid_id: 4, desc_id: 5, stream_id: 6, to_unicode_id: 7);
             AddFontObjects(objects, _bold, type0_id: 8, cid_id: 9, desc_id: 10, stream_id: 11, to_unicode_id: 12);
 
-            var page_ids = new List<int>(_pages.Count);
-            int next_id = 13;
-            for (int i = 0; i < _pages.Count; i++)
-            {
-                int page_id = next_id++;
-                int content_id = next_id++;
-                page_ids.Add(page_id);
-
-                // Thêm số trang ở chân trang
-                string footer = $"Trang {i + 1}/{_pages.Count}";
-                float fw = _regular.MeasureWidth(footer, 8.5f);
-                _pages[i].AppendFormat(
-                    CultureInfo.InvariantCulture,
-                    "BT /F1 8.5 Tf {0:0.##} 24 Td <{1}> Tj ET\n",
-                    (_page_width - fw) / 2f,
-                    _regular.EncodeTextAsHexGlyphIds(footer));
-
-                byte[] compressed_content = CompressZlib(Encoding.ASCII.GetBytes(_pages[i].ToString()));
-                objects[content_id] = BuildStreamObject($"<< /Length {compressed_content.Length} /Filter /FlateDecode >>", compressed_content);
-
-                objects[page_id] = Encoding.ASCII.GetBytes(
-                    $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_page_width.ToString(CultureInfo.InvariantCulture)} {_page_height.ToString(CultureInfo.InvariantCulture)}] " +
-                    $"/Resources << /Font << /F1 3 0 R /F2 8 0 R >> >> /Contents {content_id} 0 R >>");
-            }
+            List<int> page_ids = AddPageObjects(objects);
+            int total_objects = 12 + 2 * page_ids.Count;
 
             string kids = string.Join(" ", page_ids.ConvertAll(id => $"{id} 0 R"));
             objects[1] = Encoding.ASCII.GetBytes("<< /Type /Catalog /Pages 2 0 R >>");
             objects[2] = Encoding.ASCII.GetBytes($"<< /Type /Pages /Count {page_ids.Count} /Kids [{kids}] >>");
 
-            using var ms = new MemoryStream();
-            void WriteAscii(string s)
-            {
-                byte[] b = Encoding.ASCII.GetBytes(s);
-                ms.Write(b, 0, b.Length);
-            }
-
-            WriteAscii("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
-            int total_objects = next_id - 1;
-            long[] offsets = new long[total_objects + 1];
-
-            for (int id = 1; id <= total_objects; id++)
-            {
-                offsets[id] = ms.Position;
-                WriteAscii($"{id} 0 obj\n");
-                byte[] body = objects[id];
-                ms.Write(body, 0, body.Length);
-                WriteAscii("\nendobj\n");
-            }
-
-            long xref_offset = ms.Position;
-            WriteAscii($"xref\n0 {total_objects + 1}\n");
-            WriteAscii("0000000000 65535 f \n");
-            for (int id = 1; id <= total_objects; id++)
-                WriteAscii($"{offsets[id]:D10} 00000 n \n");
-
-            WriteAscii($"trailer\n<< /Size {total_objects + 1} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n");
-            return ms.ToArray();
+            return WritePdfFile(objects, total_objects);
         }
 
+        // TƯ DUY: Nhận phông và Id các đối tượng cần thiết để gắn phông vào PDF.
         private static void AddFontObjects(
             Dictionary<int, byte[]> objects,
             TrueTypeFontInfo font,
@@ -381,6 +366,7 @@ public sealed class ProjectPdfReportService
             int stream_id,
             int to_unicode_id)
         {
+            // Bước 1: Nén byte phông trước khi khai báo mô tả và bảng ký tự.
             byte[] compressed_font = CompressZlib(font.RawFontBytes);
             objects[stream_id] = BuildStreamObject(
                 $"<< /Length {compressed_font.Length} /Length1 {font.RawFontBytes.Length} /Filter /FlateDecode >>",
@@ -393,6 +379,139 @@ public sealed class ProjectPdfReportService
                 $"/Ascent {font.Ascent} /Descent {font.Descent} /CapHeight {font.Ascent} /StemV 80 " +
                 $"/FontFile2 {stream_id} 0 R >>");
 
+            AddFontCharacterMaps(objects, font, base_font_name, type0_id, cid_id, desc_id, to_unicode_id);
+        }
+
+        // TƯ DUY: Nhận dữ liệu bảng và vẽ các dòng chi tiết ngang qua nhiều trang.
+        private void DrawSectionRows(IReadOnlyList<ProjectStatisticsRowDto> rows, float[] col_widths,
+            float row_height, string name_header, string count_header, string amount_header)
+        {
+            // Bước 1: Khi sang trang mới, lặp lại tiêu đề trước khi vẽ dòng.
+            if (rows.Count == 0)
+            {
+                EnsureSpace(row_height);
+                DrawTableRow(col_widths, ["-", "Không có dữ liệu trong kỳ lọc này", "0", "0"], row_height, bold_row: false, fill_gray: false);
+            }
+            else
+            {
+                for (int i = 0; i < rows.Count; i++)
+                {
+                    if (_cursor_y - row_height < _bottom_y)
+                    {
+                        AddNewPage();
+                        DrawTableHeader(col_widths, ["STT", name_header, count_header, amount_header], row_height);
+                    }
+
+                    DrawSectionDataRow(rows[i], i + 1, col_widths, row_height);
+                }
+            }
+        }
+
+        // TƯ DUY: Nhận nội dung và vị trí ô, vẽ chữ theo cách căn của cột.
+        private void DrawCellText(string cell, int column, float left, float bottom, float width,
+            TrueTypeFontInfo font, bool bold_row)
+        {
+            // Bước 1: Cắt nội dung nếu quá rộng và căn lề cho các cột số.
+            string clipped = ClipTextToWidth(cell, font, 9f, width - 8f);
+            float text_y = bottom + 6.5f;
+
+            if (column >= 2)
+            {
+                float tw = font.MeasureWidth(clipped, 9f);
+                EmitText(left + width - 4f - tw, text_y, clipped, 9f, bold_row);
+            }
+            else
+            {
+                EmitText(left + 4f, text_y, clipped, 9f, bold_row);
+            }
+        }
+
+        // TƯ DUY: Nhận bảng đối tượng PDF, thêm từng trang và trả về danh sách Id trang.
+        private List<int> AddPageObjects(Dictionary<int, byte[]> objects)
+        {
+            // Bước 1: Mỗi trang sử dụng một đối tượng mô tả và một luồng nội dung.
+            var page_ids = new List<int>(_pages.Count);
+            int next_id = 13;
+            for (int i = 0; i < _pages.Count; i++)
+            {
+                int page_id = next_id++;
+                int content_id = next_id++;
+                page_ids.Add(page_id);
+
+                DrawPageNumber(i);
+
+                byte[] compressed_content = CompressZlib(Encoding.ASCII.GetBytes(_pages[i].ToString()));
+                objects[content_id] = BuildStreamObject($"<< /Length {compressed_content.Length} /Filter /FlateDecode >>", compressed_content);
+
+                objects[page_id] = Encoding.ASCII.GetBytes(
+                    $"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {_page_width.ToString(CultureInfo.InvariantCulture)} {_page_height.ToString(CultureInfo.InvariantCulture)}] " +
+                    $"/Resources << /Font << /F1 3 0 R /F2 8 0 R >> >> /Contents {content_id} 0 R >>");
+            }
+            return page_ids;
+        }
+
+        // TƯ DUY: Nhận vị trí trang và vẽ số trang ở giữa chân trang.
+        private void DrawPageNumber(int pageIndex)
+        {
+            // Bước 1: Đo chuỗi số trang để đặt nó vào chính giữa.
+            // Thêm số trang ở chân trang
+            string footer = $"Trang {pageIndex + 1}/{_pages.Count}";
+            float fw = _regular.MeasureWidth(footer, 8.5f);
+            _pages[pageIndex].AppendFormat(
+                CultureInfo.InvariantCulture,
+                "BT /F1 8.5 Tf {0:0.##} 24 Td <{1}> Tj ET\n",
+                (_page_width - fw) / 2f,
+                _regular.EncodeTextAsHexGlyphIds(footer));
+        }
+
+        // TƯ DUY: Nhận các đối tượng PDF và trả về nội dung hoàn chỉnh dưới dạng byte.
+        private static byte[] WritePdfFile(Dictionary<int, byte[]> objects, int total_objects)
+        {
+            // Bước 1: Ghi phiên bản PDF, sau đó lưu vị trí byte của từng đối tượng.
+            using var ms = new MemoryStream();
+            WriteAscii(ms, "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+            long[] offsets = new long[total_objects + 1];
+
+            for (int id = 1; id <= total_objects; id++)
+            {
+                offsets[id] = ms.Position;
+                WriteAscii(ms, $"{id} 0 obj\n");
+                byte[] body = objects[id];
+                ms.Write(body, 0, body.Length);
+                WriteAscii(ms, "\nendobj\n");
+            }
+
+            // Bước 2: Đưa vị trí byte vào bảng tra cứu ở cuối file.
+            WriteCrossReference(ms, total_objects, offsets);
+            return ms.ToArray();
+        }
+
+        // TƯ DUY: Nhận vị trí của các đối tượng và ghi bảng tra cứu cùng phần kết thúc PDF.
+        private static void WriteCrossReference(MemoryStream ms, int total_objects, long[] offsets)
+        {
+            // Bước 1: Ghi từng offset với độ rộng cố định để trình đọc tìm được đối tượng.
+            long xref_offset = ms.Position;
+            WriteAscii(ms, $"xref\n0 {total_objects + 1}\n");
+            WriteAscii(ms, "0000000000 65535 f \n");
+            for (int id = 1; id <= total_objects; id++)
+                WriteAscii(ms, $"{offsets[id]:D10} 00000 n \n");
+
+            WriteAscii(ms, $"trailer\n<< /Size {total_objects + 1} /Root 1 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n");
+        }
+
+        // TƯ DUY: Nhận chuỗi lệnh PDF và ghi byte ASCII vào luồng kết quả.
+        private static void WriteAscii(MemoryStream stream, string value)
+        {
+            // Bước 1: Dùng ASCII cho cú pháp PDF và ghi toàn bộ mảng byte.
+            byte[] bytes = Encoding.ASCII.GetBytes(value);
+            stream.Write(bytes, 0, bytes.Length);
+        }
+
+        // TƯ DUY: Nhận phông chữ và Id đối tượng, tạo các bảng ký tự của phông.
+        private static void AddFontCharacterMaps(Dictionary<int, byte[]> objects, TrueTypeFontInfo font,
+            string base_font_name, int type0_id, int cid_id, int desc_id, int to_unicode_id)
+        {
+            // Bước 1: Gắn độ rộng, bảng Unicode và tham chiếu chéo để ký tự hiển thị đúng.
             string widths = font.BuildWidthsArray();
             objects[cid_id] = Encoding.ASCII.GetBytes(
                 $"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /{base_font_name} " +
@@ -407,8 +526,10 @@ public sealed class ProjectPdfReportService
                 $"/Encoding /Identity-H /DescendantFonts [{cid_id} 0 R] /ToUnicode {to_unicode_id} 0 R >>");
         }
 
+        // TƯ DUY: Nhận mô tả và nội dung, trả về đối tượng luồng PDF.
         private static byte[] BuildStreamObject(string dict_header, byte[] payload)
         {
+            // Bước 1: Ghi cú pháp bao quanh phần byte của luồng.
             using var ms = new MemoryStream();
             byte[] head = Encoding.ASCII.GetBytes(dict_header + "\nstream\n");
             byte[] tail = Encoding.ASCII.GetBytes("\nendstream");
@@ -418,8 +539,10 @@ public sealed class ProjectPdfReportService
             return ms.ToArray();
         }
 
+        // TƯ DUY: Nhận dữ liệu và trả về luồng đã nén Zlib.
         private static byte[] CompressZlib(byte[] data)
         {
+            // Bước 1: Nén toàn bộ dữ liệu bằng kiểu nén khai báo trong PDF.
             using var output = new MemoryStream();
             using (var zlib = new ZLibStream(output, CompressionLevel.Optimal, leaveOpen: true))
                 zlib.Write(data, 0, data.Length);
@@ -427,6 +550,7 @@ public sealed class ProjectPdfReportService
         }
     }
 
+    // Đọc phông TrueType và cung cấp kích thước, mã glyph cho bộ vẽ PDF.
     private sealed class TrueTypeFontInfo
     {
         public required byte[] RawFontBytes { get; init; }
@@ -439,48 +563,27 @@ public sealed class ProjectPdfReportService
 
         private readonly Dictionary<ushort, char> _used_glyph_unicode = new() { [0] = '\0' };
 
+        // TƯ DUY: Nhận đường dẫn phông TrueType và trả về thông tin cần để vẽ chữ.
         public static TrueTypeFontInfo Load(string font_path)
         {
+            // Bước 1: Đọc vị trí các bảng và kích thước ký tự từ tệp phông.
             byte[] data = File.ReadAllBytes(font_path);
             var tables = ReadTableOffsets(data);
 
-            int head = tables["head"];
-            int units_per_em = ReadUInt16(data, head + 18);
-
-            int hhea = tables["hhea"];
-            int ascent = ScaleMetric(ReadInt16(data, hhea + 4), units_per_em);
-            int descent = ScaleMetric(ReadInt16(data, hhea + 6), units_per_em);
-            int num_hmetrics = ReadUInt16(data, hhea + 34);
+            (int units_per_em, int ascent, int descent, int num_hmetrics) = ReadFontMetrics(data, tables);
 
             int maxp = tables["maxp"];
             int num_glyphs = ReadUInt16(data, maxp + 4);
 
-            int hmtx = tables["hmtx"];
-            ushort[] advance_widths = new ushort[num_glyphs];
-            ushort last_aw = 500;
-            for (int g = 0; g < num_glyphs; g++)
-            {
-                if (g < num_hmetrics)
-                {
-                    last_aw = ReadUInt16(data, hmtx + g * 4);
-                    advance_widths[g] = last_aw;
-                }
-                else
-                {
-                    advance_widths[g] = last_aw;
-                }
-            }
+            ushort[] advance_widths = ReadAdvanceWidths(data, tables["hmtx"], num_glyphs, num_hmetrics);
 
             Dictionary<char, ushort> char_to_glyph = ParseUnicodeCmap(data, tables["cmap"]);
-            string raw_name = Path.GetFileNameWithoutExtension(font_path);
-            var safe_name = new StringBuilder("VietFont_");
-            foreach (char ch in raw_name)
-                safe_name.Append(char.IsLetterOrDigit(ch) ? ch : '_');
+            string safe_name = BuildFontName(font_path);
 
             return new TrueTypeFontInfo
             {
                 RawFontBytes = data,
-                PdfFontName = safe_name.ToString(),
+                PdfFontName = safe_name,
                 UnitsPerEm = units_per_em,
                 Ascent = ascent,
                 Descent = descent,
@@ -489,8 +592,10 @@ public sealed class ProjectPdfReportService
             };
         }
 
+        // TƯ DUY: Nhận chuỗi và cỡ chữ, trả về độ rộng khi vẽ.
         public float MeasureWidth(string text, float font_size)
         {
+            // Bước 1: Cộng độ rộng của từng glyph ở cỡ chữ đã chọn.
             float total = 0f;
             foreach (char ch in text)
             {
@@ -503,8 +608,10 @@ public sealed class ProjectPdfReportService
             return total;
         }
 
+        // TƯ DUY: Nhận chuỗi và trả về mã glyph dạng thập lục phân.
         public string EncodeTextAsHexGlyphIds(string text)
         {
+            // Bước 1: Ghi các glyph đã dùng để hỗ trợ ánh xạ lại sang Unicode.
             var sb = new StringBuilder(text.Length * 4);
             foreach (char ch in text)
             {
@@ -515,8 +622,10 @@ public sealed class ProjectPdfReportService
             return sb.ToString();
         }
 
+        // TƯ DUY: Trả về danh sách độ rộng của các glyph dùng trong PDF.
         public string BuildWidthsArray()
         {
+            // Bước 1: Giữ thứ tự mã glyph để trình đọc tra đúng độ rộng.
             var sb = new StringBuilder();
             var sorted_gids = new List<ushort>(_used_glyph_unicode.Keys);
             sorted_gids.Sort();
@@ -530,8 +639,10 @@ public sealed class ProjectPdfReportService
             return sb.ToString();
         }
 
+        // TƯ DUY: Trả về bảng quy đổi từ mã glyph sang ký tự Unicode.
         public string BuildToUnicodeCMap()
         {
+            // Bước 1: Gom các ký tự đã xuất rồi chia thành khối ánh xạ.
             var pairs = new List<(ushort Gid, char Unicode)>();
             foreach (KeyValuePair<ushort, char> kvp in _used_glyph_unicode)
             {
@@ -551,18 +662,7 @@ public sealed class ProjectPdfReportService
             sb.AppendLine("<0000> <FFFF>");
             sb.AppendLine("endcodespacerange");
 
-            // PDF quy định mỗi khối beginbfchar tối đa 100 mục.
-            for (int start = 0; start < pairs.Count; start += 100)
-            {
-                int batch_count = Math.Min(100, pairs.Count - start);
-                sb.AppendLine($"{batch_count} beginbfchar");
-                for (int i = 0; i < batch_count; i++)
-                {
-                    (ushort gid, char ch) = pairs[start + i];
-                    sb.AppendLine($"<{gid:X4}> <{(ushort)ch:X4}>");
-                }
-                sb.AppendLine("endbfchar");
-            }
+            WriteUnicodePairs(sb, pairs);
 
             sb.AppendLine("endcmap");
             sb.AppendLine("CMapName currentdict /CMap defineresource pop");
@@ -571,8 +671,10 @@ public sealed class ProjectPdfReportService
             return sb.ToString();
         }
 
+        // TƯ DUY: Nhận ký tự và trả về mã glyph trong phông.
         private ushort ResolveGlyph(char ch)
         {
+            // Bước 1: Tìm ký tự trong cmap và dùng giá trị dự phòng nếu thiếu.
             if (CharToGlyph.TryGetValue(ch, out ushort gid))
                 return gid;
             if (CharToGlyph.TryGetValue('?', out ushort fallback))
@@ -580,8 +682,10 @@ public sealed class ProjectPdfReportService
             return 0;
         }
 
+        // TƯ DUY: Nhận dữ liệu phông, trả về vị trí các bảng theo tên.
         private static Dictionary<string, int> ReadTableOffsets(byte[] data)
         {
+            // Bước 1: Đọc mục thư mục bảng theo đúng thứ tự trong tệp.
             int num_tables = ReadUInt16(data, 4);
             var map = new Dictionary<string, int>(num_tables, StringComparer.Ordinal);
             for (int i = 0; i < num_tables; i++)
@@ -594,8 +698,103 @@ public sealed class ProjectPdfReportService
             return map;
         }
 
+        // TƯ DUY: Nhận dữ liệu phông và vị trí cmap, trả về ánh xạ ký tự sang glyph.
         private static Dictionary<char, ushort> ParseUnicodeCmap(byte[] data, int cmap_offset)
         {
+            // Bước 1: Chọn bảng Unicode rồi đọc các đoạn ánh xạ.
+            int table = FindUnicodeSubtable(data, cmap_offset);
+            int seg_count = ReadUInt16(data, table + 6) / 2;
+            int end_code_pos = table + 14;
+            int start_code_pos = end_code_pos + (seg_count * 2) + 2;
+            int id_delta_pos = start_code_pos + (seg_count * 2);
+            int id_range_offset_pos = id_delta_pos + (seg_count * 2);
+
+            var map = new Dictionary<char, ushort>();
+            for (int seg = 0; seg < seg_count; seg++)
+            {
+                ushort end_code = ReadUInt16(data, end_code_pos + seg * 2);
+                ushort start_code = ReadUInt16(data, start_code_pos + seg * 2);
+                short id_delta = ReadInt16(data, id_delta_pos + seg * 2);
+                ushort id_range_offset = ReadUInt16(data, id_range_offset_pos + seg * 2);
+
+                if (start_code == 0xFFFF && end_code == 0xFFFF)
+                    break;
+
+                AddSegmentGlyphs(data, map, start_code, end_code, id_delta, id_range_offset,
+                    id_range_offset_pos + seg * 2);
+            }
+            return map;
+        }
+
+        // TƯ DUY: Nhận bảng độ rộng phông và trả về độ rộng theo mã glyph.
+        // TƯ DUY: Nhận các bảng phông, trả về đơn vị, chiều cao và số mục độ rộng.
+        private static (int, int, int, int) ReadFontMetrics(byte[] data, Dictionary<string, int> tables)
+        {
+            // Bước 1: Đọc đơn vị và tỷ lệ của phông trước khi quy đổi chiều cao.
+            int head = tables["head"];
+            int units_per_em = ReadUInt16(data, head + 18);
+
+            int hhea = tables["hhea"];
+            int ascent = ScaleMetric(ReadInt16(data, hhea + 4), units_per_em);
+            int descent = ScaleMetric(ReadInt16(data, hhea + 6), units_per_em);
+            int num_hmetrics = ReadUInt16(data, hhea + 34);
+            return (units_per_em, ascent, descent, num_hmetrics);
+        }
+
+        // TƯ DUY: Nhận bảng độ rộng phông và trả về độ rộng theo mã glyph.
+        private static ushort[] ReadAdvanceWidths(byte[] data, int hmtx, int num_glyphs, int num_hmetrics)
+        {
+            // Bước 1: Dùng lại độ rộng cuối cho các glyph không có mục riêng.
+            ushort[] advance_widths = new ushort[num_glyphs];
+            ushort last_aw = 500;
+            for (int g = 0; g < num_glyphs; g++)
+            {
+                if (g < num_hmetrics)
+                {
+                    last_aw = ReadUInt16(data, hmtx + g * 4);
+                    advance_widths[g] = last_aw;
+                }
+                else
+                {
+                    advance_widths[g] = last_aw;
+                }
+            }
+            return advance_widths;
+        }
+
+        // TƯ DUY: Nhận đường dẫn phông và trả về tên an toàn để ghi trong PDF.
+        private static string BuildFontName(string font_path)
+        {
+            // Bước 1: Giữ ký tự chữ và số trong tên file, thay ký tự khác bằng gạch dưới.
+            string raw_name = Path.GetFileNameWithoutExtension(font_path);
+            var safe_name = new StringBuilder("VietFont_");
+            foreach (char ch in raw_name)
+                safe_name.Append(char.IsLetterOrDigit(ch) ? ch : '_');
+            return safe_name.ToString();
+        }
+
+        // TƯ DUY: Nhận bộ ghi và các cặp glyph, ghi khối ánh xạ ký tự Unicode.
+        private static void WriteUnicodePairs(StringBuilder sb, List<(ushort Gid, char Unicode)> pairs)
+        {
+            // Bước 1: Chia mỗi khối tối đa 100 mục theo định dạng bảng ánh xạ PDF.
+            // PDF quy định mỗi khối beginbfchar tối đa 100 mục.
+            for (int start = 0; start < pairs.Count; start += 100)
+            {
+                int batch_count = Math.Min(100, pairs.Count - start);
+                sb.AppendLine($"{batch_count} beginbfchar");
+                for (int i = 0; i < batch_count; i++)
+                {
+                    (ushort gid, char ch) = pairs[start + i];
+                    sb.AppendLine($"<{gid:X4}> <{(ushort)ch:X4}>");
+                }
+                sb.AppendLine("endbfchar");
+            }
+        }
+
+        // TƯ DUY: Nhận dữ liệu phông và vị trí cmap, trả về vị trí bảng Unicode phù hợp.
+        private static int FindUnicodeSubtable(byte[] data, int cmap_offset)
+        {
+            // Bước 1: Ưu tiên bảng Windows, nếu thiếu thì dùng bảng Unicode dự phòng.
             int num_subtables = ReadUInt16(data, cmap_offset + 2);
             int selected_format4_offset = -1;
             int fallback_format4_offset = -1;
@@ -620,56 +819,60 @@ public sealed class ProjectPdfReportService
             int table = selected_format4_offset >= 0 ? selected_format4_offset : fallback_format4_offset;
             if (table < 0)
                 throw new InvalidOperationException("Font TrueType không có bảng cmap Format 4 Unicode.");
-
-            int seg_count = ReadUInt16(data, table + 6) / 2;
-            int end_code_pos = table + 14;
-            int start_code_pos = end_code_pos + (seg_count * 2) + 2;
-            int id_delta_pos = start_code_pos + (seg_count * 2);
-            int id_range_offset_pos = id_delta_pos + (seg_count * 2);
-
-            var map = new Dictionary<char, ushort>();
-            for (int seg = 0; seg < seg_count; seg++)
-            {
-                ushort end_code = ReadUInt16(data, end_code_pos + seg * 2);
-                ushort start_code = ReadUInt16(data, start_code_pos + seg * 2);
-                short id_delta = ReadInt16(data, id_delta_pos + seg * 2);
-                ushort id_range_offset = ReadUInt16(data, id_range_offset_pos + seg * 2);
-
-                if (start_code == 0xFFFF && end_code == 0xFFFF)
-                    break;
-
-                for (int code = start_code; code <= end_code; code++)
-                {
-                    ushort glyph_id;
-                    if (id_range_offset == 0)
-                    {
-                        glyph_id = unchecked((ushort)(code + id_delta));
-                    }
-                    else
-                    {
-                        int range_slot = id_range_offset_pos + seg * 2;
-                        int glyph_addr = range_slot + id_range_offset + (code - start_code) * 2;
-                        ushort raw_gid = ReadUInt16(data, glyph_addr);
-                        glyph_id = raw_gid == 0 ? (ushort)0 : unchecked((ushort)(raw_gid + id_delta));
-                    }
-
-                    if (glyph_id != 0)
-                        map[(char)code] = glyph_id;
-                }
-            }
-            return map;
+            return table;
         }
 
+        // TƯ DUY: Nhận một đoạn cmap và điền các mã glyph tìm được vào ánh xạ ký tự.
+        private static void AddSegmentGlyphs(byte[] data, Dictionary<char, ushort> map,
+            int start_code, int end_code, short id_delta, ushort id_range_offset, int rangeSlot)
+        {
+            // Bước 1: Dùng độ lệch trực tiếp hoặc đọc glyph từ bảng theo loại đoạn.
+            for (int code = start_code; code <= end_code; code++)
+            {
+                ushort glyph_id;
+                if (id_range_offset == 0)
+                {
+                    glyph_id = unchecked((ushort)(code + id_delta));
+                }
+                else
+                {
+                    int range_slot = rangeSlot;
+                    int glyph_addr = range_slot + id_range_offset + (code - start_code) * 2;
+                    ushort raw_gid = ReadUInt16(data, glyph_addr);
+                    glyph_id = raw_gid == 0 ? (ushort)0 : unchecked((ushort)(raw_gid + id_delta));
+                }
+
+                if (glyph_id != 0)
+                    map[(char)code] = glyph_id;
+            }
+        }
+
+        // TƯ DUY: Nhận chỉ số phông và số đơn vị em, trả về giá trị được quy đổi.
         private static int ScaleMetric(int value, int units_per_em)
-            => (int)Math.Round(value * 1000.0 / units_per_em);
+        {
+            // Bước 1: Quy về thang đo 1000 đơn vị dùng trong PDF.
+            return (int)Math.Round(value * 1000.0 / units_per_em);
+        }
 
+        // TƯ DUY: Nhận dữ liệu và offset, trả về số 16 bit không dấu.
         private static ushort ReadUInt16(byte[] data, int pos)
-            => (ushort)((data[pos] << 8) | data[pos + 1]);
+        {
+            // Bước 1: Đọc theo thứ tự byte của TrueType.
+            return (ushort)((data[pos] << 8) | data[pos + 1]);
+        }
 
+        // TƯ DUY: Nhận dữ liệu và offset, trả về số 16 bit có dấu.
         private static short ReadInt16(byte[] data, int pos)
-            => unchecked((short)((data[pos] << 8) | data[pos + 1]));
+        {
+            // Bước 1: Diễn giải dấu theo cách biểu diễn của TrueType.
+            return unchecked((short)((data[pos] << 8) | data[pos + 1]));
+        }
 
+        // TƯ DUY: Nhận dữ liệu và offset, trả về số 32 bit không dấu.
         private static uint ReadUInt32(byte[] data, int pos)
-            => ((uint)data[pos] << 24) | ((uint)data[pos + 1] << 16) | ((uint)data[pos + 2] << 8) | data[pos + 3];
+        {
+            // Bước 1: Ghép bốn byte theo thứ tự của TrueType.
+            return ((uint)data[pos] << 24) | ((uint)data[pos + 1] << 16) | ((uint)data[pos + 2] << 8) | data[pos + 3];
+        }
     }
 }

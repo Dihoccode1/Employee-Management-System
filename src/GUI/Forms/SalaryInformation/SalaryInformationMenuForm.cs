@@ -10,10 +10,13 @@ using GUI.Forms.SalaryInformation.SeniorityAllowanceRules;
 
 namespace GUI.Forms.SalaryInformation;
 
+// Mở các màn hình chấm công, phụ cấp, thưởng và lương từ MainForm.cs.
 internal sealed class SalaryInformationMenuForm : Form
 {
+    // TƯ DUY: Nhận cấu hình và service nhân viên để mở các chức năng lương.
     public SalaryInformationMenuForm(string connection_string, EmployeeService employee_service)
     {
+        // Bước 1: Tạo menu và gắn cách mở từng màn hình theo cấu hình đã truyền.
         var service = ServiceFactory.CreateSalaryInformationService(connection_string);
         Text = "Thông tin lương";
         StartPosition = FormStartPosition.CenterParent;
@@ -37,8 +40,10 @@ internal sealed class SalaryInformationMenuForm : Form
         Controls.Add(layout);
     }
 
+    // TƯ DUY: Nhận nội dung cùng thao tác và thêm nút vào giao diện.
     private void AddItem(TableLayoutPanel layout, string label, Func<Form> create_form)
     {
+        // Bước 1: Gắn sự kiện để thao tác chạy khi người dùng bấm.
         var button = new Button { Text = label, Dock = DockStyle.Fill, Margin = new Padding(6) };
         button.Click += (_, _) =>
         {

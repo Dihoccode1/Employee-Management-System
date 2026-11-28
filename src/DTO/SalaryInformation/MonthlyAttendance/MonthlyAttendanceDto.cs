@@ -1,5 +1,6 @@
 namespace DTO.SalaryInformation.MonthlyAttendance;
 
+// Mang dữ liệu chấm công theo tháng giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed record MonthlyAttendanceDto
 {
     public int Id { get; init; }

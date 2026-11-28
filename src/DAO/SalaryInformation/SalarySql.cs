@@ -5,13 +5,25 @@ using Microsoft.Data.SqlClient;
 namespace DAO.SalaryInformation;
 
 // Chỉ nhận câu SQL cố định từ DAO. Mọi giá trị người dùng đều truyền bằng tham số.
-internal sealed class SalarySql(MyConnection connection_factory)
+// Đọc hoặc ghi dữ liệu lương và chấm công cho các DAO nhóm SalaryInformation. MyConnection.cs cung cấp kết nối.
+internal sealed class SalarySql
 {
+    private readonly MyConnection _connectionFactory;
+
+    // TƯ DUY: Nhận đối tượng tạo kết nối để khởi tạo lớp truy cập dữ liệu.
+    public SalarySql(MyConnection connection_factory)
+    {
+        // Bước 1: Lưu nguồn tạo kết nối để dùng cho từng truy vấn.
+        _connectionFactory = connection_factory;
+    }
+
+    // TƯ DUY: Nhận thông tin câu truy vấn và trả về các dòng kết quả.
     public async Task<List<T>> ReadAsync<T>(string sql, Func<SqlDataReader, T> read_item,
         Action<SqlCommand>? bind = null)
     {
+        // Bước 1: Dùng kết nối riêng và đọc tuần tự các dòng SQL trả về.
         var items = new List<T>();
-        await using var connection = connection_factory.CreateConnection();
+        await using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -24,9 +36,11 @@ internal sealed class SalarySql(MyConnection connection_factory)
         return items;
     }
 
+    // TƯ DUY: Nhận dữ liệu bản ghi, trả về kết quả lưu hoặc báo lỗi.
     public async Task<int> SaveAsync(string sql, Action<SqlCommand> bind)
     {
-        await using var connection = connection_factory.CreateConnection();
+        // Bước 1: Kiểm tra dữ liệu hoặc chuẩn bị tham số trước khi ghi.
+        await using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;
@@ -45,9 +59,11 @@ internal sealed class SalarySql(MyConnection connection_factory)
         }
     }
 
+    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa bản ghi.
     public async Task DeleteAsync(string sql, int id)
     {
-        await using var connection = connection_factory.CreateConnection();
+        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
+        await using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = sql;

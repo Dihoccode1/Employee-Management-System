@@ -2,7 +2,8 @@
 
 namespace DTO.HumanResources.Employees;
 
-/// <summary>Hồ sơ nhân viên đồng bộ cả khóa Id (liên kết FK) và EmployeeCode (mã nghiệp vụ) cùng các thuộc tính ERD.</summary>
+// Lưu hồ sơ nhân viên để EmployeeDao.cs, EmployeeService.cs và các màn hình
+// nhân viên trao đổi cùng một bộ dữ liệu. EmployeeExcelService.cs cũng dùng lớp này khi đọc và ghi Excel.
 public sealed class EmployeeDto
 {
     public int Id { get; set; }
@@ -26,35 +27,78 @@ public sealed class EmployeeDto
     public decimal CurrentBaseSalary { get; set; }
     public string? Degree { get; set; }
 
-    /// <summary>Đồng bộ qua lại giữa Họ/Tên (theo ERD) và Họ tên đầy đủ (dùng cho Dự án/Chấm công).</summary>
+    // TƯ DUY: Dùng họ, tên và họ tên đầy đủ của hồ sơ để đồng bộ cả ba trường.
+    // Hàm cập nhật trực tiếp hồ sơ, không nhận tham số và không trả về giá trị.
     public void SynchronizeNameFields()
     {
-        LastName = LastName?.Trim() ?? string.Empty;
-        FirstName = FirstName?.Trim() ?? string.Empty;
-        FullName = FullName?.Trim() ?? string.Empty;
+        // Bước 1: Chuẩn hóa cả ba trường trước khi xác định người dùng đã nhập phần nào.
+        LastName = TrimNamePart(LastName);
+        FirstName = TrimNamePart(FirstName);
+        FullName = TrimNamePart(FullName);
 
-        // Nếu người dùng nhập Họ + Tên thì tự ghép FullName tương ứng.
-        if (!string.IsNullOrEmpty(LastName) || !string.IsNullOrEmpty(FirstName))
+        // Bước 2: Ưu tiên họ hoặc tên đã nhập để tạo họ tên đầy đủ.
+        if (LastName.Length > 0 || FirstName.Length > 0)
         {
-            FullName = string.Join(" ", new[] { LastName, FirstName }
-                .Where(part => !string.IsNullOrWhiteSpace(part)));
+            FullName = CombineNameParts(LastName, FirstName);
             return;
         }
 
-        // Ngược lại, nếu chỉ truyền FullName (từ API/module khác) thì tách thành Họ và Tên.
-        if (!string.IsNullOrEmpty(FullName))
+        // Bước 3: Nếu chỉ có họ tên đầy đủ, dùng trường này để điền họ và tên.
+        if (FullName.Length > 0)
         {
-            int last_space = FullName.LastIndexOf(' ');
-            if (last_space > 0)
-            {
-                LastName = FullName[..last_space].Trim();
-                FirstName = FullName[(last_space + 1)..].Trim();
-            }
-            else
-            {
-                LastName = string.Empty;
-                FirstName = FullName;
-            }
+            SplitFullName();
         }
+    }
+
+    // TƯ DUY: Nhận một phần của họ tên và trả về chuỗi đã bỏ khoảng trắng ở hai đầu.
+    private static string TrimNamePart(string? namePart)
+    {
+        // Bước 1: Dùng chuỗi rỗng nếu đầu vào không có giá trị.
+        if (namePart == null)
+        {
+            return string.Empty;
+        }
+
+        // Bước 2: Bỏ khoảng trắng ở hai đầu để giữ nguyên nội dung bên trong.
+        return namePart.Trim();
+    }
+
+    // TƯ DUY: Nhận họ và tên đã chuẩn hóa, trả về họ tên đầy đủ.
+    private static string CombineNameParts(string lastName, string firstName)
+    {
+        // Bước 1: Nếu thiếu họ, trả về tên để tránh thêm khoảng trắng thừa.
+        if (lastName.Length == 0)
+        {
+            return firstName;
+        }
+
+        // Bước 2: Nếu thiếu tên, trả về phần họ đã nhập.
+        if (firstName.Length == 0)
+        {
+            return lastName;
+        }
+
+        // Bước 3: Khi có đủ hai phần, nối chúng bằng một dấu cách.
+        return lastName + " " + firstName;
+    }
+
+    // TƯ DUY: Dùng họ tên đầy đủ đã chuẩn hóa trong hồ sơ để điền họ và tên.
+    // Hàm cập nhật hai trường này trực tiếp, không nhận tham số và không trả về giá trị.
+    private void SplitFullName()
+    {
+        // Bước 1: Tìm dấu cách cuối cùng vì phần họ có thể gồm nhiều từ.
+        int lastSpaceIndex = FullName.LastIndexOf(' ');
+
+        // Bước 2: Nếu không có dấu cách phân tách, dùng toàn bộ chuỗi làm tên.
+        if (lastSpaceIndex <= 0)
+        {
+            LastName = string.Empty;
+            FirstName = FullName;
+            return;
+        }
+
+        // Bước 3: Tách ở dấu cách cuối và bỏ khoảng trắng thừa ở hai đầu mỗi phần.
+        LastName = FullName.Substring(0, lastSpaceIndex).Trim();
+        FirstName = FullName.Substring(lastSpaceIndex + 1).Trim();
     }
 }

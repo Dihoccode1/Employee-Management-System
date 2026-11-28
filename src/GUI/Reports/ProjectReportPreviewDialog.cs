@@ -6,13 +6,16 @@ using DTO.Statistics;
 namespace GUI.Reports;
 
 /// <summary>Hộp thoại xem trước tóm tắt báo cáo thống kê dự án và xuất ra tệp PDF [D7].</summary>
+// Hiển thị nội dung xem trước và dùng ProjectPdfReportService.cs để lưu báo cáo.
 public sealed class ProjectReportPreviewDialog : Form
 {
     private readonly ProjectStatisticsSummaryDto _summary;
     private readonly ProjectPdfReportService _pdf_service;
 
+    // TƯ DUY: Nhận bản thống kê và service xuất PDF để dựng cửa sổ xem trước.
     public ProjectReportPreviewDialog(ProjectStatisticsSummaryDto summary, ProjectPdfReportService pdf_service)
     {
+        // Bước 1: Giữ bản thống kê để nội dung xem trước và tệp xuất dùng cùng dữ liệu.
         _summary = summary;
         _pdf_service = pdf_service;
 
@@ -32,29 +35,16 @@ public sealed class ProjectReportPreviewDialog : Form
             Text = BuildPreviewText(_summary)
         };
 
-        var bottom_panel = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Bottom,
-            Height = 46,
-            FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(8)
-        };
-
-        var close_button = new Button { Text = "Đóng", AutoSize = true };
-        close_button.Click += (_, _) => Close();
-
-        var export_button = new Button { Text = "Lưu tệp PDF...", AutoSize = true };
-        export_button.Click += (_, _) => ExportPdf();
-
-        bottom_panel.Controls.Add(close_button);
-        bottom_panel.Controls.Add(export_button);
+        FlowLayoutPanel bottom_panel = BuildButtons();
 
         Controls.Add(preview_box);
         Controls.Add(bottom_panel);
     }
 
+    // TƯ DUY: Cho người dùng xem trước hoặc chọn nơi lưu báo cáo PDF.
     private void ExportPdf()
     {
+        // Bước 1: Chỉ dùng dữ liệu thống kê hiện có và đường dẫn người dùng xác nhận.
         using var dialog = new SaveFileDialog
         {
             Filter = "PDF Document (*.pdf)|*.pdf",
@@ -75,8 +65,10 @@ public sealed class ProjectReportPreviewDialog : Form
         }
     }
 
+    // TƯ DUY: Tạo phần nội dung văn bản cho cửa sổ xem trước.
     private static string BuildPreviewText(ProjectStatisticsSummaryDto summary)
     {
+        // Bước 1: Hiển thị số liệu theo từng phần và giữ định dạng tiền.
         var sb = new StringBuilder();
         sb.AppendLine("BÁO CÁO THỐNG KÊ DỰ ÁN THEO KỲ");
         sb.AppendLine($"Kỳ lọc: {summary.PeriodTitle}");
@@ -91,8 +83,10 @@ public sealed class ProjectReportPreviewDialog : Form
         return sb.ToString();
     }
 
+    // TƯ DUY: Tạo phần nội dung văn bản cho cửa sổ xem trước.
     private static void AppendSection(StringBuilder sb, string title, IReadOnlyList<ProjectStatisticsRowDto> rows, decimal total)
     {
+        // Bước 1: Hiển thị số liệu theo từng phần và giữ định dạng tiền.
         sb.AppendLine(title);
         sb.AppendLine(new string('-', 68));
         if (rows.Count == 0)
@@ -106,5 +100,28 @@ public sealed class ProjectReportPreviewDialog : Form
         }
         sb.AppendLine($"  => TỔNG CỘNG: {total.ToString("N0", CultureInfo.InvariantCulture)} VNĐ");
         sb.AppendLine();
+    }
+
+    // TƯ DUY: Trả về hàng nút xem trước và lưu PDF.
+    private FlowLayoutPanel BuildButtons()
+    {
+        // Bước 1: Gắn nút đóng và nút chọn đường dẫn lưu báo cáo.
+        var bottom_panel = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 46,
+            FlowDirection = FlowDirection.RightToLeft,
+            Padding = new Padding(8)
+        };
+
+        var close_button = new Button { Text = "Đóng", AutoSize = true };
+        close_button.Click += (_, _) => Close();
+
+        var export_button = new Button { Text = "Lưu tệp PDF...", AutoSize = true };
+        export_button.Click += (_, _) => ExportPdf();
+
+        bottom_panel.Controls.Add(close_button);
+        bottom_panel.Controls.Add(export_button);
+        return bottom_panel;
     }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
@@ -8,43 +8,69 @@ using DTO.HumanResources.Positions;
 
 namespace BUS.HumanResources.Positions;
 
-public sealed class PositionService(IPositionDao dao)
+// Xử lý nghiệp vụ chức vụ cho PositionForm.cs, truy cập dữ liệu qua lớp DAO tương ứng.
+public sealed class PositionService
 {
-    public Task<List<PositionDto>> GetAllAsync(CancellationToken cancellation_token = default)
-        => dao.GetAllAsync(cancellation_token);
+    private readonly PositionDao _dataAccess;
 
+    // TƯ DUY: Nhận đối tượng truy cập dữ liệu để khởi tạo service.
+    public PositionService(PositionDao dao)
+    {
+        // Bước 1: Giữ DAO để các thao tác nghiệp vụ dùng chung.
+        _dataAccess = dao;
+    }
+
+    // TƯ DUY: Trả về danh sách chức vụ đã lưu.
+    public Task<List<PositionDto>> GetAllAsync(CancellationToken cancellation_token = default)
+    {
+        // Bước 1: Đọc dữ liệu từ nguồn hiện tại rồi chuyển cho nơi gọi.
+        return _dataAccess.GetAllAsync(cancellation_token);
+    }
+
+    // TƯ DUY: Nhận hồ sơ để thêm chức vụ và trả về kết quả ghi.
     public async Task<string> AddAsync(PositionDto item, CancellationToken cancellation_token = default)
     {
+        // Bước 1: Chuẩn bị thuộc tính của hồ sơ mới trước khi ghi.
         ValidateAndNormalize(item);
-        if (await dao.ExistsAsync(item.Code, cancellation_token))
+        if (await _dataAccess.ExistsAsync(item.Code, cancellation_token))
             throw new InvalidOperationException($"Mã chức vụ '{item.Code}' đã tồn tại. Vui lòng nhập mã khác.");
 
-        await dao.InsertAsync(item, cancellation_token);
+        await _dataAccess.InsertAsync(item, cancellation_token);
         return item.Code;
     }
 
+    // TƯ DUY: Nhận hồ sơ cần sửa và hoàn tất cập nhật chức vụ.
     public async Task<string> UpdateAsync(PositionDto item, CancellationToken cancellation_token = default)
     {
+        // Bước 1: Dùng mã của hồ sơ để xác định bản ghi cần cập nhật.
         ValidateAndNormalize(item);
-        if (!await dao.ExistsAsync(item.Code, cancellation_token))
+        if (!await _dataAccess.ExistsAsync(item.Code, cancellation_token))
             throw new InvalidOperationException($"Không tìm thấy chức vụ '{item.Code}' để cập nhật.");
 
-        await dao.UpdateAsync(item, cancellation_token);
+        await _dataAccess.UpdateAsync(item, cancellation_token);
         return item.Code;
     }
 
+    // TƯ DUY: Nhận dữ liệu chức vụ, trả về kết quả lưu hoặc báo lỗi.
     public Task<string> SaveAsync(PositionDto item, bool is_edit_mode = false, CancellationToken cancellation_token = default)
-        => is_edit_mode ? UpdateAsync(item, cancellation_token) : AddAsync(item, cancellation_token);
-
-    public Task DeleteAsync(string code, CancellationToken cancellation_token = default)
     {
-        if (string.IsNullOrWhiteSpace(code))
-            throw new ArgumentException("Vui lòng chọn mã chức vụ cần xóa.");
-        return dao.DeleteAsync(code.Trim(), cancellation_token);
+        // Bước 1: Kiểm tra dữ liệu hoặc chuẩn bị tham số trước khi ghi.
+        return is_edit_mode ? UpdateAsync(item, cancellation_token) : AddAsync(item, cancellation_token);
     }
 
+    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa chức vụ.
+    public Task DeleteAsync(string code, CancellationToken cancellation_token = default)
+    {
+        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
+        if (string.IsNullOrWhiteSpace(code))
+            throw new ArgumentException("Vui lòng chọn mã chức vụ cần xóa.");
+        return _dataAccess.DeleteAsync(code.Trim(), cancellation_token);
+    }
+
+    // TƯ DUY: Nhận danh sách và điều kiện, trả về các chức vụ phù hợp.
     public ArrayList Search(ArrayList source, string? term)
     {
+        // Bước 1: Duyệt dữ liệu nguồn và giữ những dòng đáp ứng điều kiện.
         var result = new ArrayList();
         string keyword = term?.Trim() ?? string.Empty;
         foreach (object? obj in source)
@@ -63,8 +89,10 @@ public sealed class PositionService(IPositionDao dao)
         return result;
     }
 
+    // TƯ DUY: Nhận hồ sơ chức vụ, chuẩn hóa và báo lỗi nếu vi phạm quy tắc.
     private static void ValidateAndNormalize(PositionDto item)
     {
+        // Bước 1: Chuẩn hóa các trường trước khi kiểm tra các giới hạn.
         ArgumentNullException.ThrowIfNull(item);
         item.Code = item.Code?.Trim() ?? string.Empty;
         item.Name = item.Name?.Trim() ?? string.Empty;

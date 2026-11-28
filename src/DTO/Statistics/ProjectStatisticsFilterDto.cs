@@ -3,6 +3,7 @@ using System;
 namespace DTO.Statistics;
 
 /// <summary>Tiêu chí lọc theo kỳ và nhóm tổng hợp cho thống kê dự án.</summary>
+// Mang kỳ và tiêu chí thống kê từ ProjectStatisticsForm.cs sang ProjectStatisticsService.cs.
 public sealed class ProjectStatisticsFilterDto
 {
     /// <summary>ALL | DATE_RANGE | MONTH | QUARTER | YEAR</summary>

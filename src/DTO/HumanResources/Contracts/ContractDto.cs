@@ -1,8 +1,9 @@
-﻿using System;
+using System;
 
 namespace DTO.HumanResources.Contracts;
 
 /// <summary>Hợp đồng lao động theo ERD (giữ liên kết EmployeeId và EmployeeCode).</summary>
+// Mang dữ liệu hợp đồng giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed class ContractDto
 {
     public int Id { get; set; }

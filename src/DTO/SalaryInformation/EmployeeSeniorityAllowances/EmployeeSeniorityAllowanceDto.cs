@@ -1,5 +1,6 @@
 namespace DTO.SalaryInformation.EmployeeSeniorityAllowances;
 
+// Mang dữ liệu phụ cấp thâm niên của nhân viên giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed record EmployeeSeniorityAllowanceDto
 {
     public int Id { get; init; }

@@ -1,6 +1,7 @@
 namespace DTO.ProjectManagement.Assignments;
 
 // DTO chỉ mang dữ liệu giữa GUI, BUS và DAO.
+// Mang dữ liệu phân công giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed class AssignmentDto
 {
     // Mã do SQL Server tự sinh, người dùng không nhập.

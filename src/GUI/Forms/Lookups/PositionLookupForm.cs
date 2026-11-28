@@ -10,6 +10,7 @@ using GUI.Selection;
 namespace GUI.Forms.Lookups;
 
 /// <summary>Form tra cứu Chức vụ: lọc trên ArrayList ở BUS và trả kết quả qua biến static dùng một lần.</summary>
+// Hiển thị danh sách chức vụ để form gọi nhận lại lựa chọn qua LookupSelectionStore.cs.
 public sealed class PositionLookupForm : Form
 {
     private readonly PositionService _position_service;
@@ -23,8 +24,10 @@ public sealed class PositionLookupForm : Form
         MultiSelect = false
     };
 
+    // TƯ DUY: Nhận dữ liệu chức vụ để dựng cửa sổ tra cứu và chọn.
     public PositionLookupForm(PositionService position_service, List<PositionDto> positions)
     {
+        // Bước 1: Chuẩn bị vùng tìm kiếm, các cột và thao tác xác nhận lựa chọn.
         _position_service = position_service;
         _positions = new ArrayList(positions);
         // Xóa lựa chọn cũ mỗi lần mở lại form tra cứu.
@@ -53,10 +56,17 @@ public sealed class PositionLookupForm : Form
     }
 
     /// <summary>Form gọi lấy đối tượng chức vụ đã chọn một lần rồi xóa biến static.</summary>
-    public static PositionDto? TakeSelection() => LookupSelectionStore.TakePosition();
+    // TƯ DUY: Trả về mục đã chọn để màn hình gọi tiếp tục xử lý.
+    public static PositionDto? TakeSelection()
+    {
+        // Bước 1: Lấy lựa chọn đã lưu rồi xóa nó để lần tra cứu sau bắt đầu sạch.
+        return LookupSelectionStore.TakePosition();
+    }
 
+    // TƯ DUY: Xác nhận mục đang chọn và trả kết quả về màn hình đã mở cửa sổ.
     private void ConfirmSelection()
     {
+        // Bước 1: Lấy đối tượng của dòng đang chọn trước khi đóng hộp thoại.
         if (_position_list.SelectedItems.Count != 1)
             return;
 
@@ -64,8 +74,10 @@ public sealed class PositionLookupForm : Form
         DialogResult = DialogResult.OK;
     }
 
+    // TƯ DUY: Cập nhật danh sách hiển thị từ dữ liệu nguồn và lựa chọn hiện tại.
     private void RenderPositions()
     {
+        // Bước 1: Tạo các dòng theo thứ tự đã lọc và giữ dữ liệu gốc để xử lý khi chọn.
         _position_list.BeginUpdate();
         try
         {

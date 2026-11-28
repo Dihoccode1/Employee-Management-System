@@ -1,5 +1,6 @@
 namespace DTO.SalaryInformation.Payroll;
 
+// Mang dữ liệu bảng lương giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed record PayrollDto
 {
     public int Id { get; init; }

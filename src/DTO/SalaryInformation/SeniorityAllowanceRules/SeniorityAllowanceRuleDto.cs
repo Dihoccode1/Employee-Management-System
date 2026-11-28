@@ -1,5 +1,6 @@
 namespace DTO.SalaryInformation.SeniorityAllowanceRules;
 
+// Mang dữ liệu quy định phụ cấp thâm niên giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed record SeniorityAllowanceRuleDto
 {
     public int Id { get; init; }

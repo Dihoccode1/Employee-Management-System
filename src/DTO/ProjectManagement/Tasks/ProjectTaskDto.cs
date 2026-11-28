@@ -1,6 +1,7 @@
 namespace DTO.ProjectManagement.Tasks;
 
 // DTO chỉ mang dữ liệu giữa GUI, BUS và DAO.
+// Mang dữ liệu công việc dự án giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed class ProjectTaskDto
 {
     // Mã do SQL Server tự sinh, người dùng không nhập.

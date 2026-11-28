@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace API.Models;
 
+// Mang kỳ chấm công, phụ cấp, tiền phạt và trạng thái từ yêu cầu HTTP đến PayrollController.cs.
 public sealed record PayrollRequest
 {
     [Range(1, int.MaxValue)]

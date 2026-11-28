@@ -1,5 +1,6 @@
 namespace DTO.SalaryInformation.EmployeeRewards;
 
+// Mang dữ liệu khoản thưởng nhân viên giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed record EmployeeRewardDto
 {
     public int Id { get; init; }

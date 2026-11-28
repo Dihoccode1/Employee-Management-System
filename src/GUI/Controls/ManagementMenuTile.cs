@@ -3,13 +3,16 @@ using System.Drawing.Text;
 
 namespace GUI.Controls;
 
+// Hiển thị một mục chức năng trên trang chính của MainForm.cs.
 internal sealed class ManagementMenuTile : Button
 {
     private readonly Bitmap _icon;
     private readonly Font _label_font = new("Segoe UI", 11);
 
+    // TƯ DUY: Khởi tạo thành phần hiển thị của trang chính.
     public ManagementMenuTile(string label, string glyph, Color accent)
     {
+        // Bước 1: Đặt cấu hình control trước khi vẽ nội dung.
         _icon = CreateIcon(glyph, accent);
         Text = label;
         Font = _label_font;
@@ -32,8 +35,10 @@ internal sealed class ManagementMenuTile : Button
         Padding = new Padding(10);
     }
 
+    // TƯ DUY: Nhận mã biểu tượng và màu để tạo hình dùng cho ô chức năng.
     private static Bitmap CreateIcon(string glyph, Color accent)
     {
+        // Bước 1: Vẽ ký tự biểu tượng từ phông đã chọn.
         var icon = new Bitmap(72, 80);
         using var graphics = Graphics.FromImage(icon);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
@@ -47,8 +52,10 @@ internal sealed class ManagementMenuTile : Button
         return icon;
     }
 
+    // TƯ DUY: Giải phóng tài nguyên do control hoặc form sở hữu.
     protected override void Dispose(bool disposing)
     {
+        // Bước 1: Chỉ dọn tài nguyên thuộc cửa sổ đang đóng.
         if (disposing)
         {
             _icon.Dispose();

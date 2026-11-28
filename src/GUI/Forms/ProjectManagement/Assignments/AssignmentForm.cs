@@ -10,6 +10,7 @@ using GUI.Forms.Lookups;
 
 namespace GUI.Forms.ProjectManagement.Assignments;
 
+// Hiển thị và nhận thao tác phân công qua AssignmentService.cs.
 public sealed class AssignmentForm : ManagementFormBase
 {
     private readonly AssignmentService _service;
@@ -29,6 +30,7 @@ public sealed class AssignmentForm : ManagementFormBase
     private readonly TextBox _statusBox = new() { MaxLength = 50 };
     private readonly TextBox _notesBox = new() { MaxLength = 2000 };
 
+    // TƯ DUY: Nhận service hoặc cấu hình cần thiết để mở màn hình phân công.
     public AssignmentForm(
         AssignmentService service,
         ProjectTaskService tasks,
@@ -36,6 +38,7 @@ public sealed class AssignmentForm : ManagementFormBase
         EmployeeService? employee_service = null)
         : base("Quản lý phân công")
     {
+        // Bước 1: Chuẩn bị vùng nhập và vùng hiển thị phân công trước khi nhận thao tác.
         _service = service;
         _tasks = tasks;
         _lookups = lookups;
@@ -55,23 +58,13 @@ public sealed class AssignmentForm : ManagementFormBase
         AddField("Trạng thái", _statusBox);
         AddField("Ghi chú", _notesBox);
 
-        AddColumn(nameof(AssignmentDto.Id), "Mã", null);
-        AddColumn(nameof(AssignmentDto.TaskName), "Công việc", null);
-        AddColumn(nameof(AssignmentDto.EmployeeCode), "Mã NV", null);
-        AddColumn(nameof(AssignmentDto.EmployeeName), "Nhân viên", null);
-        AddColumn(nameof(AssignmentDto.ProjectName), "Dự án", null);
-        AddColumn(nameof(AssignmentDto.CompletionPercentage), "Tiến độ (%)", "N2");
-        AddColumn(nameof(AssignmentDto.ContributionScore), "Điểm đóng góp", "N2");
-        AddColumn(nameof(AssignmentDto.Status), "Trạng thái", null);
-        AddColumn(nameof(AssignmentDto.AssignedDate), "Ngày phân công", "dd/MM/yyyy");
-        AddColumn(nameof(AssignmentDto.StartDate), "Ngày bắt đầu", "dd/MM/yyyy");
-        AddColumn(nameof(AssignmentDto.Deadline), "Hạn hoàn thành", "dd/MM/yyyy");
-        AddColumn(nameof(AssignmentDto.CompletedDate), "Ngày hoàn thành", "dd/MM/yyyy");
-        AddColumn(nameof(AssignmentDto.Notes), "Ghi chú", null);
+        InitializeColumns();
     }
 
+    // TƯ DUY: Mở hộp thoại tra cứu và cập nhật vùng nhập nếu người dùng chọn.
     private async Task LookupEmployeeAsync()
     {
+        // Bước 1: Tải danh sách cần chọn trước khi mở hộp thoại.
         if (_employee_service is null)
             return;
 
@@ -92,8 +85,10 @@ public sealed class AssignmentForm : ManagementFormBase
         }
     }
 
+    // TƯ DUY: Tải lại dữ liệu nguồn để cập nhật màn hình phân công.
     protected override async Task LoadRecordsAsync()
     {
+        // Bước 1: Lấy dữ liệu theo yêu cầu hiện tại trước khi hiển thị và khôi phục lựa chọn.
         var tasks = await _tasks.GetAllAsync();
         BindChoices(_taskIdBox, tasks.Select(item => new LookupDto
         {
@@ -103,13 +98,17 @@ public sealed class AssignmentForm : ManagementFormBase
         _items = new ArrayList(await _service.GetAllAsync());
     }
 
+    // TƯ DUY: Cập nhật bộ lọc hoặc hiển thị danh sách theo bộ lọc hiện tại.
     protected override void ApplySearch()
     {
+        // Bước 1: Đọc điều kiện nhập trên form rồi áp dụng theo quy tắc của service.
         Grid.DataSource = _service.Search(_items, SearchBox.Text);
     }
 
+    // TƯ DUY: Chuyển dữ liệu của dòng đã chọn vào vùng nhập hoặc danh sách liên quan.
     protected override void FillInputs()
     {
+        // Bước 1: Kiểm tra lựa chọn hợp lệ trước khi đưa thông tin lên form.
         if (Grid.CurrentRow?.DataBoundItem is not AssignmentDto item) return;
         SelectedId = item.Id;
         _taskIdBox.SelectedValue = item.TaskId;
@@ -124,8 +123,10 @@ public sealed class AssignmentForm : ManagementFormBase
         _notesBox.Text = item.Notes;
     }
 
+    // TƯ DUY: Đặt lại vùng nhập để chuẩn bị cho một bản ghi mới.
     protected override void ClearInputs()
     {
+        // Bước 1: Xóa lựa chọn cũ và phục hồi các giá trị mặc định.
         _taskIdBox.SelectedIndex = -1;
         _employeeIdBox.SelectedIndex = -1;
         SetDate(_assignedDateBox, DateTime.Today);
@@ -138,9 +139,11 @@ public sealed class AssignmentForm : ManagementFormBase
         _notesBox.Text = "";
     }
 
+    // TƯ DUY: Nhận dữ liệu hiện tại và trả về kết quả lưu bản ghi.
     protected override Task<int> SaveRecordAsync()
     {
         // GUI đọc ô nhập; BUS chịu trách nhiệm kiểm tra trước khi lưu.
+        // Bước 1: Chuẩn bị các trường cần lưu, dùng mã bản ghi để phân biệt thêm và sửa.
         var item = new AssignmentDto
         {
             Id = SelectedId,
@@ -158,8 +161,29 @@ public sealed class AssignmentForm : ManagementFormBase
         return _service.SaveAsync(item);
     }
 
+    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa phân công.
     protected override Task DeleteRecordAsync()
     {
+        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
         return _service.DeleteAsync(SelectedId);
+    }
+
+    // TƯ DUY: Thiết lập các cột hiển thị phân công.
+    private void InitializeColumns()
+    {
+        // Bước 1: Đặt tiêu đề, trường dữ liệu và định dạng theo thứ tự ban đầu.
+        AddColumn(nameof(AssignmentDto.Id), "Mã", null);
+        AddColumn(nameof(AssignmentDto.TaskName), "Công việc", null);
+        AddColumn(nameof(AssignmentDto.EmployeeCode), "Mã NV", null);
+        AddColumn(nameof(AssignmentDto.EmployeeName), "Nhân viên", null);
+        AddColumn(nameof(AssignmentDto.ProjectName), "Dự án", null);
+        AddColumn(nameof(AssignmentDto.CompletionPercentage), "Tiến độ (%)", "N2");
+        AddColumn(nameof(AssignmentDto.ContributionScore), "Điểm đóng góp", "N2");
+        AddColumn(nameof(AssignmentDto.Status), "Trạng thái", null);
+        AddColumn(nameof(AssignmentDto.AssignedDate), "Ngày phân công", "dd/MM/yyyy");
+        AddColumn(nameof(AssignmentDto.StartDate), "Ngày bắt đầu", "dd/MM/yyyy");
+        AddColumn(nameof(AssignmentDto.Deadline), "Hạn hoàn thành", "dd/MM/yyyy");
+        AddColumn(nameof(AssignmentDto.CompletedDate), "Ngày hoàn thành", "dd/MM/yyyy");
+        AddColumn(nameof(AssignmentDto.Notes), "Ghi chú", null);
     }
 }
