@@ -57,7 +57,7 @@ Web chỉ có một trang bảng lương nhân viên tại `wwwroot/index.html`.
 
 1. Mở trang `/` để xem bảng lương.
 2. `payroll-api.js` gọi `GET /api/payroll` và `GET /api/payroll/monthly-attendance`.
-3. `PayrollController` gọi `SalaryInformationService` được inject qua constructor.
+3. `PayrollController` gọi `PayrollService` được inject qua constructor.
 4. BUS gọi repository trong DAO, trả DTO về controller và trình duyệt dưới dạng JSON.
 
 Controller nhận request, mã HTTP và trả dữ liệu; quy tắc nghiệp vụ tiếp tục viết trong BUS, truy vấn SQL trong DAO. JavaScript không kết nối trực tiếp database.

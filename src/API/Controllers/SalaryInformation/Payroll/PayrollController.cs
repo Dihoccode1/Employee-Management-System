@@ -1,23 +1,24 @@
 using API.Configuration;
 using API.Models;
-using BUS.SalaryInformation;
+using BUS;
+using BUS.Common;
 using Microsoft.AspNetCore.Mvc;
 
 namespace API.Controllers.SalaryInformation.Payroll;
 
-// Nhận yêu cầu bảng lương qua HTTP và chuyển cho SalaryInformationService.cs.
+// Nhận yêu cầu bảng lương qua HTTP và chuyển cho PayrollService.cs.
 [ApiController]
 [Route("api/payroll")]
 public sealed class PayrollController : ControllerBase
 {
-    private readonly SalaryInformationService _salaryService;
+    private readonly PayrollService _payroll_service;
     private readonly DatabaseSettings _database;
 
     // TƯ DUY: Nhận service lương và cấu hình SQL để khởi tạo controller.
-    public PayrollController(SalaryInformationService salary_service, DatabaseSettings database)
+    public PayrollController(PayrollService payroll_service, DatabaseSettings database)
     {
         // Bước 1: Giữ các phụ thuộc dùng khi đọc, tính hoặc ghi bảng lương.
-        _salaryService = salary_service;
+        _payroll_service = payroll_service;
         _database = database;
     }
     // TƯ DUY: Trả về các bảng lương qua HTTP.
@@ -25,7 +26,7 @@ public sealed class PayrollController : ControllerBase
     public Task<IActionResult> GetAll()
     {
         // Bước 1: Chỉ đọc dữ liệu khi đã cấu hình SQL Server.
-        return ExecuteAsync(async () => Ok(await _salaryService.GetPayrollAsync()));
+        return ExecuteAsync(async () => Ok(await _payroll_service.GetAllAsync()));
     }
 
     // TƯ DUY: Trả về các kỳ chấm công có thể dùng để tính lương.
@@ -34,7 +35,7 @@ public sealed class PayrollController : ControllerBase
     {
         // Bước 1: Gọi service để lấy dữ liệu lựa chọn.
         return ExecuteAsync(async () =>
-            Ok(await _salaryService.GetMonthlyAttendanceAsync()));
+            Ok(await _payroll_service.GetMonthlyAttendanceAsync()));
     }
 
     // TƯ DUY: Nhận dữ liệu tính lương và trả về kết quả xem trước.
@@ -43,7 +44,7 @@ public sealed class PayrollController : ControllerBase
     {
         // Bước 1: Chuyển dữ liệu kỳ và khoản nhập sang service để tính.
         return ExecuteAsync(async () =>
-            Ok(await _salaryService.CalculatePayrollAsync(request.MonthlyAttendanceId,
+            Ok(await _payroll_service.CalculateAsync(request.MonthlyAttendanceId,
                 request.PositionAllowance, request.Penalty, request.Status)));
     }
 
@@ -54,7 +55,7 @@ public sealed class PayrollController : ControllerBase
         // Bước 1: Lưu với Id bằng 0 để tạo bản ghi mới.
         return ExecuteAsync(async () =>
         {
-            int saved_id = await _salaryService.SavePayrollAsync(0, request.MonthlyAttendanceId,
+            int saved_id = await _payroll_service.SaveAsync(0, request.MonthlyAttendanceId,
                 request.PositionAllowance, request.Penalty, request.Status);
             return StatusCode(StatusCodes.Status201Created, new { id = saved_id });
         });
@@ -67,7 +68,7 @@ public sealed class PayrollController : ControllerBase
         // Bước 1: Chuyển cùng Id trên đường dẫn cho service.
         return ExecuteAsync(async () =>
         {
-            int saved_id = await _salaryService.SavePayrollAsync(id, request.MonthlyAttendanceId,
+            int saved_id = await _payroll_service.SaveAsync(id, request.MonthlyAttendanceId,
                 request.PositionAllowance, request.Penalty, request.Status);
             return Ok(new { id = saved_id });
         });
@@ -80,7 +81,7 @@ public sealed class PayrollController : ControllerBase
         // Bước 1: Gọi nghiệp vụ xóa trước khi kết thúc yêu cầu.
         return ExecuteAsync(async () =>
         {
-            await _salaryService.DeletePayrollAsync(id);
+            await _payroll_service.DeleteAsync(id);
             return NoContent();
         });
     }

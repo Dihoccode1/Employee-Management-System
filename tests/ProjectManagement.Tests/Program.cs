@@ -1,12 +1,10 @@
 using System.Collections;
-using BUS.ProjectManagement.Projects;
-using BUS.ProjectManagement.ProjectDetails;
-using BUS.ProjectManagement.Tasks;
-using BUS.ProjectManagement.Assignments;
-using DTO.ProjectManagement.Projects;
-using DTO.ProjectManagement.ProjectDetails;
-using DTO.ProjectManagement.Tasks;
+using BUS;
+using BUS.Common;
 using DTO.ProjectManagement.Assignments;
+using DTO.ProjectManagement.ProjectDetails;
+using DTO.ProjectManagement.Projects;
+using DTO.ProjectManagement.Tasks;
 
 namespace ProjectManagement.Tests;
 

@@ -1,11 +1,9 @@
-using DAO.ProjectManagement.Projects;
-using DTO.ProjectManagement.Projects;
-using DAO.ProjectManagement.ProjectDetails;
-using DTO.ProjectManagement.ProjectDetails;
-using DAO.ProjectManagement.Tasks;
-using DTO.ProjectManagement.Tasks;
-using DAO.ProjectManagement.Assignments;
+using DAO;
+using DAO.Common;
 using DTO.ProjectManagement.Assignments;
+using DTO.ProjectManagement.ProjectDetails;
+using DTO.ProjectManagement.Projects;
+using DTO.ProjectManagement.Tasks;
 
 namespace ProjectManagement.Tests;
 

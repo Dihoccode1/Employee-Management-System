@@ -1,6 +1,36 @@
 # Kiến trúc
 
-Luồng xử lý: GUI → BUS → DAO → SQL Server. DTO dùng chung để trao đổi dữ liệu, không phải lớp xử lý thứ tư.
+Luồng xử lý: GUI → BUS → DAO → MyConnection → SQL Server. DTO dùng chung để trao đổi dữ liệu, không phải lớp xử lý thứ tư.
+
+## Ba file chính cho mỗi thực thể
+
+Mỗi thực thể có GUI (`Form.cs`), BUS (`Service.cs`) và DAO (`Dao.cs`) riêng. GUI nhận thao tác và hiển thị dữ liệu; BUS kiểm tra và xử lý nghiệp vụ; DAO chạy SQL có tham số, tạo kết nối qua `DAO/Common/MyConnection.cs`. `BUS/Common/ServiceFactory.cs` khởi tạo các dependency, giữ GUI không gọi DAO trực tiếp.
+
+Mở trực tiếp `src/GUI`, `src/BUS` hoặc `src/DAO` sẽ thấy 17 file thực thể của lớp đó. Các đường dẫn trong bảng tính từ `src/`; cột đầu chỉ nhóm nghiệp vụ để đối chiếu ERD:
+
+| Nhóm/thực thể | GUI | BUS | DAO |
+|---|---|---|---|
+| HumanResources/Employees | GUI/EmployeeForm.cs | BUS/EmployeeService.cs | DAO/EmployeeDao.cs |
+| HumanResources/Departments | GUI/DepartmentForm.cs | BUS/DepartmentService.cs | DAO/DepartmentDao.cs |
+| HumanResources/Positions | GUI/PositionForm.cs | BUS/PositionService.cs | DAO/PositionDao.cs |
+| HumanResources/Contracts | GUI/ContractForm.cs | BUS/ContractService.cs | DAO/ContractDao.cs |
+| ProjectManagement/Projects | GUI/ProjectForm.cs | BUS/ProjectService.cs | DAO/ProjectDao.cs |
+| ProjectManagement/ProjectDetails | GUI/ProjectDetailForm.cs | BUS/ProjectDetailService.cs | DAO/ProjectDetailDao.cs |
+| ProjectManagement/Tasks | GUI/ProjectTaskForm.cs | BUS/ProjectTaskService.cs | DAO/ProjectTaskDao.cs |
+| ProjectManagement/Assignments | GUI/AssignmentForm.cs | BUS/AssignmentService.cs | DAO/AssignmentDao.cs |
+| SalaryInformation/AttendanceStatuses | GUI/AttendanceStatusForm.cs | BUS/AttendanceStatusService.cs | DAO/AttendanceStatusDao.cs |
+| SalaryInformation/Attendance | GUI/AttendanceForm.cs | BUS/AttendanceService.cs | DAO/AttendanceDao.cs |
+| SalaryInformation/MonthlyAttendance | GUI/MonthlyAttendanceForm.cs | BUS/MonthlyAttendanceService.cs | DAO/MonthlyAttendanceDao.cs |
+| SalaryInformation/Payroll | GUI/PayrollForm.cs | BUS/PayrollService.cs | DAO/PayrollDao.cs |
+| SalaryInformation/SeniorityAllowanceRules | GUI/SeniorityAllowanceRuleForm.cs | BUS/SeniorityAllowanceRuleService.cs | DAO/SeniorityAllowanceRuleDao.cs |
+| SalaryInformation/EmployeeSeniorityAllowances | GUI/EmployeeSeniorityAllowanceForm.cs | BUS/EmployeeSeniorityAllowanceService.cs | DAO/EmployeeSeniorityAllowanceDao.cs |
+| SalaryInformation/RewardRules | GUI/RewardRuleForm.cs | BUS/RewardRuleService.cs | DAO/RewardRuleDao.cs |
+| SalaryInformation/EmployeeRewards | GUI/EmployeeRewardForm.cs | BUS/EmployeeRewardService.cs | DAO/EmployeeRewardDao.cs |
+| Settings | GUI/SystemParameterForm.cs | BUS/SystemParameterService.cs | DAO/SystemParameterDao.cs |
+
+DTO, interface DAO, form nền, form tra cứu và helper dùng chung vẫn được giữ. Ba file là ba file xử lý chính của từng thực thể. `SalarySearch` và `SalaryValidation` dùng chung tìm kiếm/kiểm tra dữ liệu; `PayrollInputsDao` đọc dữ liệu liên quan phục vụ tổng hợp công và tính lương. Không còn service tổng gộp CRUD của các thực thể lương.
+
+`AttendanceForm` giữ hai `ListView` liên kết theo trạng thái. Thêm/sửa/xóa trạng thái nằm trong `AttendanceStatusForm`, mở từ menu Thông tin lương hoặc nút Quản lý trạng thái. Web dùng chung `PayrollService` với WinForms.
 
 Phần web có luồng: trình duyệt (HTML/CSS/JavaScript) → ASP.NET Core Web API → BUS → DAO → SQL Server. API là điểm vào HTTP của lớp giao diện, dùng chung BUS/DAO/DTO với WinForms. Các file giao diện web được phục vụ từ `API/wwwroot`.
 
@@ -12,7 +42,7 @@ Các service nhân sự gọi trực tiếp DAO để đọc và ghi dữ liệu
 
 ## Nhóm nghiệp vụ theo màu ERD
 
-Ba thư mục nhóm được đặt trong mỗi project BUS/DAO/DTO, trong GUI/Forms, API/Controllers và API/wwwroot/pages. Namespace của code đã có được cập nhật theo thư mục, ví dụ `BUS.HumanResources.Employees`.
+Các file thực thể của GUI, BUS và DAO đặt trực tiếp ở thư mục gốc, dùng namespace `GUI`, `BUS`, `DAO`. DTO và phần khung API vẫn chia nhóm nghiệp vụ theo màu ERD. Mỗi lớp có một thư mục `Common/` chứa các file hỗ trợ, dùng namespace `GUI.Common`, `BUS.Common`, `DAO.Common`.
 
 | Màu | Nhóm | Thư mục con | Bảng/chức năng |
 |---|---|---|---|
@@ -39,19 +69,20 @@ ERD gốc: [Sơ đồ quản lý nhân sự](diagrams/ERD_quan_ly_nhan_su_chu_lo
 
 ## Các phần hỗ trợ
 
-- `GUI/Forms/Lookups`: form hỗ trợ tìm kiếm/chọn nhân viên, phòng ban... mở từ nút `...`.
-- `GUI/Selection`: dự kiến chứa lớp giữ kết quả chọn bằng biến `static` theo yêu cầu môn học; không lưu dữ liệu chọn giao diện vào BUS/DAO.
-- `GUI/Reports`: bố cục hoặc mẫu báo cáo; `BUS/Reporting` xử lý dữ liệu và xuất PDF.
-- `BUS/ImportExport`: xử lý nhập/xuất `.xls`; GUI chỉ mở hộp thoại chọn file và hiển thị kết quả. BUS gọi DAO khi cần đọc/ghi SQL Server.
-- `Statistics` và `Settings` có thư mục trong GUI/BUS/DAO/DTO để phát triển xuyên suốt các lớp.
-- `docs/report` và `docs/screenshots`: báo cáo cuối kỳ và hình minh họa.
+| Thư mục | Nội dung |
+|---|---|
+| `GUI/Common/` | MainForm, Program, form nền, form tra cứu, menu, controls, lưu lựa chọn, xem báo cáo và thống kê |
+| `BUS/Common/` | ServiceFactory, kiểm tra dữ liệu, tìm kiếm, tra cứu, nhập/xuất Excel, xuất PDF và thống kê |
+| `DAO/Common/` | MyConnection, helper SQL, interface DAO, truy vấn tra cứu, thống kê và dữ liệu đầu vào tính lương |
 
-Các thư mục hỗ trợ hiện chỉ có `.gitkeep`, chưa có triển khai hoặc package Excel/PDF. Database chưa có bảng tham số.
+17 file thực thể của mỗi lớp nằm trực tiếp ở thư mục gốc. File hỗ trợ nằm trực tiếp trong `Common/`, không chia tiếp thành nhiều thư mục nhỏ. `MyConnection` vẫn tạo kết nối SQL Server cho DAO; mỗi truy vấn tự mở và giải phóng kết nối.
+
+`bin/` và `obj/` là sản phẩm build của .NET, được Git bỏ qua và được ẩn trong Explorer của VS Code qua `.vscode/settings.json`.
 
 ## Quy ước theo môn học
 
 - Tên lớp truy cập dữ liệu là DAO; các class repository hiện tại thuộc DAO, không tạo thêm một project DAL song song.
-- `DAO/Infrastructure/MyConnection.cs` tạo kết nối SQL Server, được truyền vào repository qua constructor. Mỗi truy vấn tự mở và giải phóng kết nối.
+- `DAO/Common/MyConnection.cs` tạo kết nối SQL Server, được truyền vào repository qua constructor. Mỗi truy vấn tự mở và giải phóng kết nối.
 - ProjectManagement tìm kiếm trên `ArrayList` trong BUS; GUI giữ danh sách đã tải, BUS trả kết quả theo mã/tên/trạng thái và các trường liên quan. Nhân viên vẫn chỉ đọc danh sách bằng `IReadOnlyList<EmployeeDto>`.
 - Form main–sub dùng hai `ListView` cho quan hệ một–nhiều, chẳng hạn chọn nhân viên để hiện danh sách hợp đồng. `MainForm` hiện chưa có bố cục menu trái/form con hoặc phần main–sub này.
 

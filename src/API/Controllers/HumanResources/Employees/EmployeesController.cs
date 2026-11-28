@@ -1,5 +1,6 @@
 using API.Configuration;
-using BUS.HumanResources.Employees;
+using BUS;
+using BUS.Common;
 using DTO.HumanResources.Employees;
 using Microsoft.AspNetCore.Mvc;
 

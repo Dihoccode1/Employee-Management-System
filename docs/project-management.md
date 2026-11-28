@@ -31,9 +31,9 @@ Ngân sách, phụ cấp, thưởng không âm và tối đa 2 chữ số thập
 Ví dụ với Chi tiết dự án:
 
 1. DTO/ProjectManagement/ProjectDetails/ProjectDetailDto.cs: các thuộc tính chứa dữ liệu. Allowance là phụ cấp, Bonus là thưởng, CompletionPercentage là tiến độ.
-2. DAO/ProjectManagement/ProjectDetails/ProjectDetailDao.cs: đọc/ghi bảng ProjectDetails bằng SQL có tham số. IProjectDetailDao mô tả các hàm DAO phải có.
-3. BUS/ProjectManagement/ProjectDetails/ProjectDetailService.cs: kiểm tra dữ liệu rồi gọi DAO. SaveAsync thêm mới khi Id = 0, cập nhật khi Id > 0.
-4. GUI/Forms/ProjectManagement/ProjectDetails/ProjectDetailForm.cs: tạo ô nhập, lấy dữ liệu từ các ô và gọi BUS.
+2. DAO/ProjectDetailDao.cs: đọc/ghi bảng ProjectDetails bằng SQL có tham số. IProjectDetailDao mô tả các hàm DAO phải có.
+3. BUS/ProjectDetailService.cs: kiểm tra dữ liệu rồi gọi DAO. SaveAsync thêm mới khi Id = 0, cập nhật khi Id > 0.
+4. GUI/ProjectDetailForm.cs: tạo ô nhập, lấy dữ liệu từ các ô và gọi BUS.
 
 Luồng khi bấm Lưu:
 

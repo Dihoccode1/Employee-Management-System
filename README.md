@@ -4,6 +4,8 @@
 
 ## Cấu trúc
 
+Mỗi thực thể có bộ **GUI (`Form.cs`) → BUS (`Service.cs`) → DAO (`Dao.cs`)** riêng, kết nối SQL Server bằng **MyConnection**. Xem [bảng file theo từng thực thể](docs/architecture.md#ba-file-chính-cho-mỗi-thực-thể). Form chấm công giữ hai danh sách main–sub; thêm/sửa/xóa trạng thái nằm trong form Trạng thái chấm công riêng.
+
 ```text
 HumanResourceManagement.sln
 Directory.Build.props
@@ -21,35 +23,37 @@ src/
     Program.cs
     appsettings.json
     API.http                       # Request mẫu
-  GUI/
-    Forms/
-      MainForm.cs                  # Kèm MainForm.Designer.cs
-      HumanResources/              # Xanh lá: nhân sự
-      ProjectManagement/           # Đỏ: dự án và công việc
-      SalaryInformation/          # Xanh lam: chấm công, lương thưởng
-      Lookups/
-      Statistics/
-      Settings/
-    Selection/
-    Reports/
-    Controls/
-    Resources/
-  BUS/
-    HumanResources/
-    ProjectManagement/
-    SalaryInformation/
-    ServiceFactory.cs
-    Statistics/
-    Settings/
-    ImportExport/
-    Reporting/
-  DAO/
-    HumanResources/
-    ProjectManagement/
-    SalaryInformation/
-    Infrastructure/MyConnection.cs
-    Statistics/
-    Settings/
+  GUI/                             # 17 file Form.cs nằm trực tiếp ở đây
+    EmployeeForm.cs
+    DepartmentForm.cs
+    ...
+    PayrollForm.cs
+    SystemParameterForm.cs
+    Common/                        # Menu, form nền, tra cứu, controls, khởi động app
+      MainForm.cs
+      MainForm.Designer.cs
+      Program.cs
+      ...
+  BUS/                             # 17 file Service.cs nằm trực tiếp ở đây
+    EmployeeService.cs
+    DepartmentService.cs
+    ...
+    PayrollService.cs
+    SystemParameterService.cs
+    Common/                        # Factory, validation, tìm kiếm, Excel/PDF, thống kê
+      ServiceFactory.cs
+      SalaryValidation.cs
+      ...
+  DAO/                             # 17 file Dao.cs nằm trực tiếp ở đây
+    EmployeeDao.cs
+    DepartmentDao.cs
+    ...
+    PayrollDao.cs
+    SystemParameterDao.cs
+    Common/                        # Kết nối, helper SQL, interface và truy vấn hỗ trợ
+      MyConnection.cs
+      SalarySql.cs
+      ...
   DTO/
     HumanResources/
     ProjectManagement/
@@ -72,7 +76,7 @@ docs/
   screenshots/
 ```
 
-Ba nhóm màu có cùng cách chia module trong `GUI/Forms`, `BUS`, `DAO`, `DTO`, `API/Controllers` và `API/wwwroot/pages`:
+GUI, BUS và DAO đặt trực tiếp 17 file thực thể ở thư mục gốc. DTO và phần khung API vẫn chia theo ba nhóm màu ERD dưới đây:
 
 | Màu trên ERD | Thư mục nhóm | Các module con |
 |---|---|---|
@@ -80,7 +84,7 @@ Ba nhóm màu có cùng cách chia module trong `GUI/Forms`, `BUS`, `DAO`, `DTO`
 | Đỏ | `ProjectManagement` | `Projects`, `ProjectDetails`, `Tasks`, `Assignments` |
 | Xanh lam | `SalaryInformation` | `MonthlyAttendance`, `Attendance`, `AttendanceStatuses`, `Payroll`, `SeniorityAllowanceRules`, `EmployeeSeniorityAllowances`, `EmployeeRewards`, `RewardRules` |
 
-Các phần hỗ trợ như `Lookups`, `Statistics`, `Settings`, nhập/xuất file và kết nối database được dùng chung. Thư mục chưa triển khai có `.gitkeep` để giữ trong Git. ProjectManagement đã có code và script SQL riêng; các nhóm còn lại giữ phạm vi hiện có.
+Mỗi lớp chỉ có một thư mục hỗ trợ `Common/`. Thư mục `bin/` và `obj/` do .NET tự sinh khi build, được ẩn trong Explorer của VS Code bằng `.vscode/settings.json`. Thư mục chưa triển khai có `.gitkeep` để giữ trong Git. ProjectManagement đã có code và script SQL riêng; các nhóm còn lại giữ phạm vi hiện có.
 
 ## Sơ đồ cơ sở dữ liệu (ERD)
 
