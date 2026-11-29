@@ -1,10 +1,6 @@
 using System.Collections;
 using BUS;
-using BUS.Common;
-using DTO.ProjectManagement.Assignments;
-using DTO.ProjectManagement.ProjectDetails;
-using DTO.ProjectManagement.Projects;
-using DTO.ProjectManagement.Tasks;
+using DAO;
 
 namespace ProjectManagement.Tests;
 
@@ -47,7 +43,7 @@ internal static class Program
     {
         var dao = new FakeProjectDao();
         var service = new ProjectService(dao);
-        ProjectDto Valid() => new()
+        Project Valid() => new()
         {
             Name = "  Dự án A  ", Status = " Đang làm ", DepartmentId = 1, ManagerId = 2,
             StartDate = new DateTime(2026, 11, 1), Deadline = new DateTime(2026, 11, 30)
@@ -57,7 +53,7 @@ internal static class Program
         Assert(item.Name == "Dự án A" && item.Status == "Đang làm", "Trim text.");
         item.Id = 5;
         Assert(await service.SaveAsync(item) == 5, "Update must preserve identity.");
-        foreach (Action<ProjectDto> change in new Action<ProjectDto>[]
+        foreach (Action<Project> change in new Action<Project>[]
         {
             x => x.Name = " ", x => x.Name = new string('a', 201), x => x.Status = "",
             x => x.DepartmentId = 0, x => x.ManagerId = -1, x => x.Budget = -1,
@@ -81,7 +77,7 @@ internal static class Program
     {
         var dao = new FakeProjectDetailDao();
         var service = new ProjectDetailService(dao);
-        var item = new ProjectDetailDto
+        var item = new ProjectDetail
         {
             ProjectId = 1, Status = "Tùy nhập", CompletionPercentage = 13.25m,
             Allowance = 123456.78m, Bonus = 654321.09m
@@ -89,14 +85,14 @@ internal static class Program
         await service.SaveAsync(item);
         Assert(item.Allowance == 123456.78m && item.Bonus == 654321.09m &&
                item.CompletionPercentage == 13.25m && item.Status == "Tùy nhập", "Manual values must stay unchanged.");
-        foreach (Action<ProjectDetailDto> change in new Action<ProjectDetailDto>[]
+        foreach (Action<ProjectDetail> change in new Action<ProjectDetail>[]
         {
             x => x.CompletionPercentage = 100.01m, x => x.CompletionPercentage = -1,
             x => x.Bonus = -1, x => x.Allowance = -1, x => x.Bonus = 1.001m,
             x => x.ProjectId = 0, x => x.Status = " "
         })
         {
-            var invalid = new ProjectDetailDto { ProjectId = 1, Status = "A" };
+            var invalid = new ProjectDetail { ProjectId = 1, Status = "A" };
             change(invalid);
             await Reject<ArgumentException>(() => service.SaveAsync(invalid));
         }
@@ -107,7 +103,7 @@ internal static class Program
     {
         var dao = new FakeProjectTaskDao();
         var service = new ProjectTaskService(dao);
-        ProjectTaskDto Valid() => new()
+        ProjectTask Valid() => new()
         {
             Name = "Công việc", ProjectDetailId = 1, Status = "Tạm dừng",
             StartDate = new DateTime(2026, 11, 1), Deadline = new DateTime(2026, 11, 2),
@@ -115,7 +111,7 @@ internal static class Program
         };
         var item = Valid();
         await service.SaveAsync(item);
-        foreach (Action<ProjectTaskDto> change in new Action<ProjectTaskDto>[]
+        foreach (Action<ProjectTask> change in new Action<ProjectTask>[]
         {
             x => x.ProjectDetailId = 0, x => x.Name = "", x => x.EstimatedHours = -1,
             x => x.EstimatedHours = 100000000m, x => x.CompletionPercentage = 101,
@@ -133,7 +129,7 @@ internal static class Program
     {
         var dao = new FakeAssignmentDao();
         var service = new AssignmentService(dao);
-        var item = new AssignmentDto
+        var item = new Assignment
         {
             TaskId = 1, EmployeeId = 2, Status = "Chờ duyệt", CompletionPercentage = 45.5m,
             AssignedDate = new DateTime(2026, 11, 1),
@@ -155,8 +151,8 @@ internal static class Program
     {
         var projects = new ArrayList
         {
-            new ProjectDto { Id = 1, Name = "Alpha", DepartmentName = "Kỹ thuật", ManagerName = "An", Status = "Doing" },
-            new ProjectDto { Id = 2, Name = "Beta", Status = "Done" }
+            new Project { Id = 1, Name = "Alpha", DepartmentName = "Kỹ thuật", ManagerName = "An", Status = "Doing" },
+            new Project { Id = 2, Name = "Beta", Status = "Done" }
         };
         var projectService = new ProjectService(new FakeProjectDao());
         Assert(projectService.Search(projects, "  ALPHA ").Count == 1, "Case insensitive and trimmed.");
@@ -165,15 +161,15 @@ internal static class Program
         Assert(projectService.Search(projects, "missing").Count == 0 && projects.Count == 2, "Do not mutate source.");
         Assert(new ProjectDetailService(new FakeProjectDetailDao()).Search(new ArrayList
         {
-            new ProjectDetailDto { Id = 9, ProjectName = "Alpha" }
+            new ProjectDetail { Id = 9, ProjectName = "Alpha" }
         }, "9").Count == 1, "Find detail ID.");
         Assert(new ProjectTaskService(new FakeProjectTaskDao()).Search(new ArrayList
         {
-            new ProjectTaskDto { Priority = "Cao" }
+            new ProjectTask { Priority = "Cao" }
         }, "cao").Count == 1, "Find task priority.");
         Assert(new AssignmentService(new FakeAssignmentDao()).Search(new ArrayList
         {
-            new AssignmentDto { EmployeeName = "Nguyễn Văn An" }
+            new Assignment { EmployeeName = "Nguyễn Văn An" }
         }, "VĂN AN").Count == 1, "Find employee.");
         return Task.CompletedTask;
     }

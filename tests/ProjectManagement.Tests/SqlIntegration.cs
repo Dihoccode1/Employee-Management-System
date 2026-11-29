@@ -1,10 +1,6 @@
 using System.Text.RegularExpressions;
 using BUS;
-using BUS.Common;
-using DTO.ProjectManagement.Assignments;
-using DTO.ProjectManagement.ProjectDetails;
-using DTO.ProjectManagement.Projects;
-using DTO.ProjectManagement.Tasks;
+using DAO;
 using Microsoft.Data.SqlClient;
 
 namespace ProjectManagement.Tests;
@@ -74,7 +70,7 @@ internal static class SqlIntegration
         int departmentId = (await lookups.GetDepartmentsAsync()).First().Id;
         int employeeId = (await lookups.GetEmployeesAsync()).First().Id;
         Program.Assert((await projects.GetAllAsync()).Count == 1, "Seed scripts must be repeatable.");
-        var project = new ProjectDto
+        var project = new Project
         {
             Name = "Dự án '); DROP TABLE dbo.Projects;--", Description = "Kiểm thử tiếng Việt",
             DepartmentId = departmentId, ManagerId = employeeId, Budget = 123456789.12m,
@@ -91,7 +87,7 @@ internal static class SqlIntegration
         savedProject = (await projects.GetAllAsync()).Single(x => x.Id == project.Id);
         Program.Assert(savedProject.Description == "Đã sửa" && savedProject.EndDate == project.EndDate, "Update project.");
 
-        var detail = new ProjectDetailDto
+        var detail = new ProjectDetail
         {
             ProjectId = project.Id, CompletionPercentage = 12.34m, Status = "Nhập tay",
             Allowance = 123456.78m, Bonus = 987654.32m
@@ -103,7 +99,7 @@ internal static class SqlIntegration
         Program.Assert(savedDetail.Allowance == detail.Allowance && savedDetail.Bonus == detail.Bonus &&
             savedDetail.ProjectName == project.Name, "Manual money and detail joins.");
 
-        var task = new ProjectTaskDto
+        var task = new ProjectTask
         {
             ProjectDetailId = detail.Id, Name = "Công việc A", Description = "Mô tả A",
             Type = "Lập trình", Priority = "Cao", EstimatedHours = 15.25m,
@@ -118,7 +114,7 @@ internal static class SqlIntegration
         Program.Assert(savedTask.CompletedDate == task.CompletedDate && savedTask.Notes == task.Notes &&
             savedTask.EstimatedHours == task.EstimatedHours && savedTask.ProjectName == project.Name, "Task mapping.");
 
-        var assignment = new AssignmentDto
+        var assignment = new Assignment
         {
             TaskId = task.Id, EmployeeId = employeeId, AssignedDate = project.StartDate,
             StartDate = project.StartDate, Deadline = project.Deadline,

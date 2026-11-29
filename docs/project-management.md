@@ -30,7 +30,7 @@ Ngân sách, phụ cấp, thưởng không âm và tối đa 2 chữ số thập
 
 Ví dụ với Chi tiết dự án:
 
-1. DTO/ProjectManagement/ProjectDetails/ProjectDetailDto.cs: các thuộc tính chứa dữ liệu. Allowance là phụ cấp, Bonus là thưởng, CompletionPercentage là tiến độ.
+1. DAO/ProjectDetail.cs: các thuộc tính chứa dữ liệu. Allowance là phụ cấp, Bonus là thưởng, CompletionPercentage là tiến độ.
 2. DAO/ProjectDetailDao.cs: đọc/ghi bảng ProjectDetails bằng SQL có tham số. IProjectDetailDao mô tả các hàm DAO phải có.
 3. BUS/ProjectDetailService.cs: kiểm tra dữ liệu rồi gọi DAO. SaveAsync thêm mới khi Id = 0, cập nhật khi Id > 0.
 4. GUI/ProjectDetailForm.cs: tạo ô nhập, lấy dữ liệu từ các ô và gọi BUS.
@@ -39,18 +39,18 @@ Luồng khi bấm Lưu:
 
 ```text
 ProjectDetailForm
-    → tạo ProjectDetailDto từ ô nhập
+    → tạo ProjectDetail từ ô nhập
     → ProjectDetailService.SaveAsync kiểm tra
     → ProjectDetailDao.InsertAsync hoặc UpdateAsync
     → SQL Server lưu dữ liệu
     → form tải lại danh sách
 ```
 
-DTO chỉ chứa dữ liệu. GUI không viết SQL. BUS không gọi MessageBox. DAO không quyết định tiền thưởng hoặc tiến độ.
+Model trong DAO chỉ chứa dữ liệu. GUI không viết SQL. BUS không gọi MessageBox. Các lớp Dao không quyết định tiền thưởng hoặc tiến độ.
 
-ProjectValidation chứa các kiểm tra dùng chung. ManagementFormBase chứa bố cục, nút bấm và xử lý lỗi dùng chung cho bốn form. Mỗi form con khai báo rõ từng ô nhập và cách chuyển sang DTO; không dùng reflection hoặc tự động sinh biểu mẫu lúc chạy.
+ProjectValidation chứa các kiểm tra dùng chung. ManagementFormBase chứa bố cục, nút bấm và xử lý lỗi dùng chung cho bốn form. Mỗi form con khai báo rõ từng ô nhập và cách chuyển sang model; không dùng reflection hoặc tự động sinh biểu mẫu lúc chạy.
 
-ServiceFactory tạo BUS và DAO để GUI chỉ cần tham chiếu BUS/DTO. MyConnection tạo kết nối; mỗi lần đọc/ghi đều mở và giải phóng kết nối bằng using. async/await cho phép đợi SQL mà không làm đứng giao diện.
+ServiceFactory tạo BUS và DAO để GUI chỉ cần tham chiếu project BUS. Model trong DAO được dùng qua tham chiếu project bắc cầu của .NET. MyConnection tạo kết nối; mỗi lần đọc/ghi đều mở và giải phóng kết nối bằng using. async/await cho phép đợi SQL mà không làm đứng giao diện.
 
 Tên bảng tiếng Anh:
 

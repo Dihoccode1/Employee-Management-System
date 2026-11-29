@@ -1,90 +1,63 @@
 # Ứng dụng quản lý nhân sự
 
-Ứng dụng C# WinForms + SQL Server theo kiến trúc 3 lớp **GUI → BUS → DAO**. DTO là thư viện truyền dữ liệu dùng chung. WinForms có chức năng tải nhân viên và quản lý dự án, công việc, phân công. Màn hình **Chấm công** hỗ trợ quản lý trạng thái và bản ghi chấm công theo bố cục main–sub.
+Ứng dụng C# WinForms + SQL Server theo kiến trúc 3 lớp **GUI → BUS → DAO**. Model được đặt trực tiếp trong DAO và truyền dữ liệu giữa các lớp. WinForms có chức năng tải nhân viên và quản lý dự án, công việc, phân công. Màn hình **Chấm công** hỗ trợ quản lý trạng thái và bản ghi chấm công theo bố cục main–sub.
 
 ## Cấu trúc
 
-Mỗi thực thể có bộ **GUI (`Form.cs`) → BUS (`Service.cs`) → DAO (`Dao.cs`)** riêng, kết nối SQL Server bằng **MyConnection**. Xem [bảng file theo từng thực thể](docs/architecture.md#ba-file-chính-cho-mỗi-thực-thể). Form chấm công giữ hai danh sách main–sub; thêm/sửa/xóa trạng thái nằm trong form Trạng thái chấm công riêng.
+Mỗi thực thể có bộ **GUI (`Form.cs`) → BUS (`Service.cs`) → DAO (`Dao.cs`)** và model dữ liệu trong DAO, kết nối SQL Server bằng **MyConnection**. Xem [bảng file theo từng thực thể](docs/architecture.md#file-theo-từng-thực-thể). Form chấm công giữ hai danh sách main–sub; thêm/sửa/xóa trạng thái nằm trong form Trạng thái chấm công riêng.
 
 ```text
 HumanResourceManagement.sln
 Directory.Build.props
-src/
-  API/                             # ASP.NET Core Web API + giao diện web tĩnh
-    Controllers/                   # HumanResources, ProjectManagement, SalaryInformation
-    Configuration/                 # Cấu hình kết nối database
-    Extensions/                    # Đăng ký service BUS qua DI
-    Properties/launchSettings.json
-    wwwroot/                       # HTML/CSS/JavaScript
-      index.html
-      css/
-      js/services/                 # Gọi HTTP API
-      pages/                       # Ba nhóm nghiệp vụ, thư mục cho từng module
-    Program.cs
-    appsettings.json
-    API.http                       # Request mẫu
-  GUI/                             # 17 file Form.cs nằm trực tiếp ở đây
-    EmployeeForm.cs
-    DepartmentForm.cs
-    ...
-    PayrollForm.cs
-    SystemParameterForm.cs
-    Common/                        # Menu, form nền, tra cứu, controls, khởi động app
-      MainForm.cs
-      MainForm.Designer.cs
-      Program.cs
-      ...
-  BUS/                             # 17 file Service.cs nằm trực tiếp ở đây
-    EmployeeService.cs
-    DepartmentService.cs
-    ...
-    PayrollService.cs
-    SystemParameterService.cs
-    Common/                        # Factory, validation, tìm kiếm, Excel/PDF, thống kê
-      ServiceFactory.cs
-      SalaryValidation.cs
-      ...
-  DAO/                             # 17 file Dao.cs nằm trực tiếp ở đây
-    EmployeeDao.cs
-    DepartmentDao.cs
-    ...
-    PayrollDao.cs
-    SystemParameterDao.cs
-    Common/                        # Kết nối, helper SQL, interface và truy vấn hỗ trợ
-      MyConnection.cs
-      SalarySql.cs
-      ...
-  DTO/
-    HumanResources/
-    ProjectManagement/
-    SalaryInformation/
-    Statistics/
-    Settings/
-database/
-  01_CreateDatabase.sql
-  02_SeedData.sql
-  03_ProjectManagement.sql
-  04_ProjectManagementSeed.sql
-  05_SalaryInformation.sql
-  06_DemoSeed.sql
-docs/
-  diagrams/                        # Ảnh ERD và file draw.io gốc
-  architecture.md
-  project-requirements.md
-  web-api.md                       # Cấu trúc và cách phát triển phần web
-  report/
-  screenshots/
+GUI/
+  GUI.csproj
+  Program.cs
+  MainForm.cs
+  MainForm.Designer.cs
+  EmployeeForm.cs
+  PayrollForm.cs
+  EmployeeLookupForm.cs
+  ...                              # Các form và file hỗ trợ khác
+BUS/
+  BUS.csproj
+  EmployeeService.cs
+  PayrollService.cs
+  ServiceFactory.cs
+  SalaryValidation.cs
+  EmployeeExcelService.cs
+  ...
+DAO/
+  DAO.csproj
+  Employee.cs                      # Model: dữ liệu của nhân viên
+  EmployeeDao.cs                   # Truy vấn nhân viên
+  Payroll.cs
+  PayrollDao.cs
+  MyConnection.cs
+  SqlParameterHelper.cs
+  ...                              # Model, DAO, interface và helper
+Web/
+  Web.csproj
+  Program.cs
+  Web.http
+  Controllers/
+    EmployeesController.cs
+    PayrollController.cs
+  Configuration/
+  Extensions/
+  Models/
+  Properties/
+  wwwroot/
+    index.html
+    css/
+    js/
+database/                          # Script SQL Server
+docs/                              # ERD, kiến trúc, hướng dẫn
+tests/ProjectManagement.Tests/
 ```
 
-GUI, BUS và DAO đặt trực tiếp 17 file thực thể ở thư mục gốc. DTO và phần khung API vẫn chia theo ba nhóm màu ERD dưới đây:
+GUI, BUS và DAO đặt file trực tiếp trong từng project theo cách tổ chức của Pharma-Pos. Mỗi thực thể có ba file xử lý chính và một model, ví dụ `EmployeeForm.cs` → `EmployeeService.cs` → `EmployeeDao.cs`, kèm `DAO/Employee.cs`. Các file hỗ trợ cũng đặt trực tiếp trong lớp sử dụng chúng. Danh sách đầy đủ nằm trong [kiến trúc](docs/architecture.md).
 
-| Màu trên ERD | Thư mục nhóm | Các module con |
-|---|---|---|
-| Xanh lá | `HumanResources` | `Departments`, `Positions`, `Employees`, `Contracts` |
-| Đỏ | `ProjectManagement` | `Projects`, `ProjectDetails`, `Tasks`, `Assignments` |
-| Xanh lam | `SalaryInformation` | `MonthlyAttendance`, `Attendance`, `AttendanceStatuses`, `Payroll`, `SeniorityAllowanceRules`, `EmployeeSeniorityAllowances`, `EmployeeRewards`, `RewardRules` |
-
-Mỗi lớp chỉ có một thư mục hỗ trợ `Common/`. Thư mục `bin/` và `obj/` do .NET tự sinh khi build, được ẩn trong Explorer của VS Code bằng `.vscode/settings.json`. Thư mục chưa triển khai có `.gitkeep` để giữ trong Git. ProjectManagement đã có code và script SQL riêng; các nhóm còn lại giữ phạm vi hiện có.
+`bin/` và `obj/` do .NET tạo khi build, được Git bỏ qua và ẩn trong Explorer của VS Code.
 
 ## Sơ đồ cơ sở dữ liệu (ERD)
 
@@ -106,7 +79,7 @@ Tải file và mở bằng draw.io/diagrams.net để xem hoặc chỉnh sửa. 
 $env:HRM_CONNECTION_STRING = 'Server=localhost;Database=HumanResourceManagement;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
 dotnet restore HumanResourceManagement.sln
 dotnet build HumanResourceManagement.sln --no-restore
-dotnet run --project src/GUI
+dotnet run --project GUI
 ```
 
 Thay localhost bằng tên SQL Server thực tế, ví dụ .\SQLEXPRESS. TrustServerCertificate=True chỉ dành cho phát triển cục bộ; khi triển khai dùng chứng chỉ hợp lệ. Không lưu mật khẩu vào Git.
@@ -145,10 +118,10 @@ Quy tắc demo trong BUS:
 Sau khi tạo database và đặt `HRM_CONNECTION_STRING` như trên:
 
 ```powershell
-dotnet run --project src/API
+dotnet run --project Web
 ```
 
-Mở `http://localhost:5080` để vào thẳng bảng lương nhân viên. Web chỉ có trang bảng lương, bố cục và thao tác theo form WinForms. `GET /health` kiểm tra API đang chạy, không kiểm tra database. Có thể dùng file `src/API/API.http` để gửi request.
+Mở `http://localhost:5080` để vào thẳng bảng lương nhân viên. Web chỉ có trang bảng lương, bố cục và thao tác theo form WinForms. `GET /health` kiểm tra API đang chạy, không kiểm tra database. Có thể dùng file `Web/Web.http` để gửi request.
 
 Web vẫn mở được khi chưa cấu hình database; API bảng lương trả HTTP 503 kèm thông báo cấu hình. Xem [hướng dẫn web/API](docs/web-api.md) để cấu hình và sử dụng trang bảng lương.
 
@@ -158,7 +131,7 @@ Web vẫn mở được khi chưa cấu hình database; API bảng lương trả
 - JavaScript gọi API qua HTTP; controller gọi BUS. API và GUI là hai phần giao diện của cùng hệ thống, không tham chiếu nhau.
 - BUS kiểm tra dữ liệu và áp dụng quy tắc nghiệp vụ.
 - DAO truy cập SQL Server; dùng tham số SQL khi thêm dữ liệu đầu vào.
-- DTO chỉ chứa dữ liệu, không phụ thuộc UI hay database.
-- Thêm chức năng theo thứ tự DTO → DAO → BUS → GUI.
+- Model trong DAO chứa dữ liệu truyền giữa các lớp; truy vấn SQL nằm trong các file Dao.cs.
+- Thêm chức năng theo thứ tự model → DAO → BUS → GUI.
 - Theo yêu cầu môn học, tìm kiếm trên `ArrayList` sẽ nằm trong BUS; biến `static` phục vụ chọn dữ liệu giữa các Form sẽ nằm trong GUI.
 - Xem [kiến trúc](docs/architecture.md) và [đối chiếu yêu cầu đồ án](docs/project-requirements.md) trước khi triển khai.
