@@ -1,12 +1,11 @@
 using API.Configuration;
+using API.Models;
 using BUS.HumanResources.Employees;
-using DTO.HumanResources.Employees;
 using Microsoft.AspNetCore.Mvc;
 
 namespace API.Controllers.HumanResources;
 
-// Cung cấp danh sách nhân viên qua HTTP. EmployeeService.cs đọc hồ sơ,
-// còn DatabaseSettings.cs cho biết máy chủ đã có cấu hình SQL Server hay chưa.
+// Cung cấp các trường cần thiết cho danh bạ; không trả lương hoặc thông tin liên lạc cá nhân.
 [ApiController]
 [Route("api/employees")]
 public sealed class EmployeesController : ControllerBase
@@ -24,9 +23,9 @@ public sealed class EmployeesController : ControllerBase
 
     // TƯ DUY: Nhận yêu cầu hủy, trả về danh sách hoặc lỗi HTTP 503 nếu thiếu cấu hình.
     [HttpGet]
-    [ProducesResponseType(typeof(IReadOnlyList<EmployeeDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(IReadOnlyList<EmployeeDirectoryItem>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
-    public async Task<ActionResult<IReadOnlyList<EmployeeDto>>> GetAll(CancellationToken cancellationToken)
+    public async Task<ActionResult<IReadOnlyList<EmployeeDirectoryItem>>> GetAll(CancellationToken cancellationToken)
     {
         // Bước 1: Trả lỗi cấu hình trước khi gọi service để đọc SQL Server.
         if (!_database.IsConfigured)
@@ -36,7 +35,17 @@ public sealed class EmployeesController : ControllerBase
                 detail: "Thiết lập HRM_CONNECTION_STRING hoặc ConnectionStrings__HumanResourceManagement trên máy chạy API.");
         }
 
-        // Bước 2: Đọc hồ sơ và trả về HTTP 200 cùng dữ liệu.
-        return Ok(await _employeeService.GetAllAsync(cancellationToken));
+        // Bước 2: Chuyển hồ sơ nội bộ sang kiểu danh bạ chỉ có các trường cần thiết.
+        var employees = await _employeeService.GetAllAsync(cancellationToken);
+        var directory = employees.Select(employee => new EmployeeDirectoryItem(
+            employee.EmployeeCode,
+            employee.FullName,
+            employee.DepartmentName,
+            employee.PositionName,
+            employee.HireDate,
+            employee.Status,
+            employee.IsActive)).ToList();
+
+        return Ok(directory);
     }
 }

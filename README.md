@@ -8,13 +8,14 @@
 HumanResourceManagement.sln
 Directory.Build.props
 src/
-  API/                             # ASP.NET Core Web API + giao diện web tĩnh
+  API/                             # ASP.NET Core Razor Pages + Web API
     Controllers/                   # HumanResources, ProjectManagement, SalaryInformation
     Configuration/                 # Cấu hình kết nối database
     Extensions/                    # Đăng ký service BUS qua DI
+    Pages/                         # Danh bạ nhân viên Razor
     Properties/launchSettings.json
-    wwwroot/                       # HTML/CSS/JavaScript
-      index.html
+    wwwroot/                       # CSS/JavaScript và trang bảng lương cũ
+      payroll.html                   # Giao diện bảng lương hiện có
       css/
       js/services/                 # Gọi HTTP API
       pages/                       # Ba nhóm nghiệp vụ, thư mục cho từng module
@@ -136,7 +137,7 @@ Quy tắc demo trong BUS:
 
 Để có dữ liệu thử, chạy `database/06_DemoSeed.sql` sau script `03`. Script bổ sung đến tổng 55 nhân viên và 12 dự án, giữ các bản ghi đã có.
 
-## Chạy web và API
+## Chạy web nhân viên và API
 
 Sau khi tạo database và đặt `HRM_CONNECTION_STRING` như trên:
 
@@ -144,14 +145,14 @@ Sau khi tạo database và đặt `HRM_CONNECTION_STRING` như trên:
 dotnet run --project src/API
 ```
 
-Mở `http://localhost:5080` để vào thẳng bảng lương nhân viên. Web chỉ có trang bảng lương, bố cục và thao tác theo form WinForms. `GET /health` kiểm tra API đang chạy, không kiểm tra database. Có thể dùng file `src/API/API.http` để gửi request.
+Mở `http://localhost:5080` để dùng **Danh bạ nhân viên**. Trang Razor đọc dữ liệu nhân viên thật từ SQL Server qua `EmployeeService` và hỗ trợ tìm theo mã, họ tên, phòng ban, chức vụ; lọc theo phòng ban và trạng thái. Trang chỉ hiển thị dữ liệu danh bạ, không hiển thị lương, ngày sinh, số điện thoại hoặc email cá nhân. Bảng lương hiện có vẫn mở tại `http://localhost:5080/payroll.html`. `GET /health` kiểm tra API đang chạy, không kiểm tra database. Có thể dùng file `src/API/API.http` để gửi request.
 
-Web vẫn mở được khi chưa cấu hình database; API bảng lương trả HTTP 503 kèm thông báo cấu hình. Xem [hướng dẫn web/API](docs/web-api.md) để cấu hình và sử dụng trang bảng lương.
+Nếu chưa cấu hình database hoặc SQL Server chưa kết nối được, trang danh bạ hiển thị hướng dẫn cấu hình/thử lại. Xem [hướng dẫn web/API](docs/web-api.md) để biết luồng Razor, API và trang bảng lương.
 
 ## Quy ước
 
 - GUI gọi BUS, không viết SQL trong Form.
-- JavaScript gọi API qua HTTP; controller gọi BUS. API và GUI là hai phần giao diện của cùng hệ thống, không tham chiếu nhau.
+- Trang Razor và JavaScript gọi BUS/API theo luồng phù hợp: Razor danh bạ gọi `EmployeeService`; bảng lương JavaScript gọi controller qua HTTP. API và GUI là hai phần giao diện của cùng hệ thống, không tham chiếu nhau.
 - BUS kiểm tra dữ liệu và áp dụng quy tắc nghiệp vụ.
 - DAO truy cập SQL Server; dùng tham số SQL khi thêm dữ liệu đầu vào.
 - DTO chỉ chứa dữ liệu, không phụ thuộc UI hay database.
