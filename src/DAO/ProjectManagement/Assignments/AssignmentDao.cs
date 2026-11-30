@@ -5,22 +5,19 @@ using DTO.ProjectManagement.Assignments;
 
 namespace DAO.ProjectManagement.Assignments;
 
-// Đọc, thêm, sửa và xóa phân công cho AssignmentService.cs.
+// Đọc và ghi bảng Assignments.
 public sealed class AssignmentDao : IAssignmentDao
 {
     private readonly MyConnection _connectionFactory;
 
-    // TƯ DUY: Nhận đối tượng tạo kết nối để truy cập dữ liệu phân công.
     public AssignmentDao(MyConnection connectionFactory)
     {
-        // Bước 1: Giữ nguồn kết nối để mở riêng cho mỗi lệnh SQL.
         _connectionFactory = connectionFactory;
     }
 
-    // TƯ DUY: Trả về danh sách phân công đã lưu.
+    // Đọc phân công cùng tên công việc, nhân viên và dự án.
     public async Task<List<AssignmentDto>> GetAllAsync()
     {
-        // Bước 1: Đọc dữ liệu từ nguồn hiện tại rồi chuyển cho nơi gọi.
         var items = new List<AssignmentDto>();
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
@@ -35,10 +32,9 @@ public sealed class AssignmentDao : IAssignmentDao
         return items;
     }
 
-    // TƯ DUY: Nhận dòng truy vấn và trả về hồ sơ phân công.
+    // Đổi một dòng SQL thành AssignmentDto.
     private static AssignmentDto ReadAssignmentRow(SqlDataReader reader)
     {
-        // Bước 1: Đọc tất cả cột theo kiểu dữ liệu và quy tắc NULL ban đầu.
         return new AssignmentDto
         {
             Id = reader.GetInt32(reader.GetOrdinal("Id")),
@@ -59,10 +55,9 @@ public sealed class AssignmentDao : IAssignmentDao
         };
     }
 
-    // TƯ DUY: Nhận hồ sơ để thêm phân công và trả về kết quả ghi.
+    // Thêm mới và nhận Id do SQL Server tạo.
     public async Task<int> InsertAsync(AssignmentDto item)
     {
-        // Bước 1: Chuẩn bị thuộc tính của hồ sơ mới trước khi ghi.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         await EnsureContributionScoreColumnAsync(connection);
@@ -79,10 +74,8 @@ public sealed class AssignmentDao : IAssignmentDao
         }
     }
 
-    // TƯ DUY: Nhận hồ sơ cần sửa và hoàn tất cập nhật phân công.
     public async Task UpdateAsync(AssignmentDto item)
     {
-        // Bước 1: Dùng mã của hồ sơ để xác định bản ghi cần cập nhật.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         await EnsureContributionScoreColumnAsync(connection);
@@ -101,10 +94,8 @@ public sealed class AssignmentDao : IAssignmentDao
         }
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa phân công.
     public async Task DeleteAsync(int id)
     {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
@@ -112,7 +103,7 @@ public sealed class AssignmentDao : IAssignmentDao
         command.Parameters.Add("@Id", SqlDbType.Int).Value = id;
         try
         {
-            // Khóa ngoại trong SQL Server chặn xóa khi còn dữ liệu con.
+            // Khóa ngoại chặn xóa khi còn dữ liệu con.
             if (await command.ExecuteNonQueryAsync() == 0)
                 throw new InvalidOperationException("Bản ghi không còn tồn tại. Vui lòng tải lại.");
         }
@@ -122,11 +113,9 @@ public sealed class AssignmentDao : IAssignmentDao
         }
     }
 
-    // TƯ DUY: Nhận lệnh SQL và bản ghi, gán tham số theo các cột cần ghi.
+    // Truyền từng giá trị vào SQL bằng tham số.
     private static void AddParameters(SqlCommand command, AssignmentDto item)
     {
-        // Dùng tham số để dữ liệu nhập không trở thành một phần của câu SQL.
-        // Bước 1: Khai báo đúng kiểu dữ liệu và kích thước trước khi chuyển giá trị cho SQL Server.
         command.Parameters.Add("@TaskId", SqlDbType.Int).Value = item.TaskId;
         command.Parameters.Add("@EmployeeId", SqlDbType.Int).Value = item.EmployeeId;
         command.Parameters.Add("@AssignedDate", SqlDbType.Date).Value = item.AssignedDate.Date;
@@ -139,11 +128,9 @@ public sealed class AssignmentDao : IAssignmentDao
         command.Parameters.Add("@Notes", SqlDbType.NVarChar, 2000).Value = item.Notes;
     }
 
-    // TƯ DUY: Nhận kết nối và bảo đảm có bảng hoặc cột mà thao tác cần dùng.
+    // Thêm cột cho CSDL cũ nếu chưa có.
     private static async Task EnsureContributionScoreColumnAsync(SqlConnection connection)
     {
-        // Tự động bổ sung cột ContributionScore nếu CSDL cũ chưa chạy migration mới.
-        // Bước 1: Kiểm tra cấu trúc đang có trước khi áp dụng quy tắc tương thích.
         using var command = connection.CreateCommand();
         command.CommandText = """
             IF OBJECT_ID(N'dbo.Assignments', N'U') IS NOT NULL
@@ -155,7 +142,7 @@ public sealed class AssignmentDao : IAssignmentDao
         await command.ExecuteNonQueryAsync();
     }
 
-    // Các câu SQL được đặt riêng để dễ theo dõi các bước đọc và ghi phía trên.
+    // Câu truy vấn đọc danh sách.
     private const string GetAllSql = """
             SELECT a.Id,
                    a.TaskId,

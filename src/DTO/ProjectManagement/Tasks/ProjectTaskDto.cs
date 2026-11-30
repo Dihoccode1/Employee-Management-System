@@ -21,4 +21,21 @@ public sealed class ProjectTaskDto
 
     // Các tên này chỉ dùng để hiển thị, không ghi vào bảng.
     public string ProjectName { get; set; } = "";
+
+    // item: không được null
+// Id: không âm, 0 là thêm mới
+// Status: bắt buộc, tối đa 50 ký tự
+// ProjectDetailId: phải lớn hơn 0
+// Name: bắt buộc, tối đa 200 ký tự
+// Description: tùy chọn, tối đa 2000 ký tự
+// Type: tùy chọn, tối đa 100 ký tự
+// Priority: tùy chọn, tối đa 50 ký tự
+// Notes: tùy chọn, tối đa 2000 ký tự
+// EstimatedHours: từ 0 đến 99999999.99, tối đa 2 chữ số thập phân
+// CompletionPercentage: từ 0 đến 100, tối đa 2 chữ số thập phân
+// Dates: Deadline không trước StartDate, CompletedDate không trước StartDate
+// Id == 0 thì thêm mới, ngược lại thì cập nhật
+
+
+// Tìm: id ,status ,name ,projectName , type,priority
 }

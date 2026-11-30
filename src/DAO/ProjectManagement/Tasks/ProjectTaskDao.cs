@@ -5,22 +5,19 @@ using DTO.ProjectManagement.Tasks;
 
 namespace DAO.ProjectManagement.Tasks;
 
-// Đọc, thêm, sửa và xóa công việc cho ProjectTaskService.cs.
+// Đọc và ghi bảng ProjectTasks.
 public sealed class ProjectTaskDao : IProjectTaskDao
 {
     private readonly MyConnection _connectionFactory;
 
-    // TƯ DUY: Nhận đối tượng tạo kết nối để truy cập dữ liệu công việc dự án.
     public ProjectTaskDao(MyConnection connectionFactory)
     {
-        // Bước 1: Giữ nguồn kết nối để mở riêng cho mỗi lệnh SQL.
         _connectionFactory = connectionFactory;
     }
 
-    // TƯ DUY: Trả về danh sách công việc dự án đã lưu.
+    // Đọc công việc cùng tên dự án.
     public async Task<List<ProjectTaskDto>> GetAllAsync()
     {
-        // Bước 1: Đọc dữ liệu từ nguồn hiện tại rồi chuyển cho nơi gọi.
         var items = new List<ProjectTaskDto>();
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
@@ -34,10 +31,9 @@ public sealed class ProjectTaskDao : IProjectTaskDao
         return items;
     }
 
-    // TƯ DUY: Nhận dòng truy vấn và trả về hồ sơ công việc.
+    // Đổi một dòng SQL thành ProjectTaskDto.
     private static ProjectTaskDto ReadProjectTaskRow(SqlDataReader reader)
     {
-        // Bước 1: Đọc tất cả cột theo kiểu dữ liệu và quy tắc NULL ban đầu.
         return new ProjectTaskDto
         {
             Id = reader.GetInt32(reader.GetOrdinal("Id")),
@@ -57,10 +53,9 @@ public sealed class ProjectTaskDao : IProjectTaskDao
         };
     }
 
-    // TƯ DUY: Nhận hồ sơ để thêm công việc dự án và trả về kết quả ghi.
+    // Thêm mới và nhận Id do SQL Server tạo.
     public async Task<int> InsertAsync(ProjectTaskDto item)
     {
-        // Bước 1: Chuẩn bị thuộc tính của hồ sơ mới trước khi ghi.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
@@ -76,10 +71,8 @@ public sealed class ProjectTaskDao : IProjectTaskDao
         }
     }
 
-    // TƯ DUY: Nhận hồ sơ cần sửa và hoàn tất cập nhật công việc dự án.
     public async Task UpdateAsync(ProjectTaskDto item)
     {
-        // Bước 1: Dùng mã của hồ sơ để xác định bản ghi cần cập nhật.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
@@ -97,10 +90,8 @@ public sealed class ProjectTaskDao : IProjectTaskDao
         }
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa công việc dự án.
     public async Task DeleteAsync(int id)
     {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
@@ -108,7 +99,7 @@ public sealed class ProjectTaskDao : IProjectTaskDao
         command.Parameters.Add("@Id", SqlDbType.Int).Value = id;
         try
         {
-            // Khóa ngoại trong SQL Server chặn xóa khi còn dữ liệu con.
+            // Khóa ngoại chặn xóa khi còn dữ liệu con.
             if (await command.ExecuteNonQueryAsync() == 0)
                 throw new InvalidOperationException("Bản ghi không còn tồn tại. Vui lòng tải lại.");
         }
@@ -118,11 +109,9 @@ public sealed class ProjectTaskDao : IProjectTaskDao
         }
     }
 
-    // TƯ DUY: Nhận lệnh SQL và bản ghi, gán tham số theo các cột cần ghi.
+    // Truyền từng giá trị vào SQL bằng tham số.
     private static void AddParameters(SqlCommand command, ProjectTaskDto item)
     {
-        // Dùng tham số để dữ liệu nhập không trở thành một phần của câu SQL.
-        // Bước 1: Khai báo đúng kiểu dữ liệu và kích thước trước khi chuyển giá trị cho SQL Server.
         command.Parameters.Add("@ProjectDetailId", SqlDbType.Int).Value = item.ProjectDetailId;
         command.Parameters.Add("@Name", SqlDbType.NVarChar, 200).Value = item.Name;
         command.Parameters.Add("@Description", SqlDbType.NVarChar, 2000).Value = item.Description;
@@ -137,7 +126,7 @@ public sealed class ProjectTaskDao : IProjectTaskDao
         command.Parameters.Add("@Notes", SqlDbType.NVarChar, 2000).Value = item.Notes;
     }
 
-    // Các câu SQL được đặt riêng để dễ theo dõi các bước đọc và ghi phía trên.
+    // Câu truy vấn đọc danh sách.
     private const string GetAllSql = """
             SELECT t.Id,
                    t.ProjectDetailId,

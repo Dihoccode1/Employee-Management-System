@@ -5,22 +5,19 @@ using DTO.ProjectManagement.ProjectDetails;
 
 namespace DAO.ProjectManagement.ProjectDetails;
 
-// Đọc, thêm, sửa và xóa chi tiết dự án cho ProjectDetailService.cs.
+// Đọc và ghi bảng ProjectDetails.
 public sealed class ProjectDetailDao : IProjectDetailDao
 {
     private readonly MyConnection _connectionFactory;
 
-    // TƯ DUY: Nhận đối tượng tạo kết nối để truy cập dữ liệu chi tiết dự án.
     public ProjectDetailDao(MyConnection connectionFactory)
     {
-        // Bước 1: Giữ nguồn kết nối để mở riêng cho mỗi lệnh SQL.
         _connectionFactory = connectionFactory;
     }
 
-    // TƯ DUY: Trả về danh sách chi tiết dự án đã lưu.
+    // Đọc chi tiết dự án cùng tên dự án.
     public async Task<List<ProjectDetailDto>> GetAllAsync()
     {
-        // Bước 1: Đọc dữ liệu từ nguồn hiện tại rồi chuyển cho nơi gọi.
         var items = new List<ProjectDetailDto>();
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
@@ -43,10 +40,9 @@ public sealed class ProjectDetailDao : IProjectDetailDao
         return items;
     }
 
-    // TƯ DUY: Nhận hồ sơ để thêm chi tiết dự án và trả về kết quả ghi.
+    // Thêm mới và nhận Id do SQL Server tạo.
     public async Task<int> InsertAsync(ProjectDetailDto item)
     {
-        // Bước 1: Chuẩn bị thuộc tính của hồ sơ mới trước khi ghi.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
@@ -62,10 +58,8 @@ public sealed class ProjectDetailDao : IProjectDetailDao
         }
     }
 
-    // TƯ DUY: Nhận hồ sơ cần sửa và hoàn tất cập nhật chi tiết dự án.
     public async Task UpdateAsync(ProjectDetailDto item)
     {
-        // Bước 1: Dùng mã của hồ sơ để xác định bản ghi cần cập nhật.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
@@ -91,10 +85,8 @@ public sealed class ProjectDetailDao : IProjectDetailDao
         }
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa chi tiết dự án.
     public async Task DeleteAsync(int id)
     {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
@@ -102,7 +94,7 @@ public sealed class ProjectDetailDao : IProjectDetailDao
         command.Parameters.Add("@Id", SqlDbType.Int).Value = id;
         try
         {
-            // Khóa ngoại trong SQL Server chặn xóa khi còn dữ liệu con.
+            // Khóa ngoại chặn xóa khi còn dữ liệu con.
             if (await command.ExecuteNonQueryAsync() == 0)
                 throw new InvalidOperationException("Bản ghi không còn tồn tại. Vui lòng tải lại.");
         }
@@ -112,11 +104,9 @@ public sealed class ProjectDetailDao : IProjectDetailDao
         }
     }
 
-    // TƯ DUY: Nhận lệnh SQL và bản ghi, gán tham số theo các cột cần ghi.
+    // Truyền từng giá trị vào SQL bằng tham số.
     private static void AddParameters(SqlCommand command, ProjectDetailDto item)
     {
-        // Dùng tham số để dữ liệu nhập không trở thành một phần của câu SQL.
-        // Bước 1: Khai báo đúng kiểu dữ liệu và kích thước trước khi chuyển giá trị cho SQL Server.
         command.Parameters.Add("@ProjectId", SqlDbType.Int).Value = item.ProjectId;
         SqlParameterHelper.AddDecimal(command, "@CompletionPercentage", item.CompletionPercentage, 5);
         command.Parameters.Add("@Status", SqlDbType.NVarChar, 50).Value = item.Status;
@@ -124,7 +114,7 @@ public sealed class ProjectDetailDao : IProjectDetailDao
         SqlParameterHelper.AddDecimal(command, "@Bonus", item.Bonus, 18);
     }
 
-    // Các câu SQL được đặt riêng để dễ theo dõi các bước đọc và ghi phía trên.
+    // Câu truy vấn đọc danh sách.
     private const string GetAllSql = """
             SELECT d.Id,
                    d.ProjectId,
@@ -138,7 +128,7 @@ public sealed class ProjectDetailDao : IProjectDetailDao
             ORDER BY d.Id DESC;
             """;
 
-    // Các câu SQL được đặt riêng để dễ theo dõi các bước đọc và ghi phía trên.
+    // Câu lệnh thêm mới.
     private const string InsertSql = """
             INSERT INTO dbo.ProjectDetails
                 (ProjectId,

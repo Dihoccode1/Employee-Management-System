@@ -22,4 +22,13 @@ public sealed class AssignmentDto
     public string EmployeeCode { get; set; } = "";
     public string EmployeeName { get; set; } = "";
     public string ProjectName { get; set; } = "";
+
+    // AssignmentDto: kiểm tra item khác null, 
+    // Id không âm, Status bắt buộc ≤50 ký tự, 
+    // TaskId và EmployeeId >0, 
+    // Notes tùy chọn ≤500 ký tự,
+    //  CompletionPercentage và ContributionScore từ 0–100 tối đa 2 số lẻ;
+    //  Id == 0 thì thêm mới, còn lại thì cập nhật.
+
+    // tìm : id,status,taskName ,employeeName, projectName
 }
