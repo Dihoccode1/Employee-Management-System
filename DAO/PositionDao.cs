@@ -1,169 +1,114 @@
-using System;
-using System.Collections.Generic;
 using System.Data;
-using System.Threading;
-using System.Threading.Tasks;
 using Microsoft.Data.SqlClient;
 
 namespace DAO;
 
-// Đọc hoặc ghi dữ liệu chức vụ cho PositionService.cs. MyConnection.cs cung cấp kết nối.
-public sealed class PositionDao
+public sealed class PositionDao(MyConnection connection_factory)
 {
-    private readonly MyConnection _connectionFactory;
-
-    // TƯ DUY: Nhận đối tượng tạo kết nối để khởi tạo lớp truy cập dữ liệu.
-    public PositionDao(MyConnection connection_factory)
+    // Chỉ đọc số kế tiếp; SQL Server cấp mã chính thức khi INSERT.
+    public async Task<string> GetNextIdPreviewAsync(CancellationToken cancellation_token = default)
     {
-        // Bước 1: Lưu nguồn tạo kết nối để dùng cho từng truy vấn.
-        _connectionFactory = connection_factory;
+        using var connection = connection_factory.CreateConnection();
+        await connection.OpenAsync(cancellation_token);
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT 'CV' + FORMAT(
+                CASE WHEN last_used_value IS NULL THEN CONVERT(bigint, start_value)
+                     ELSE CONVERT(bigint, current_value) + CONVERT(bigint, increment) END, '000')
+            FROM sys.sequences
+            WHERE object_id = OBJECT_ID(N'dbo.Positions_KeySequence');
+            """;
+        var next_id = await command.ExecuteScalarAsync(cancellation_token) as string;
+        if (string.IsNullOrWhiteSpace(next_id))
+            throw new InvalidOperationException("Không đọc được bộ sinh mã chức vụ. Hãy kiểm tra cấu trúc database hiện tại.");
+        return next_id;
     }
 
-    // TƯ DUY: Trả về danh sách chức vụ đã lưu.
     public async Task<List<Position>> GetAllAsync(CancellationToken cancellation_token = default)
     {
-        // Bước 1: Đọc dữ liệu từ nguồn hiện tại rồi chuyển cho nơi gọi.
-        using var connection = _connectionFactory.CreateConnection();
+        using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
-        await HrSqlParameterHelper.EnsureSchemaAsync(connection, cancellation_token);
-
         using var command = connection.CreateCommand();
-        command.CommandText = GetAllSql;
-
+        command.CommandText = "SELECT t.* FROM dbo.Positions t  ORDER BY t.Position_ID;";
+        var items = new List<Position>();
         using var reader = await command.ExecuteReaderAsync(cancellation_token);
-        // Bước 2: Chuyển các dòng trả về thành từng hồ sơ.
-        return await ReadRowsAsync(reader, cancellation_token);
-    }
-
-    // TƯ DUY: Nhận kết quả truy vấn và yêu cầu hủy, trả về danh sách chức vụ.
-    private static async Task<List<Position>> ReadRowsAsync(SqlDataReader reader, CancellationToken cancellation_token)
-    {
-        // Bước 1: Xác định vị trí cột trước rồi duyệt các dòng theo thứ tự.
-        List<Position> items = new List<Position>();
-        int id_ordinal = reader.GetOrdinal("Id");
-        int code_ordinal = reader.GetOrdinal("Code");
-        int name_ordinal = reader.GetOrdinal("Name");
-        int description_ordinal = reader.GetOrdinal("Description");
-        int allowance_ordinal = reader.GetOrdinal("AllowanceAmount");
-
         while (await reader.ReadAsync(cancellation_token))
-        {
             items.Add(new Position
             {
-                Id = reader.GetInt32(id_ordinal),
-                Code = reader.GetString(code_ordinal),
-                Name = reader.GetString(name_ordinal),
-                Description = reader.IsDBNull(description_ordinal) ? string.Empty : reader.GetString(description_ordinal),
-                AllowanceAmount = reader.IsDBNull(allowance_ordinal) ? 0m : reader.GetDecimal(allowance_ordinal)
+                Id = reader.GetString(reader.GetOrdinal("Position_ID")),
+                Name = reader.GetString(reader.GetOrdinal("Name")),
+                Description = reader.GetString(reader.GetOrdinal("Description")),
+                AllowanceAmount = reader.GetDecimal(reader.GetOrdinal("AllowanceAmount"))
             });
-        }
-
         return items;
     }
 
-    // TƯ DUY: Nhận mã và trả về true nếu chức vụ có mã này.
-    public async Task<bool> ExistsAsync(string code, CancellationToken cancellation_token = default)
+    public async Task<bool> ExistsAsync(string id, CancellationToken cancellation_token = default)
     {
-        // Bước 1: Đối chiếu mã với dữ liệu đã lưu.
-        using var connection = _connectionFactory.CreateConnection();
+        using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(1) FROM dbo.Positions WHERE Code = @Code;";
-        command.Parameters.Add("@Code", SqlDbType.VarChar, 20).Value = code;
+        command.CommandText = "SELECT COUNT(*) FROM dbo.Positions WHERE Position_ID=@Id;";
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellation_token)) > 0;
     }
 
-    // TƯ DUY: Nhận hồ sơ để thêm chức vụ và trả về kết quả ghi.
-    public async Task<int> InsertAsync(Position item, CancellationToken cancellation_token = default)
+    public Task<string> InsertAsync(Position item, CancellationToken cancellation_token = default) => SaveAsync(item, true, cancellation_token);
+    public async Task UpdateAsync(Position item, CancellationToken cancellation_token = default) => await SaveAsync(item, false, cancellation_token);
+
+    private async Task<string> SaveAsync(Position item, bool is_new, CancellationToken cancellation_token)
     {
-        // Bước 1: Chuẩn bị thuộc tính của hồ sơ mới trước khi ghi.
-        using var connection = _connectionFactory.CreateConnection();
+        using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
-        await HrSqlParameterHelper.EnsureSchemaAsync(connection, cancellation_token);
-
+        using var transaction = connection.BeginTransaction();
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            INSERT INTO dbo.Positions (Code, Name, Description, AllowanceAmount)
-            OUTPUT INSERTED.Id
-            VALUES (@Code, @Name, @Description, @AllowanceAmount);
-            """;
+        command.Transaction = transaction;
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = item.Id;
         AddParameters(command, item);
+        command.CommandText = is_new
+            ? """
+              INSERT dbo.Positions(Name, Description, AllowanceAmount) OUTPUT INSERTED.Position_ID VALUES(@Name, @Description, @AllowanceAmount);
 
+              """
+            : """
+              UPDATE dbo.Positions SET Name=@Name, Description=@Description, AllowanceAmount=@AllowanceAmount WHERE Position_ID=@Id;
+              IF @@ROWCOUNT=0 THROW 50002,N'Không tìm thấy bản ghi cần cập nhật.',1;
+
+              SELECT @Id;
+              """;
         try
         {
-            int inserted_id = Convert.ToInt32(await command.ExecuteScalarAsync(cancellation_token));
-            item.Id = inserted_id;
-            return inserted_id;
+            string saved_id = (string)(await command.ExecuteScalarAsync(cancellation_token))!;
+            await transaction.CommitAsync(cancellation_token);
+            item.Id = saved_id;
+            return saved_id;
         }
         catch (SqlException exception)
         {
+            await transaction.RollbackAsync(cancellation_token);
             throw HrSqlParameterHelper.CreateWriteException(exception);
         }
     }
 
-    // TƯ DUY: Nhận hồ sơ cần sửa và hoàn tất cập nhật chức vụ.
-    public async Task UpdateAsync(Position item, CancellationToken cancellation_token = default)
+    public async Task DeleteAsync(string id, CancellationToken cancellation_token = default)
     {
-        // Bước 1: Dùng mã của hồ sơ để xác định bản ghi cần cập nhật.
-        using var connection = _connectionFactory.CreateConnection();
+        using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
-        await HrSqlParameterHelper.EnsureSchemaAsync(connection, cancellation_token);
-
         using var command = connection.CreateCommand();
-        command.CommandText = """
-            UPDATE dbo.Positions
-            SET Name = @Name, Description = @Description, AllowanceAmount = @AllowanceAmount
-            WHERE Code = @Code OR (@Id > 0 AND Id = @Id);
-            """;
-        command.Parameters.Add("@Id", SqlDbType.Int).Value = item.Id;
-        AddParameters(command, item);
-
+        command.CommandText = "DELETE dbo.Positions WHERE Position_ID=@Id;";
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         try
         {
             if (await command.ExecuteNonQueryAsync(cancellation_token) == 0)
-                throw new InvalidOperationException("Mã chức vụ không tồn tại.");
+                throw new InvalidOperationException("Không tìm thấy bản ghi cần xóa.");
         }
-        catch (SqlException exception)
-        {
-            throw HrSqlParameterHelper.CreateWriteException(exception);
-        }
+        catch (SqlException exception) { throw HrSqlParameterHelper.CreateWriteException(exception); }
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa chức vụ.
-    public async Task DeleteAsync(string code, CancellationToken cancellation_token = default)
-    {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
-        using var connection = _connectionFactory.CreateConnection();
-        await connection.OpenAsync(cancellation_token);
-        using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM dbo.Positions WHERE Code = @Code;";
-        command.Parameters.Add("@Code", SqlDbType.VarChar, 20).Value = code;
-
-        try
-        {
-            if (await command.ExecuteNonQueryAsync(cancellation_token) == 0)
-                throw new InvalidOperationException("Mã chức vụ không tồn tại.");
-        }
-        catch (SqlException exception) when (exception.Number == 547)
-        {
-            throw new InvalidOperationException("Không thể xóa vì chức vụ đang được gán cho nhân viên.", exception);
-        }
-    }
-
-    // TƯ DUY: Nhận lệnh SQL và bản ghi, gán tham số theo các cột cần ghi.
     private static void AddParameters(SqlCommand command, Position item)
     {
-        // Bước 1: Khai báo đúng kiểu dữ liệu và kích thước trước khi chuyển giá trị cho SQL Server.
-        command.Parameters.Add("@Code", SqlDbType.VarChar, 20).Value = item.Code;
         command.Parameters.Add("@Name", SqlDbType.NVarChar, 100).Value = item.Name;
         command.Parameters.Add("@Description", SqlDbType.NVarChar, 500).Value = item.Description;
         HrSqlParameterHelper.AddDecimal(command, "@AllowanceAmount", item.AllowanceAmount);
     }
-
-    // Các câu SQL được đặt riêng để dễ theo dõi các bước đọc và ghi phía trên.
-    private const string GetAllSql = """
-            SELECT Id, Code, Name, Description, AllowanceAmount
-            FROM dbo.Positions
-            ORDER BY Code ASC;
-            """;
 }

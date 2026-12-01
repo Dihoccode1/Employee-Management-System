@@ -21,6 +21,22 @@ public sealed class ProjectPdfReportService
     private const float TopY = 795f;
     private const float BottomMarginY = 50f;
 
+    // Các báo cáo bổ sung dùng đúng nhãn/đơn vị của bảng, không gán thành ngân sách dự án.
+    public void ExportDashboardToPdf(string file_path, StatisticsDashboard dashboard)
+    {
+        if (string.IsNullOrWhiteSpace(file_path)) throw new ArgumentException("Chọn đường dẫn PDF.");
+        ArgumentNullException.ThrowIfNull(dashboard);
+        var (regular_path, bold_path) = ResolveUnicodeFonts();
+        var writer = new PdfDocumentBuilder(TrueTypeFontInfo.Load(regular_path), TrueTypeFontInfo.Load(bold_path),
+            PageWidth, PageHeight, MarginX, TopY, BottomMarginY);
+        writer.DrawCenteredText("BÁO CÁO THỐNG KÊ", 15f, true, 20f);
+        writer.DrawText(dashboard.Title, 12f, true, 20f);
+        writer.DrawText($"Từ {dashboard.FromDate:dd/MM/yyyy} đến {dashboard.ToDate:dd/MM/yyyy} · Đơn vị: {dashboard.Unit}", 10f, false, 18f);
+        writer.DrawWrappedText(dashboard.DateBasis);
+        writer.DrawDashboardTable(dashboard);
+        File.WriteAllBytes(file_path, writer.BuildPdfBytes());
+    }
+
     // TƯ DUY: Nhận đường dẫn và dữ liệu thống kê, tạo file PDF.
     public void ExportSummaryToPdf(string file_path, ProjectStatisticsSummary summary)
     {
@@ -186,6 +202,42 @@ public sealed class ProjectPdfReportService
         }
 
         // TƯ DUY: Nhận tiêu đề, các dòng và tổng để vẽ một bảng.
+        public void DrawWrappedText(string text)
+        {
+            string line = "";
+            foreach (string word in text.Split(' '))
+            {
+                string candidate = string.IsNullOrEmpty(line) ? word : line + " " + word;
+                if (_regular.MeasureWidth(candidate, 9f) > _content_width && line.Length > 0)
+                {
+                    DrawText(line, 9f, false, 14f);
+                    line = word;
+                }
+                else line = candidate;
+            }
+            if (line.Length > 0) DrawText(line, 9f, false, 20f);
+        }
+
+        public void DrawDashboardTable(StatisticsDashboard dashboard)
+        {
+            const float row_height = 24f;
+            float[] widths = [150f, (_content_width - 150) / 3, (_content_width - 150) / 3, (_content_width - 150) / 3];
+            string[] headers = [dashboard.GroupHeader, .. dashboard.Columns];
+            EnsureSpace(row_height * 3);
+            DrawTableHeader(widths, headers, row_height);
+            foreach (var row in dashboard.Rows)
+            {
+                if (_cursor_y - row_height < _bottom_y)
+                {
+                    AddNewPage();
+                    DrawTableHeader(widths, headers, row_height);
+                }
+                DrawTableRow(widths, [row.Label, .. row.Values.Select(value => value.ToString(dashboard.NumberFormat, CultureInfo.InvariantCulture))], row_height, false, false);
+            }
+            if (_cursor_y - row_height < _bottom_y) { AddNewPage(); DrawTableHeader(widths, headers, row_height); }
+            DrawTableRow(widths, ["TỔNG CỘNG", .. dashboard.RangeTotals.Select(value => value.ToString(dashboard.NumberFormat, CultureInfo.InvariantCulture))], row_height, true, true);
+        }
+
         public void DrawSectionTable(
             string section_title,
             string name_header,

@@ -51,31 +51,31 @@ public sealed class PayrollController : ControllerBase
     [HttpPost]
     public Task<IActionResult> Create(PayrollRequest request)
     {
-        // Bước 1: Lưu với Id bằng 0 để tạo bản ghi mới.
+        // Bước 1: Lưu với mã rỗng để tạo bản ghi mới.
         return ExecuteAsync(async () =>
         {
-            int saved_id = await _payroll_service.SaveAsync(0, request.MonthlyAttendanceId,
+            string saved_id = await _payroll_service.SaveAsync(string.Empty, request.MonthlyAttendanceId,
                 request.PositionAllowance, request.Penalty, request.Status);
             return StatusCode(StatusCodes.Status201Created, new { id = saved_id });
         });
     }
 
     // TƯ DUY: Nhận Id và dữ liệu sửa, trả về Id của kỳ lương đã lưu.
-    [HttpPut("{id:int:min(1)}")]
-    public Task<IActionResult> Update(int id, PayrollRequest request)
+    [HttpPut("{id}")]
+    public Task<IActionResult> Update(string id, PayrollRequest request)
     {
         // Bước 1: Chuyển cùng Id trên đường dẫn cho service.
         return ExecuteAsync(async () =>
         {
-            int saved_id = await _payroll_service.SaveAsync(id, request.MonthlyAttendanceId,
+            string saved_id = await _payroll_service.SaveAsync(id, request.MonthlyAttendanceId,
                 request.PositionAllowance, request.Penalty, request.Status);
             return Ok(new { id = saved_id });
         });
     }
 
     // TƯ DUY: Nhận Id để xóa bảng lương rồi trả về HTTP 204.
-    [HttpDelete("{id:int:min(1)}")]
-    public Task<IActionResult> Delete(int id)
+    [HttpDelete("{id}")]
+    public Task<IActionResult> Delete(string id)
     {
         // Bước 1: Gọi nghiệp vụ xóa trước khi kết thúc yêu cầu.
         return ExecuteAsync(async () =>

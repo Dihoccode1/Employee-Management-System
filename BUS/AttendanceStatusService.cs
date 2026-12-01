@@ -3,26 +3,21 @@ using DAO;
 
 namespace BUS;
 
-// BUS riêng kiểm tra dữ liệu trạng thái trước khi gọi DAO.
+// BUS kiểm tra dữ liệu trạng thái trước khi gọi DAO.
 public sealed class AttendanceStatusService(AttendanceStatusDao status_dao)
 {
-    // TƯ DUY: Trả về danh sách trạng thái chấm công.
-    public Task<List<AttendanceStatusInfo>> GetAllAsync()
-    {
-        // Bước 1: Lấy các trạng thái đã lưu từ DAO.
-        return status_dao.GetAllAsync();
-    }
+    public Task<List<AttendanceStatusInfo>> GetAllAsync() => status_dao.GetAllAsync();
 
-    // TƯ DUY: Nhận trạng thái và trả về Id đã lưu nếu dữ liệu hợp lệ.
-    public Task<int> SaveAsync(AttendanceStatusInfo status)
+    public Task<string> GetNextIdPreviewAsync() => status_dao.GetNextIdPreviewAsync();
+
+    public Task<string> SaveAsync(AttendanceStatusInfo status)
     {
-        // Bước 1: Kiểm tra Id, tên và mô tả trước khi gọi DAO.
-        if (status.Id < 0)
+        if (status.Id is null)
             throw new ArgumentException("Mã trạng thái không hợp lệ.");
 
         string status_name = status.AttendanceStatus.Trim();
         string description = status.Description.Trim();
-        if (status_name.Length == 0 || status_name.Length > 50)
+        if (status_name.Length is 0 or > 50)
             throw new ArgumentException("Tên trạng thái phải có từ 1 đến 50 ký tự.");
         if (description.Length > 500)
             throw new ArgumentException("Mô tả tối đa 500 ký tự.");
@@ -30,34 +25,38 @@ public sealed class AttendanceStatusService(AttendanceStatusDao status_dao)
         return status_dao.SaveAsync(status.Id, status_name, description);
     }
 
-    // TƯ DUY: Nhận Id trạng thái, trả về tác vụ xóa.
-    public Task DeleteAsync(int status_id)
+    public Task DeleteAsync(string status_id)
     {
-        // Bước 1: Chỉ yêu cầu DAO xóa khi có Id hợp lệ.
-        if (status_id <= 0)
+        if (string.IsNullOrWhiteSpace(status_id))
             throw new ArgumentException("Hãy chọn trạng thái cần xóa.");
 
         return status_dao.DeleteAsync(status_id);
     }
 
-    // TƯ DUY: Nhận danh sách trạng thái và từ khóa, trả về các trạng thái khớp.
+    public List<AttendanceStatusInfo> SearchFiltered(ArrayList source, AttendanceStatusSearchFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(filter);
+        var criteria = new List<Func<AttendanceStatusInfo, bool>>();
+        string code = filter.Code.Trim(), name = filter.Name.Trim(), description = filter.Description.Trim();
+        if (code.Length > 0) criteria.Add(item => item.Id.Contains(code, StringComparison.OrdinalIgnoreCase));
+        if (name.Length > 0) criteria.Add(item => item.AttendanceStatus.Contains(name, StringComparison.OrdinalIgnoreCase));
+        if (description.Length > 0) criteria.Add(item => item.Description.Contains(description, StringComparison.OrdinalIgnoreCase));
+        if (filter.ExcludeMatches && criteria.Count == 0) throw new ArgumentException("Nhập ít nhất một tiêu chí trước khi chọn loại trừ.");
+        return source.OfType<AttendanceStatusInfo>().Where(item =>
+        {
+            bool matches = criteria.Count == 0 || (filter.MatchAny ? criteria.Any(test => test(item)) : criteria.All(test => test(item)));
+            return filter.ExcludeMatches ? !matches : matches;
+        }).ToList();
+    }
+
     public List<AttendanceStatusInfo> Search(ArrayList source, string keyword)
     {
-        // Bước 1: Bỏ khoảng trắng hai đầu từ khóa trước khi so sánh.
         string term = keyword.Trim();
-        ArgumentNullException.ThrowIfNull(source, "source");
-        List<AttendanceStatusInfo> matches = new List<AttendanceStatusInfo>();
-
-        // Bước 2: Thêm trạng thái nếu tên hoặc mô tả chứa từ khóa.
-        foreach (AttendanceStatusInfo status in source)
-        {
-            if (status.AttendanceStatus.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                status.Description.Contains(term, StringComparison.OrdinalIgnoreCase))
-            {
-                matches.Add(status);
-            }
-        }
-
-        return matches;
+        return source.Cast<AttendanceStatusInfo>()
+            .Where(status => status.Id.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                             status.AttendanceStatus.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                             status.Description.Contains(term, StringComparison.OrdinalIgnoreCase))
+            .ToList();
     }
 }

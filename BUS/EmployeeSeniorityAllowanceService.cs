@@ -3,7 +3,7 @@ using static BUS.SalaryValidation;
 
 namespace BUS;
 
-// BUS riêng của EmployeeSeniorityAllowance: kiểm tra và xử lý nghiệp vụ trước khi gọi DAO.
+// BUS chỉ xử lý nghiệp vụ của EmployeeSeniorityAllowance; DAO chịu trách nhiệm SQL.
 public sealed class EmployeeSeniorityAllowanceService
 {
     private readonly EmployeeSeniorityAllowanceDao _allowance_dao;
@@ -17,31 +17,16 @@ public sealed class EmployeeSeniorityAllowanceService
         _inputs_dao = inputs_dao;
     }
 
-    // TƯ DUY: Trả về danh sách khoản phụ cấp.
-    public Task<List<EmployeeSeniorityAllowance>> GetAllAsync()
-    {
-        // Bước 1: Lấy dữ liệu đã lưu từ DAO.
-        return _allowance_dao.GetAllAsync();
-    }
+    public Task<List<EmployeeSeniorityAllowance>> GetAllAsync() => _allowance_dao.GetAllAsync();
 
-    // TƯ DUY: Trả về danh sách quy định phụ cấp.
-    public Task<List<SeniorityAllowanceRule>> GetAllowanceRulesAsync()
-    {
-        // Bước 1: Lấy dữ liệu đã lưu từ DAO.
-        return _allowance_rule_dao.GetAllAsync();
-    }
+    public Task<string> GetNextIdPreviewAsync() => _allowance_dao.GetNextIdPreviewAsync();
 
-    // TƯ DUY: Trả về danh sách dự án có thể chọn.
-    public Task<List<Lookup>> GetProjectsAsync()
-    {
-        // Bước 1: Lấy dữ liệu đã lưu từ DAO.
-        return _inputs_dao.GetProjectsAsync();
-    }
+    public Task<List<SeniorityAllowanceRule>> GetAllowanceRulesAsync() => _allowance_rule_dao.GetAllAsync();
 
-    // TƯ DUY: Nhận khoản phụ cấp nhân viên và trả về Id đã lưu.
-    public Task<int> SaveAsync(EmployeeSeniorityAllowance item)
+    public Task<List<Lookup>> GetProjectsAsync() => _inputs_dao.GetProjectsAsync();
+
+    public Task<string> SaveAsync(EmployeeSeniorityAllowance item)
     {
-        // Bước 1: Kiểm tra liên kết, hiệu lực và số tiền trước khi lưu.
         RecordId(item.Id);
         PositiveId(item.EmployeeId, "nhân viên");
         PositiveId(item.AllowanceRuleId, "quy định phụ cấp");
@@ -55,10 +40,5 @@ public sealed class EmployeeSeniorityAllowanceService
         });
     }
 
-    // TƯ DUY: Nhận Id và trả về tác vụ xóa khoản phụ cấp.
-    public Task DeleteAsync(int id)
-    {
-        // Bước 1: Kiểm tra Id trước khi gọi DAO xóa.
-        return _allowance_dao.DeleteAsync(PositiveId(id, "khoản phụ cấp"));
-    }
+    public Task DeleteAsync(string id) => _allowance_dao.DeleteAsync(PositiveId(id, "khoản phụ cấp"));
 }

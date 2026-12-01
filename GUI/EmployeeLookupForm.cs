@@ -4,7 +4,6 @@ using DAO;
 
 namespace GUI;
 
-// Hiển thị danh sách nhân viên để form gọi nhận lại lựa chọn qua LookupSelectionStore.cs.
 public sealed class EmployeeLookupForm : Form
 {
     private readonly EmployeeService _employee_service;
@@ -18,10 +17,8 @@ public sealed class EmployeeLookupForm : Form
         MultiSelect = false
     };
 
-    // TƯ DUY: Nhận dữ liệu nhân viên để dựng cửa sổ tra cứu và chọn.
     public EmployeeLookupForm(EmployeeService employee_service, List<Employee> employees)
     {
-        // Bước 1: Chuẩn bị vùng tìm kiếm, các cột và thao tác xác nhận lựa chọn.
         _employee_service = employee_service;
         _employees = new ArrayList(employees);
         // Xóa lựa chọn cũ mỗi lần mở lại form tra cứu.
@@ -43,20 +40,14 @@ public sealed class EmployeeLookupForm : Form
         Controls.Add(_search_box);
         Controls.Add(select_button);
         RenderEmployees();
+        TableColumnLayout.Apply(this);
     }
 
     // Form gọi lấy kết quả một lần qua LookupSelectionStore (static). Lần mở tiếp theo không dùng lại lựa chọn cũ.
-    // TƯ DUY: Trả về mục đã chọn để màn hình gọi tiếp tục xử lý.
-    public static Employee? TakeSelection()
-    {
-        // Bước 1: Lấy lựa chọn đã lưu rồi xóa nó để lần tra cứu sau bắt đầu sạch.
-        return LookupSelectionStore.TakeEmployee();
-    }
+    public static Employee? TakeSelection() => LookupSelectionStore.TakeEmployee();
 
-    // TƯ DUY: Xác nhận mục đang chọn và trả kết quả về màn hình đã mở cửa sổ.
     private void ConfirmSelection()
     {
-        // Bước 1: Lấy đối tượng của dòng đang chọn trước khi đóng hộp thoại.
         if (_employee_list.SelectedItems.Count != 1)
             return;
 
@@ -64,17 +55,15 @@ public sealed class EmployeeLookupForm : Form
         DialogResult = DialogResult.OK;
     }
 
-    // TƯ DUY: Cập nhật danh sách hiển thị từ dữ liệu nguồn và lựa chọn hiện tại.
     private void RenderEmployees()
     {
-        // Bước 1: Tạo các dòng theo thứ tự đã lọc và giữ dữ liệu gốc để xử lý khi chọn.
         _employee_list.BeginUpdate();
         try
         {
             _employee_list.Items.Clear();
             foreach (Employee employee in _employee_service.Search(_employees, _search_box.Text))
             {
-                _employee_list.Items.Add(new ListViewItem([employee.EmployeeCode, employee.FullName])
+                _employee_list.Items.Add(new ListViewItem([employee.Id, employee.FullName])
                 {
                     Tag = employee
                 });

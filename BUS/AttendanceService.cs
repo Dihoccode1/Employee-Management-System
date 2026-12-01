@@ -3,30 +3,15 @@ using DAO;
 
 namespace BUS;
 
-// Xử lý nghiệp vụ chấm công cho AttendanceForm.cs, truy cập dữ liệu qua lớp DAO tương ứng.
-public sealed class AttendanceService
+public sealed class AttendanceService(AttendanceDao attendance_dao)
 {
-    private readonly AttendanceDao _dataAccess;
+    public Task<List<Attendance>> GetAllAsync() => attendance_dao.GetAllAsync();
 
-    // TƯ DUY: Nhận đối tượng truy cập dữ liệu để khởi tạo service.
-    public AttendanceService(AttendanceDao attendance_dao)
-    {
-        // Bước 1: Giữ DAO để các thao tác nghiệp vụ dùng chung.
-        _dataAccess = attendance_dao;
-    }
+    public Task<string> GetNextIdPreviewAsync() => attendance_dao.GetNextIdPreviewAsync();
 
-    // TƯ DUY: Trả về danh sách bản ghi chấm công.
-    public Task<List<Attendance>> GetAllAsync()
+    public Task<string> SaveAsync(Attendance record)
     {
-        // Bước 1: Lấy các bản ghi đã lưu từ DAO.
-        return _dataAccess.GetAllAsync();
-    }
-
-    // TƯ DUY: Nhận bản ghi chấm công, trả về Id sau khi lưu.
-    public Task<int> SaveAsync(Attendance record)
-    {
-        // Bước 1: Kiểm tra nhân viên, trạng thái và thời gian chấm công.
-        if (record.Id < 0 || record.EmployeeId <= 0 || record.AttendanceStatusId <= 0)
+        if (record.Id is null || string.IsNullOrWhiteSpace(record.EmployeeId) || string.IsNullOrWhiteSpace(record.AttendanceStatusId))
             throw new ArgumentException("Hãy chọn nhân viên và trạng thái chấm công.");
         if (record.WorkDate == default)
             throw new ArgumentException("Ngày chấm công không hợp lệ.");
@@ -36,39 +21,50 @@ public sealed class AttendanceService
             record.CheckOut < TimeSpan.Zero || record.CheckOut >= TimeSpan.FromDays(1))
             throw new ArgumentException("Giờ vào và giờ ra phải nằm trong ngày.");
 
-        return _dataAccess.SaveAsync(record);
+        return attendance_dao.SaveAsync(record);
     }
 
-    // TƯ DUY: Nhận Id bản ghi, trả về tác vụ xóa.
-    public Task DeleteAsync(int record_id)
+    public Task DeleteAsync(string record_id)
     {
-        // Bước 1: Chỉ yêu cầu DAO xóa khi có Id hợp lệ.
-        if (record_id <= 0)
+        if (string.IsNullOrWhiteSpace(record_id))
             throw new ArgumentException("Hãy chọn bản ghi chấm công cần xóa.");
 
-        return _dataAccess.DeleteAsync(record_id);
+        return attendance_dao.DeleteAsync(record_id);
     }
 
-    // TƯ DUY: Nhận danh sách bản ghi, trạng thái và từ khóa, trả về các bản ghi khớp.
-    public List<Attendance> Search(ArrayList source, int status_id, string keyword)
+    // Lọc danh sách đã tải theo yêu cầu tìm kiếm trên ArrayList của môn học.
+    public List<Attendance> SearchFiltered(ArrayList source, string status_id, AttendanceSearchFilter filter)
     {
-        // Bước 1: Bỏ khoảng trắng hai đầu và chuẩn bị nơi lưu kết quả.
-        string term = keyword.Trim();
-        ArgumentNullException.ThrowIfNull(source, "source");
-        List<Attendance> matches = new List<Attendance>();
-
-        // Bước 2: Trong trạng thái đã chọn, tìm theo mã, tên hoặc ngày làm.
-        foreach (Attendance record in source)
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(filter);
+        if (filter.WorkFrom?.Date > filter.WorkTo?.Date)
+            throw new ArgumentException("Từ ngày không được sau Đến ngày.");
+        var criteria = new List<Func<Attendance, bool>>();
+        string code = filter.Code.Trim(), employee = filter.Employee.Trim();
+        if (code.Length > 0) criteria.Add(item => item.Id.Contains(code, StringComparison.OrdinalIgnoreCase));
+        if (employee.Length > 0) criteria.Add(item => item.EmployeeId.Contains(employee, StringComparison.OrdinalIgnoreCase)
+            || item.EmployeeName.Contains(employee, StringComparison.OrdinalIgnoreCase));
+        if (filter.WorkFrom.HasValue || filter.WorkTo.HasValue)
+            criteria.Add(item => (!filter.WorkFrom.HasValue || item.WorkDate.Date >= filter.WorkFrom.Value.Date)
+                && (!filter.WorkTo.HasValue || item.WorkDate.Date <= filter.WorkTo.Value.Date));
+        if (filter.ExcludeMatches && criteria.Count == 0) throw new ArgumentException("Nhập ít nhất một tiêu chí trước khi chọn loại trừ.");
+        // Trạng thái của bảng chính luôn giới hạn kết quả, kể cả OR/NOT.
+        return source.OfType<Attendance>().Where(item => item.AttendanceStatusId == status_id).Where(item =>
         {
-            if (record.AttendanceStatusId == status_id &&
-                (record.EmployeeCode.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                 record.EmployeeName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
-                 record.WorkDate.ToString("dd/MM/yyyy").Contains(term, StringComparison.Ordinal)))
-            {
-                matches.Add(record);
-            }
-        }
+            bool matches = criteria.Count == 0 || (filter.MatchAny ? criteria.Any(test => test(item)) : criteria.All(test => test(item)));
+            return filter.ExcludeMatches ? !matches : matches;
+        }).ToList();
+    }
 
-        return matches;
+    public List<Attendance> Search(ArrayList source, string status_id, string keyword)
+    {
+        string term = keyword.Trim();
+        return source.Cast<Attendance>()
+            .Where(record => record.AttendanceStatusId == status_id)
+            .Where(record => record.Id.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                             record.EmployeeId.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                             record.EmployeeName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                             record.WorkDate.ToString("dd/MM/yyyy").Contains(term, StringComparison.Ordinal))
+            .ToList();
     }
 }

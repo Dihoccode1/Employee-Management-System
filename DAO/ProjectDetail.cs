@@ -1,12 +1,11 @@
 namespace DAO;
 
 // Model chỉ mang dữ liệu giữa GUI, BUS và DAO.
-// Mang dữ liệu chi tiết dự án giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed class ProjectDetail
 {
     // Mã do SQL Server tự sinh, người dùng không nhập.
-    public int Id { get; set; }
-    public int ProjectId { get; set; }
+    public string Id { get; set; } = string.Empty;
+    public string ProjectId { get; set; } = string.Empty;
     public decimal CompletionPercentage { get; set; }
     public string Status { get; set; } = "";
     public decimal Allowance { get; set; }

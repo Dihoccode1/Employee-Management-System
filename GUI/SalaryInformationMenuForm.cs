@@ -2,49 +2,59 @@ using BUS;
 
 namespace GUI;
 
-// Mở các màn hình chấm công, phụ cấp, thưởng và lương từ MainForm.cs.
 internal sealed class SalaryInformationMenuForm : Form
 {
-    // TƯ DUY: Nhận cấu hình và service nhân viên để mở các chức năng lương.
+    private readonly TabControl _tabs = new()
+    {
+        Dock = DockStyle.Fill,
+        Multiline = true,
+        Padding = new Point(12, 6),
+        HotTrack = true
+    };
+
     public SalaryInformationMenuForm(string connection_string, EmployeeService employee_service)
     {
-        // Bước 1: Tạo menu và gắn cách mở từng màn hình theo cấu hình đã truyền.
         Text = "Thông tin lương";
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(720, 380);
-        MinimumSize = new Size(620, 360);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 3, Padding = new Padding(16) };
-        for (int column = 0; column < 3; column++)
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
-        for (int row = 0; row < 3; row++)
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / 3));
+        ClientSize = new Size(1100, 740);
+        MinimumSize = new Size(720, 460);
+        Font = new Font("Segoe UI", 9.5f);
 
-        AddItem(layout, "Chấm công ngày", () => new AttendanceForm(
+        AddTab("Chấm công ngày", () => new AttendanceForm(
             ServiceFactory.CreateAttendanceService(connection_string),
             ServiceFactory.CreateAttendanceStatusService(connection_string), employee_service,
             ServiceFactory.CreateSystemParameterService(connection_string)));
-        AddItem(layout, "Chấm công tháng", () => new MonthlyAttendanceForm(ServiceFactory.CreateMonthlyAttendanceService(connection_string), employee_service));
-        AddItem(layout, "Bảng lương", () => new PayrollForm(ServiceFactory.CreatePayrollService(connection_string)));
-        AddItem(layout, "Quy định phụ cấp", () => new SeniorityAllowanceRuleForm(ServiceFactory.CreateSeniorityAllowanceRuleService(connection_string)));
-        AddItem(layout, "Phụ cấp nhân viên", () => new EmployeeSeniorityAllowanceForm(ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection_string), employee_service));
-        AddItem(layout, "Quy định thưởng", () => new RewardRuleForm(ServiceFactory.CreateRewardRuleService(connection_string)));
-        AddItem(layout, "Khen thưởng nhân viên", () => new EmployeeRewardForm(ServiceFactory.CreateEmployeeRewardService(connection_string), employee_service));
-        AddItem(layout, "Trạng thái chấm công", () => new AttendanceStatusForm(
+        AddTab("Chấm công tháng", () => new MonthlyAttendanceForm(ServiceFactory.CreateMonthlyAttendanceService(connection_string), employee_service));
+        AddTab("Bảng lương", () => new PayrollForm(ServiceFactory.CreatePayrollService(connection_string)));
+        AddTab("Quy định phụ cấp", () => new SeniorityAllowanceRuleForm(ServiceFactory.CreateSeniorityAllowanceRuleService(connection_string)));
+        AddTab("Phụ cấp nhân viên", () => new EmployeeSeniorityAllowanceForm(ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection_string), employee_service));
+        AddTab("Quy định thưởng", () => new RewardRuleForm(ServiceFactory.CreateRewardRuleService(connection_string)));
+        AddTab("Khen thưởng nhân viên", () => new EmployeeRewardForm(ServiceFactory.CreateEmployeeRewardService(connection_string), employee_service));
+        AddTab("Trạng thái chấm công", () => new AttendanceStatusForm(
             ServiceFactory.CreateAttendanceStatusService(connection_string)));
-        Controls.Add(layout);
+        Controls.Add(_tabs);
+        _tabs.SelectedIndex = 2;
+        _tabs.SelectedIndexChanged += (_, _) => ShowSelectedTab();
+        Shown += (_, _) => ShowSelectedTab();
     }
 
-    // TƯ DUY: Nhận nội dung cùng thao tác và thêm nút vào giao diện.
-    private void AddItem(TableLayoutPanel layout, string label, Func<Form> create_form)
+    private void AddTab(string label, Func<Form> create_form)
     {
-        // Bước 1: Gắn sự kiện để thao tác chạy khi người dùng bấm.
-        var button = new Button { Text = label, Dock = DockStyle.Fill, Margin = new Padding(6) };
-        button.Click += (_, _) =>
-        {
-            using var form = create_form();
-            form.ShowDialog(this);
-        };
-        int index = layout.Controls.Count;
-        layout.Controls.Add(button, index % 3, index / 3);
+        _tabs.TabPages.Add(new TabPage(label) { Tag = create_form, Padding = Padding.Empty });
+    }
+
+    private void ShowSelectedTab()
+    {
+        if (_tabs.SelectedTab is not TabPage page || page.Controls.Count > 0 || page.Tag is not Func<Form> create_form)
+            return;
+
+        // Chỉ tải khi mở tab lần đầu; giữ nội dung đang nhập khi chuyển qua lại.
+        Form form = create_form();
+        form.TopLevel = false;
+        form.FormBorderStyle = FormBorderStyle.None;
+        form.Dock = DockStyle.Fill;
+        form.MinimumSize = Size.Empty;
+        page.Controls.Add(form);
+        form.Show();
     }
 }

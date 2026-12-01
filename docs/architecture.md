@@ -8,6 +8,32 @@ Luồng web: trình duyệt → ASP.NET Core Web API → BUS → DAO → MyConne
 
 ProjectReference: GUI → BUS, Web → BUS, BUS → DAO. DAO dùng Microsoft.Data.SqlClient; model trong DAO không chứa giao diện. GUI và Web trao đổi model qua các service BUS, không viết SQL trong form hoặc controller.
 
+## Khóa dữ liệu theo SQL Server hiện tại
+
+Model dùng `Id` kiểu `string` cho khóa chính, ví dụ `Employee.Id = "NV001"`. Các khóa ngoại cũng là chuỗi, ví dụ `Employee.DepartmentId = "PB001"`; mỗi model chỉ có một mã chính, không có thêm `EmployeeCode` hoặc `ContractCode` song song. DAO ánh xạ các thuộc tính này đến đúng tên cột trong database.
+
+| Bảng | Khóa chính | Ví dụ |
+|---|---|---|
+| Employees | Employee_ID | NV001 |
+| Departments | Department_ID | PB001 |
+| Positions | Position_ID | CV001 |
+| Contracts | Contract_ID | HD001 |
+| Projects | Project_ID | DA001 |
+| ProjectDetails | ProjectDetail_ID | CTDA001 |
+| ProjectTasks | Task_ID | CVIEC001 |
+| Assignments | Assignment_ID | PC001 |
+| AttendanceStatuses | AttendanceStatus_ID | TTCC001 |
+| Attendance | Attendance_ID | CC001 |
+| MonthlyAttendance | MonthlyAttendance_ID | CCT001 |
+| Payroll | Payroll_ID | BL001 |
+| SeniorityAllowanceRules | AllowanceRule_ID | QDPC001 |
+| EmployeeSeniorityAllowances | EmployeeAllowance_ID | PCNV001 |
+| RewardRules | RewardRule_ID | QDT001 |
+| EmployeeRewards | EmployeeReward_ID | KT001 |
+| SystemParameters | Parameter_ID | MIN_BASE_SALARY |
+
+SQL Server sinh mã khi thêm mới; GUI gửi Id rỗng và nhận lại mã vừa lưu. Riêng tham số hệ thống dùng thuộc tính `Code` ánh xạ duy nhất đến `Parameter_ID`. Database cũ dùng khóa số được chuyển bằng `database/09_SingleBusinessKeys.sql` sau script 07; database đã có `Employee_ID` được script 09 bỏ qua.
+
 ## File theo từng thực thể
 
 Mỗi thực thể có ba file xử lý chính và một model. Các đường dẫn dưới đây tính từ thư mục gốc repository:
@@ -17,7 +43,6 @@ Mỗi thực thể có ba file xử lý chính và một model. Các đường d
 | HumanResources/Employees | GUI/EmployeeForm.cs | BUS/EmployeeService.cs | DAO/EmployeeDao.cs | DAO/Employee.cs |
 | HumanResources/Departments | GUI/DepartmentForm.cs | BUS/DepartmentService.cs | DAO/DepartmentDao.cs | DAO/Department.cs |
 | HumanResources/Positions | GUI/PositionForm.cs | BUS/PositionService.cs | DAO/PositionDao.cs | DAO/Position.cs |
-| HumanResources/Contracts | GUI/ContractForm.cs | BUS/ContractService.cs | DAO/ContractDao.cs | DAO/Contract.cs |
 | ProjectManagement/Projects | GUI/ProjectForm.cs | BUS/ProjectService.cs | DAO/ProjectDao.cs | DAO/Project.cs |
 | ProjectManagement/ProjectDetails | GUI/ProjectDetailForm.cs | BUS/ProjectDetailService.cs | DAO/ProjectDetailDao.cs | DAO/ProjectDetail.cs |
 | ProjectManagement/Tasks | GUI/ProjectTaskForm.cs | BUS/ProjectTaskService.cs | DAO/ProjectTaskDao.cs | DAO/ProjectTask.cs |

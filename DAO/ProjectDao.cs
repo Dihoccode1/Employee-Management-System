@@ -3,70 +3,109 @@ using Microsoft.Data.SqlClient;
 
 namespace DAO;
 
-// Đọc, thêm, sửa và xóa dự án cho ProjectService.cs.
 public sealed class ProjectDao : IProjectDao
 {
     private readonly MyConnection _connectionFactory;
 
-    // TƯ DUY: Nhận đối tượng tạo kết nối để truy cập dữ liệu dự án.
     public ProjectDao(MyConnection connectionFactory)
     {
-        // Bước 1: Giữ nguồn kết nối để mở riêng cho mỗi lệnh SQL.
         _connectionFactory = connectionFactory;
     }
 
-    // TƯ DUY: Trả về danh sách dự án đã lưu.
+    // Chỉ xem mã kế tiếp, không gọi NEXT VALUE FOR để tránh tiêu thụ mã.
+    public async Task<string> GetNextIdPreviewAsync()
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        await connection.OpenAsync();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT 'DA' + FORMAT(
+                CASE WHEN last_used_value IS NULL THEN CONVERT(bigint, start_value)
+                     ELSE CONVERT(bigint, current_value) + CONVERT(bigint, increment) END, '000')
+            FROM sys.sequences WHERE object_id = OBJECT_ID(N'dbo.Projects_KeySequence');
+            """;
+        return await command.ExecuteScalarAsync() as string
+            ?? throw new InvalidOperationException("Không tìm thấy bộ sinh mã dự án trong database.");
+    }
+
     public async Task<List<Project>> GetAllAsync()
     {
-        // Bước 1: Đọc dữ liệu từ nguồn hiện tại rồi chuyển cho nơi gọi.
         var items = new List<Project>();
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = GetAllSql;
+        command.CommandText = """
+            SELECT p.Project_ID,
+                   p.Name,
+                   p.StartDate,
+                   p.EndDate,
+                   p.Deadline,
+                   p.Description,
+                   p.Budget,
+                   p.Department_ID,
+                   p.Manager_ID,
+                   p.Status,
+                   d.Name AS DepartmentName,
+                   e.FullName AS ManagerName
+            FROM dbo.Projects p
+            JOIN dbo.Departments d ON d.Department_ID = p.Department_ID
+            JOIN dbo.Employees e ON e.Employee_ID = p.Manager_ID
+            ORDER BY p.Project_ID DESC;
+            """;
         using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
-            items.Add(ReadProjectRow(reader));
+            items.Add(new Project
+            {
+                Id = reader.GetString(reader.GetOrdinal("Project_ID")),
+                Name = reader.GetString(reader.GetOrdinal("Name")),
+                StartDate = reader.GetDateTime(reader.GetOrdinal("StartDate")),
+                EndDate = reader.IsDBNull(reader.GetOrdinal("EndDate")) ? null : reader.GetDateTime(reader.GetOrdinal("EndDate")),
+                Deadline = reader.GetDateTime(reader.GetOrdinal("Deadline")),
+                Description = reader.GetString(reader.GetOrdinal("Description")),
+                Budget = reader.GetDecimal(reader.GetOrdinal("Budget")),
+                DepartmentId = reader.GetString(reader.GetOrdinal("Department_ID")),
+                ManagerId = reader.GetString(reader.GetOrdinal("Manager_ID")),
+                Status = reader.GetString(reader.GetOrdinal("Status")),
+                DepartmentName = reader.GetString(reader.GetOrdinal("DepartmentName")),
+                ManagerName = reader.GetString(reader.GetOrdinal("ManagerName")),
+            });
         }
         return items;
     }
 
-    // TƯ DUY: Nhận dòng truy vấn và trả về hồ sơ dự án.
-    private static Project ReadProjectRow(SqlDataReader reader)
+    public async Task<string> InsertAsync(Project item)
     {
-        // Bước 1: Đọc tất cả cột theo kiểu dữ liệu và quy tắc NULL ban đầu.
-        return new Project
-        {
-            Id = reader.GetInt32(reader.GetOrdinal("Id")),
-            Name = reader.GetString(reader.GetOrdinal("Name")),
-            StartDate = reader.GetDateTime(reader.GetOrdinal("StartDate")),
-            EndDate = reader.IsDBNull(reader.GetOrdinal("EndDate")) ? null : reader.GetDateTime(reader.GetOrdinal("EndDate")),
-            Deadline = reader.GetDateTime(reader.GetOrdinal("Deadline")),
-            Description = reader.GetString(reader.GetOrdinal("Description")),
-            Budget = reader.GetDecimal(reader.GetOrdinal("Budget")),
-            DepartmentId = reader.GetInt32(reader.GetOrdinal("DepartmentId")),
-            ManagerId = reader.GetInt32(reader.GetOrdinal("ManagerId")),
-            Status = reader.GetString(reader.GetOrdinal("Status")),
-            DepartmentCode = reader.GetString(reader.GetOrdinal("DepartmentCode")),
-            DepartmentName = reader.GetString(reader.GetOrdinal("DepartmentName")),
-            ManagerCode = reader.GetString(reader.GetOrdinal("ManagerCode")),
-            ManagerName = reader.GetString(reader.GetOrdinal("ManagerName")),
-        };
-    }
-
-    // TƯ DUY: Nhận hồ sơ để thêm dự án và trả về kết quả ghi.
-    public async Task<int> InsertAsync(Project item)
-    {
-        // Bước 1: Chuẩn bị thuộc tính của hồ sơ mới trước khi ghi.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = InsertSql;
+        command.CommandText = """
+            INSERT INTO dbo.Projects
+                (Name,
+                 StartDate,
+                 EndDate,
+                 Deadline,
+                 Description,
+                 Budget,
+                 Department_ID,
+                 Manager_ID,
+                 Status)
+            OUTPUT INSERTED.Project_ID
+            VALUES
+                (@Name,
+                 @StartDate,
+                 @EndDate,
+                 @Deadline,
+                 @Description,
+                 @Budget,
+                 @DepartmentId,
+                 @ManagerId,
+                 @Status);
+            """;
         AddParameters(command, item);
         try
         {
-            return Convert.ToInt32(await command.ExecuteScalarAsync());
+            return Convert.ToString(await command.ExecuteScalarAsync())!;
         }
         catch (SqlException exception)
         {
@@ -74,15 +113,25 @@ public sealed class ProjectDao : IProjectDao
         }
     }
 
-    // TƯ DUY: Nhận hồ sơ cần sửa và hoàn tất cập nhật dự án.
     public async Task UpdateAsync(Project item)
     {
-        // Bước 1: Dùng mã của hồ sơ để xác định bản ghi cần cập nhật.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = UpdateSql;
-        command.Parameters.Add("@Id", SqlDbType.Int).Value = item.Id;
+        command.CommandText = """
+            UPDATE dbo.Projects
+            SET Name = @Name,
+                StartDate = @StartDate,
+                EndDate = @EndDate,
+                Deadline = @Deadline,
+                Description = @Description,
+                Budget = @Budget,
+                Department_ID = @DepartmentId,
+                Manager_ID = @ManagerId,
+                Status = @Status
+            WHERE Project_ID = @Id;
+            """;
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = item.Id;
         AddParameters(command, item);
         try
         {
@@ -95,15 +144,13 @@ public sealed class ProjectDao : IProjectDao
         }
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa dự án.
-    public async Task DeleteAsync(int id)
+    public async Task DeleteAsync(string id)
     {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM dbo.Projects WHERE Id = @Id;";
-        command.Parameters.Add("@Id", SqlDbType.Int).Value = id;
+        command.CommandText = "DELETE FROM dbo.Projects WHERE Project_ID = @Id;";
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         try
         {
             // Khóa ngoại trong SQL Server chặn xóa khi còn dữ liệu con.
@@ -116,80 +163,17 @@ public sealed class ProjectDao : IProjectDao
         }
     }
 
-    // TƯ DUY: Nhận lệnh SQL và bản ghi, gán tham số theo các cột cần ghi.
     private static void AddParameters(SqlCommand command, Project item)
     {
         // Dùng tham số để dữ liệu nhập không trở thành một phần của câu SQL.
-        // Bước 1: Khai báo đúng kiểu dữ liệu và kích thước trước khi chuyển giá trị cho SQL Server.
         command.Parameters.Add("@Name", SqlDbType.NVarChar, 200).Value = item.Name;
         command.Parameters.Add("@StartDate", SqlDbType.Date).Value = item.StartDate.Date;
         command.Parameters.Add("@EndDate", SqlDbType.Date).Value = (object?)item.EndDate?.Date ?? DBNull.Value;
         command.Parameters.Add("@Deadline", SqlDbType.Date).Value = item.Deadline.Date;
         command.Parameters.Add("@Description", SqlDbType.NVarChar, 2000).Value = item.Description;
         SqlParameterHelper.AddDecimal(command, "@Budget", item.Budget, 18);
-        command.Parameters.Add("@DepartmentId", SqlDbType.Int).Value = item.DepartmentId;
-        command.Parameters.Add("@ManagerId", SqlDbType.Int).Value = item.ManagerId;
+        command.Parameters.Add("@DepartmentId", SqlDbType.VarChar, 25).Value = item.DepartmentId;
+        command.Parameters.Add("@ManagerId", SqlDbType.VarChar, 25).Value = item.ManagerId;
         command.Parameters.Add("@Status", SqlDbType.NVarChar, 50).Value = item.Status;
     }
-
-    // Các câu SQL được đặt riêng để dễ theo dõi các bước đọc và ghi phía trên.
-    private const string GetAllSql = """
-            SELECT p.Id,
-                   p.Name,
-                   p.StartDate,
-                   p.EndDate,
-                   p.Deadline,
-                   p.Description,
-                   p.Budget,
-                   p.DepartmentId,
-                   p.ManagerId,
-                   p.Status,
-                   d.Code AS DepartmentCode,
-                   d.Name AS DepartmentName,
-                   e.EmployeeCode AS ManagerCode,
-                   e.FullName AS ManagerName
-            FROM dbo.Projects p
-            JOIN dbo.Departments d ON d.Id = p.DepartmentId
-            JOIN dbo.Employees e ON e.Id = p.ManagerId
-            ORDER BY p.Id DESC;
-            """;
-
-    private const string InsertSql = """
-            INSERT INTO dbo.Projects
-                (Name,
-                 StartDate,
-                 EndDate,
-                 Deadline,
-                 Description,
-                 Budget,
-                 DepartmentId,
-                 ManagerId,
-                 Status)
-            OUTPUT INSERTED.Id
-            VALUES
-                (@Name,
-                 @StartDate,
-                 @EndDate,
-                 @Deadline,
-                 @Description,
-                 @Budget,
-                 @DepartmentId,
-                 @ManagerId,
-                 @Status);
-            """;
-
-    // Các câu SQL được đặt riêng để dễ theo dõi các bước đọc và ghi phía trên.
-    private const string UpdateSql = """
-            UPDATE dbo.Projects
-            SET Name = @Name,
-                StartDate = @StartDate,
-                EndDate = @EndDate,
-                Deadline = @Deadline,
-                Description = @Description,
-                Budget = @Budget,
-                DepartmentId = @DepartmentId,
-                ManagerId = @ManagerId,
-                Status = @Status
-            WHERE Id = @Id;
-            """;
 }

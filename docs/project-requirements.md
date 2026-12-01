@@ -6,10 +6,10 @@
 |---|---|---|
 | 1. 3-Layer ver2, class MyConnection | GUI, BUS, DAO; DAO/MyConnection.cs | Đã chia project và có lớp tạo kết nối; cần đối chiếu thêm mẫu ver2 học trên lớp nếu có yêu cầu chi tiết |
 | 2. Tìm kiếm trên ArrayList trong BUS | Các file Service.cs trong BUS và BUS/SalarySearch.cs | Đã có tìm kiếm cơ bản trên ArrayList ở cả bốn module ProjectManagement; nhân viên vẫn chỉ đọc danh sách |
-| 3. Form main–sub, hai ListView, quan hệ 1–n | GUI/EmployeeForm.cs, GUI/ContractForm.cs, GUI/AttendanceForm.cs | Dự kiến nhân viên → các hợp đồng; chưa có form |
+| 3. Form main–sub, hai ListView, quan hệ 1–n | GUI/ProjectDetailForm.cs, GUI/AttendanceForm.cs | Dùng quan hệ dự án → chi tiết dự án và trạng thái → chấm công; chức năng hợp đồng đã bỏ theo yêu cầu |
 | 4. Nút ... tìm kiếm, chọn dữ liệu điền form qua static | Các file LookupForm.cs và LookupSelectionStore.cs trong GUI | Đã có thư mục; chưa có form/lớp chọn dữ liệu |
 | 5. Tính duy nhất của dữ liệu | BUS và ràng buộc SQL Server | Đã có UNIQUE cho một số mã; cần bổ sung kiểm tra và thông báo nghiệp vụ |
-| 6. Dữ liệu thay đổi khi phát sinh nghiệp vụ | BUS/ContractService.cs, AttendanceService.cs, PayrollService.cs; DAO tương ứng | Cần thống nhất nghiệp vụ và transaction cho các thao tác liên quan nhiều bảng |
+| 6. Dữ liệu thay đổi khi phát sinh nghiệp vụ | BUS/AttendanceService.cs, BUS/PayrollService.cs; DAO tương ứng | Cần thống nhất nghiệp vụ và transaction cho các thao tác liên quan nhiều bảng |
 | 7. Trường không cho nhập | GUI và BUS | ProjectManagement không cho nhập mã tự tăng; lương thực nhận thuộc module lương chưa triển khai |
 | 8. Tìm kiếm nâng cao | Form của module và BUS tương ứng | Cần AND, OR, NOT, >, >=, <, <=, <> trên một/nhiều trường; xử lý ArrayList trong BUS |
 | 9. Table tham số | SystemParameterForm, SystemParameterService, SystemParameterDao, model SystemParameter; database | Đã có thư mục; cần thiết kế bảng và quy tắc, ví dụ số giờ làm chuẩn hoặc mức phụ cấp |

@@ -49,11 +49,14 @@ public partial class MainForm : Form
     // TƯ DUY: Nhận các phụ thuộc để xây trang chính và vùng làm việc.
     private void BuildShell(EmployeeService employee_service, string connection_string)
     {
-        // Bước 1: Chuẩn bị các mục theo thứ tự nhân sự, dự án rồi đến nhóm lương.
-        List<ScreenModule> modules = BuildHumanResourcesModules(employee_service, connection_string);
+        // Các mục báo cáo và tham số luôn nằm cuối menu, sau nhóm lương.
+        List<ScreenModule> modules = BuildHumanResourcesModules(connection_string);
         modules.AddRange(BuildProjectModules(employee_service, connection_string));
         modules.Add(new ScreenModule("Thông tin lương", "Thông tin\nlương", "\uE8C7", Color.FromArgb(102, 224, 207),
                 () => new SalaryInformationMenuForm(connection_string, employee_service)));
+        modules.Add(CreateProjectStatisticsModule(connection_string));
+        modules.Add(new ScreenModule("Tham số nghiệp vụ", "Tham số\nnghiệp vụ", "\uE713", Color.FromArgb(170, 214, 154),
+                () => new SystemParameterForm(ServiceFactory.CreateSystemParameterService(connection_string))));
 
         // Bước 2: Tạo trang chính và vùng chứa các chức năng.
         BuildDashboard(modules);
@@ -167,27 +170,21 @@ public partial class MainForm : Form
     }
 
     // TƯ DUY: Nhận service và cấu hình, trả về danh sách mục quản lý nhân sự.
-    private static List<ScreenModule> BuildHumanResourcesModules(EmployeeService employee_service, string connection_string)
+    private static List<ScreenModule> BuildHumanResourcesModules(string connection_string)
     {
         // Bước 1: Lưu cách mở từng form để chỉ khởi tạo khi người dùng chọn.
         return new List<ScreenModule>
         {
-            new("Danh sách nhân viên", "Danh sách\nnhân viên", "\uE8FD", Color.FromArgb(98, 202, 233),
-                () => new EmployeeListForm(employee_service)),
             new("Hồ sơ nhân viên", "Hồ sơ\nnhân viên", "\uE77B", Color.FromArgb(113, 221, 171),
                 () => new EmployeeForm(connection_string)),
             new("Phòng ban", "Phòng ban", "\uEC27", Color.FromArgb(148, 178, 255),
                 () => new DepartmentForm(connection_string)),
             new("Chức vụ", "Chức vụ", "\uE8F9", Color.FromArgb(249, 199, 102),
-                () => new PositionForm(connection_string)),
-            new("Hợp đồng (Main–Sub)", "Hợp đồng\n(Main–Sub)", "\uE8A5", Color.FromArgb(208, 168, 247),
-                () => new ContractForm(connection_string)),
-            new("Tham số nghiệp vụ", "Tham số\nnghiệp vụ", "\uE713", Color.FromArgb(170, 214, 154),
-                () => new SystemParameterForm(ServiceFactory.CreateSystemParameterService(connection_string)))
+                () => new PositionForm(connection_string))
         };
     }
 
-    // TƯ DUY: Nhận service và cấu hình, trả về danh sách mục dự án và thống kê.
+    // TƯ DUY: Nhận service và cấu hình, trả về danh sách mục dự án.
     private static List<ScreenModule> BuildProjectModules(EmployeeService employee_service, string connection_string)
     {
         // Bước 1: Dùng cùng nguồn cấu hình cho việc mở mỗi màn hình dự án.
@@ -212,8 +209,7 @@ public partial class MainForm : Form
                     ServiceFactory.CreateAssignmentService(connection_string),
                     ServiceFactory.CreateProjectTaskService(connection_string),
                     ServiceFactory.CreateProjectLookupService(connection_string),
-                    employee_service)),
-            CreateProjectStatisticsModule(connection_string)
+                    employee_service))
         };
     }
 
@@ -221,9 +217,9 @@ public partial class MainForm : Form
     private static ScreenModule CreateProjectStatisticsModule(string connection_string)
     {
         // Bước 1: Giữ cách tạo form để chỉ gọi khi người dùng chọn chức năng.
-        return new ScreenModule("Thống kê dự án & PDF", "Thống kê\n& Xuất PDF", "\uE9D2", Color.FromArgb(255, 193, 120),
+        return new ScreenModule("Thống kê tổng hợp", "Thống kê\n& Báo cáo", "\uE9D2", Color.FromArgb(255, 193, 120),
             () => new ProjectStatisticsForm(
-                ServiceFactory.CreateProjectStatisticsService(connection_string),
+                ServiceFactory.CreateStatisticsService(connection_string),
                 ServiceFactory.CreateProjectPdfReportService()));
     }
 

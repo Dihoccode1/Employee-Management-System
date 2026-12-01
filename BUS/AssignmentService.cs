@@ -3,29 +3,24 @@ using DAO;
 
 namespace BUS;
 
-// Kiểm tra phân công cho AssignmentForm.cs và gọi DAO để đọc, ghi.
 public sealed class AssignmentService
 {
     private readonly IAssignmentDao _dao;
 
-    // TƯ DUY: Nhận DAO để khởi tạo xử lý phân công.
     public AssignmentService(IAssignmentDao dao)
     {
-        // Bước 1: Giữ DAO để dùng chung cho các thao tác đọc và ghi phân công.
         _dao = dao;
     }
 
-    // TƯ DUY: Trả về danh sách phân công đã lưu.
     public Task<List<Assignment>> GetAllAsync()
     {
-        // Bước 1: Đọc dữ liệu từ nguồn hiện tại rồi chuyển cho nơi gọi.
         return _dao.GetAllAsync();
     }
 
-    // TƯ DUY: Nhận dữ liệu phân công, trả về kết quả lưu hoặc báo lỗi.
-    public async Task<int> SaveAsync(Assignment item)
+    public Task<string> GetNextIdPreviewAsync() => _dao.GetNextIdPreviewAsync();
+
+    public async Task<string> SaveAsync(Assignment item)
     {
-        // Bước 1: Kiểm tra dữ liệu hoặc chuẩn bị tham số trước khi ghi.
         ArgumentNullException.ThrowIfNull(item);
         ProjectValidation.RecordId(item.Id);
         item.Status = ProjectValidation.RequiredText(item.Status, "trạng thái", 50);
@@ -36,27 +31,58 @@ public sealed class AssignmentService
         ProjectValidation.Number(item.ContributionScore, "Điểm đóng góp", 100);
         ProjectValidation.Dates(item.StartDate, item.Deadline, item.CompletedDate);
 
-        // Mã bằng 0 nghĩa là thêm mới; mã lớn hơn 0 nghĩa là cập nhật.
-        if (item.Id == 0)
+        // Mã rỗng là thêm mới; mã đã có xác định bản ghi cần cập nhật.
+        if (string.IsNullOrEmpty(item.Id))
             return await _dao.InsertAsync(item);
 
         await _dao.UpdateAsync(item);
         return item.Id;
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa phân công.
-    public Task DeleteAsync(int id)
+    public Task DeleteAsync(string id)
     {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
         ProjectValidation.PositiveId(id, "bản ghi cần xóa");
         return _dao.DeleteAsync(id);
     }
 
-    // TƯ DUY: Nhận danh sách và điều kiện, trả về các phân công phù hợp.
+    // Lọc ArrayList tại BUS; không dựng câu SQL từ giá trị trên giao diện.
+    public List<Assignment> SearchFiltered(ArrayList source, AssignmentSearchFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(filter);
+        if (filter.ProgressFrom.HasValue) ProjectValidation.Number(filter.ProgressFrom.Value, "Tiến độ từ", 100);
+        if (filter.ProgressTo.HasValue) ProjectValidation.Number(filter.ProgressTo.Value, "Tiến độ đến", 100);
+        if (filter.ScoreFrom.HasValue) ProjectValidation.Number(filter.ScoreFrom.Value, "Điểm từ", 100);
+        if (filter.ScoreTo.HasValue) ProjectValidation.Number(filter.ScoreTo.Value, "Điểm đến", 100);
+        if (filter.ProgressFrom > filter.ProgressTo) throw new ArgumentException("Tiến độ từ không được lớn hơn Tiến độ đến.");
+        if (filter.ScoreFrom > filter.ScoreTo) throw new ArgumentException("Điểm từ không được lớn hơn Điểm đến.");
+        if (filter.AssignedFrom?.Date > filter.AssignedTo?.Date) throw new ArgumentException("Ngày phân công từ không được sau ngày đến.");
+        var criteria = new List<Func<Assignment, bool>>();
+        string code = filter.Code.Trim(), task_id = filter.TaskId.Trim(), employee_id = filter.EmployeeId.Trim(), status = filter.Status.Trim();
+        if (code.Length > 0) criteria.Add(item => item.Id.Contains(code, StringComparison.OrdinalIgnoreCase));
+        if (task_id.Length > 0) criteria.Add(item => item.TaskId == task_id);
+        if (employee_id.Length > 0) criteria.Add(item => item.EmployeeId == employee_id);
+        if (status.Length > 0) criteria.Add(item => item.Status.Contains(status, StringComparison.OrdinalIgnoreCase));
+        if (filter.ProgressFrom.HasValue || filter.ProgressTo.HasValue)
+            criteria.Add(item => (!filter.ProgressFrom.HasValue || item.CompletionPercentage >= filter.ProgressFrom.Value)
+                && (!filter.ProgressTo.HasValue || item.CompletionPercentage <= filter.ProgressTo.Value));
+        if (filter.ScoreFrom.HasValue || filter.ScoreTo.HasValue)
+            criteria.Add(item => (!filter.ScoreFrom.HasValue || item.ContributionScore >= filter.ScoreFrom.Value)
+                && (!filter.ScoreTo.HasValue || item.ContributionScore <= filter.ScoreTo.Value));
+        if (filter.AssignedFrom.HasValue || filter.AssignedTo.HasValue)
+            criteria.Add(item => (!filter.AssignedFrom.HasValue || item.AssignedDate.Date >= filter.AssignedFrom.Value.Date)
+                && (!filter.AssignedTo.HasValue || item.AssignedDate.Date <= filter.AssignedTo.Value.Date));
+        if (filter.ExcludeMatches && criteria.Count == 0) throw new ArgumentException("Nhập ít nhất một tiêu chí trước khi chọn loại trừ.");
+        return source.OfType<Assignment>().Where(item =>
+        {
+            bool matches = criteria.Count == 0 || (filter.MatchAny ? criteria.Any(test => test(item)) : criteria.All(test => test(item)));
+            return filter.ExcludeMatches ? !matches : matches;
+        }).ToList();
+    }
+
     public List<Assignment> Search(ArrayList source, string keyword)
     {
         // Tìm trên ArrayList trong BUS theo yêu cầu môn học.
-        // Bước 1: Duyệt dữ liệu nguồn và giữ những dòng đáp ứng điều kiện.
         keyword = keyword.Trim();
         var result = new List<Assignment>();
         foreach (Assignment item in source)

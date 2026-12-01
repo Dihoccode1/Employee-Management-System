@@ -3,7 +3,6 @@ using DAO;
 
 namespace GUI;
 
-// Hiển thị và nhận thao tác bảng lương qua PayrollService.cs.
 internal sealed class PayrollForm : SalaryFormBase<Payroll>
 {
     private readonly PayrollService _service;
@@ -23,12 +22,10 @@ internal sealed class PayrollForm : SalaryFormBase<Payroll>
     private readonly TextBox _project_allowance = OutputBox();
     private readonly TextBox _net_salary = OutputBox();
 
-    // TƯ DUY: Nhận service hoặc cấu hình cần thiết để mở màn hình bảng lương.
     public PayrollForm(PayrollService service)
         : base("Bảng lương", "Lương thực nhận",
-            item => $"{item.EmployeeName} {item.SalaryMonth:00}/{item.SalaryYear} {item.Status}", item => item.NetSalary)
+            item => $"{item.Id} {item.EmployeeName} {item.SalaryMonth:00}/{item.SalaryYear} {item.Status}", item => item.NetSalary)
     {
-        // Bước 1: Chuẩn bị vùng nhập và vùng hiển thị bảng lương trước khi nhận thao tác.
         _service = service;
         AddField("Chấm công tháng", _monthly_attendance);
         AddField("Phụ cấp chức vụ", _position_allowance);
@@ -47,29 +44,42 @@ internal sealed class PayrollForm : SalaryFormBase<Payroll>
         AddField("Lương thực nhận", _net_salary);
         AddButton("Tính lương", PreviewAsync);
 
-        InitializeColumns();
+        AddColumn(nameof(Payroll.Id), "Mã");
+        AddColumn(nameof(Payroll.EmployeeName), "Nhân viên");
+        AddColumn(nameof(Payroll.SalaryMonth), "Tháng");
+        AddColumn(nameof(Payroll.SalaryYear), "Năm");
+        AddColumn(nameof(Payroll.SalaryQuarter), "Quý");
+        AddColumn(nameof(Payroll.WorkDays), "Ngày công", "N2");
+        AddColumn(nameof(Payroll.BaseSalary), "Lương cơ bản", "N2");
+        AddColumn(nameof(Payroll.HolidayBonus), "Thưởng lễ/Tết", "N2");
+        AddColumn(nameof(Payroll.ProjectBonus), "Thưởng dự án", "N2");
+        AddColumn(nameof(Payroll.SeniorityAllowance), "Phụ cấp thâm niên", "N2");
+        AddColumn(nameof(Payroll.ProjectAllowance), "Phụ cấp dự án", "N2");
+        AddColumn(nameof(Payroll.NetSalary), "Lương thực nhận", "N2");
+        AddColumn(nameof(Payroll.PositionAllowance), "Phụ cấp chức vụ", "N2");
+        AddColumn(nameof(Payroll.Penalty), "Tiền phạt", "N2");
+        AddColumn(nameof(Payroll.Status), "Trạng thái");
     }
 
-    // TƯ DUY: Tải lại dữ liệu nguồn để cập nhật màn hình bảng lương.
+    protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();
+
     protected override async Task LoadRecordsAsync()
     {
-        // Bước 1: Lấy dữ liệu theo yêu cầu hiện tại trước khi hiển thị và khôi phục lựa chọn.
         var records = await _service.GetMonthlyAttendanceAsync();
         BindChoices(_monthly_attendance, records.Select(item => new Lookup
         {
-            Id = item.Id, Name = $"{item.EmployeeName} · {item.Month:00}/{item.Year}"
+            Id = item.Id,
+            Name = $"{item.EmployeeName} · {item.Month:00}/{item.Year}"
         }).ToList());
         SetRecords(await _service.GetAllAsync());
     }
 
-    // TƯ DUY: Chuyển dữ liệu của dòng đã chọn vào vùng nhập hoặc danh sách liên quan.
     protected override void FillInputs()
     {
-        // Bước 1: Kiểm tra lựa chọn hợp lệ trước khi đưa thông tin lên form.
-        if (Grid.CurrentRow?.DataBoundItem is not Payroll item)
+        if (_grid.CurrentRow?.DataBoundItem is not Payroll item)
             return;
 
-        SelectedId = item.Id;
+        _selected_id = item.Id;
         _monthly_attendance.SelectedValue = item.MonthlyAttendanceId;
         _position_allowance.Value = item.PositionAllowance;
         _penalty.Value = item.Penalty;
@@ -77,10 +87,8 @@ internal sealed class PayrollForm : SalaryFormBase<Payroll>
         ShowResult(item);
     }
 
-    // TƯ DUY: Đặt lại vùng nhập để chuẩn bị cho một bản ghi mới.
     protected override void ClearInputs()
     {
-        // Bước 1: Xóa lựa chọn cũ và phục hồi các giá trị mặc định.
         _monthly_attendance.SelectedIndex = -1;
         _position_allowance.Value = 0;
         _penalty.Value = 0;
@@ -98,19 +106,15 @@ internal sealed class PayrollForm : SalaryFormBase<Payroll>
         _net_salary.Clear();
     }
 
-    // TƯ DUY: Hiển thị kết quả tính từ dữ liệu đang nhập mà người dùng có thể xem trước.
     private async Task PreviewAsync()
     {
-        // Bước 1: Dùng thông tin của kỳ và các khoản hiện tại để cập nhật ô kết quả.
         var result = await _service.CalculateAsync(
             ChoiceId(_monthly_attendance), _position_allowance.Value, _penalty.Value, _status.Text);
         ShowResult(result);
     }
 
-    // TƯ DUY: Hiển thị kết quả tính từ dữ liệu đang nhập mà người dùng có thể xem trước.
     private void ShowResult(Payroll item)
     {
-        // Bước 1: Dùng thông tin của kỳ và các khoản hiện tại để cập nhật ô kết quả.
         _employee_name.Text = item.EmployeeName;
         _salary_month.Text = item.SalaryMonth.ToString();
         _salary_year.Text = item.SalaryYear.ToString();
@@ -124,39 +128,8 @@ internal sealed class PayrollForm : SalaryFormBase<Payroll>
         _net_salary.Text = item.NetSalary.ToString("N2");
     }
 
-    // TƯ DUY: Nhận dữ liệu hiện tại và trả về kết quả lưu bản ghi.
-    protected override Task<int> SaveRecordAsync()
-    {
-        // Bước 1: Chuẩn bị các trường cần lưu, dùng mã bản ghi để phân biệt thêm và sửa.
-        return _service.SaveAsync(
-        SelectedId, ChoiceId(_monthly_attendance), _position_allowance.Value, _penalty.Value, _status.Text);
-    }
+    protected override Task<string> SaveRecordAsync() => _service.SaveAsync(
+        _selected_id, ChoiceId(_monthly_attendance), _position_allowance.Value, _penalty.Value, _status.Text);
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa bảng lương.
-    protected override Task DeleteRecordAsync()
-    {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
-        return _service.DeleteAsync(SelectedId);
-    }
-
-    // TƯ DUY: Thiết lập các cột hiển thị bảng lương.
-    private void InitializeColumns()
-    {
-        // Bước 1: Đặt tiêu đề, trường dữ liệu và định dạng theo thứ tự ban đầu.
-        AddColumn(nameof(Payroll.Id), "Mã");
-        AddColumn(nameof(Payroll.EmployeeName), "Nhân viên");
-        AddColumn(nameof(Payroll.SalaryMonth), "Tháng");
-        AddColumn(nameof(Payroll.SalaryYear), "Năm");
-        AddColumn(nameof(Payroll.SalaryQuarter), "Quý");
-        AddColumn(nameof(Payroll.WorkDays), "Ngày công", "N2");
-        AddColumn(nameof(Payroll.BaseSalary), "Lương cơ bản", "N2");
-        AddColumn(nameof(Payroll.HolidayBonus), "Thưởng lễ/Tết", "N2");
-        AddColumn(nameof(Payroll.ProjectBonus), "Thưởng dự án", "N2");
-        AddColumn(nameof(Payroll.SeniorityAllowance), "Phụ cấp thâm niên", "N2");
-        AddColumn(nameof(Payroll.ProjectAllowance), "Phụ cấp dự án", "N2");
-        AddColumn(nameof(Payroll.NetSalary), "Lương thực nhận", "N2");
-        AddColumn(nameof(Payroll.PositionAllowance), "Phụ cấp chức vụ", "N2");
-        AddColumn(nameof(Payroll.Penalty), "Tiền phạt", "N2");
-        AddColumn(nameof(Payroll.Status), "Trạng thái");
-    }
+    protected override Task DeleteRecordAsync() => _service.DeleteAsync(_selected_id);
 }

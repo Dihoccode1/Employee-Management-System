@@ -3,81 +3,53 @@ using Microsoft.Data.SqlClient;
 
 namespace DAO;
 
-// Xử lý dữ liệu quy định phụ cấp thâm niên cho SeniorityAllowanceRuleService.cs, dùng SalarySql.cs để chạy truy vấn.
-public sealed class SeniorityAllowanceRuleDao
+public sealed class SeniorityAllowanceRuleDao(MyConnection connection_factory)
 {
-    private readonly SalarySql _sql;
+    public Task<string> GetNextIdPreviewAsync() => _sql.GetNextIdPreviewAsync("dbo.SeniorityAllowanceRules_KeySequence", "QDPC");
 
-    // TƯ DUY: Nhận đối tượng tạo kết nối và khởi tạo DAO cho nhóm lương.
-    public SeniorityAllowanceRuleDao(MyConnection connection_factory)
-    {
-        // Bước 1: Tạo đối tượng chạy lệnh SQL từ cấu hình được truyền vào.
-        _sql = new SalarySql(connection_factory);
-    }
+    private readonly SalarySql _sql = new(connection_factory);
 
-    // TƯ DUY: Trả về danh sách quy định phụ cấp thâm niên đã lưu.
-    public Task<List<SeniorityAllowanceRule>> GetAllAsync()
-    {
-        // Bước 1: Đọc dữ liệu từ nguồn hiện tại rồi chuyển cho nơi gọi.
-        return _sql.ReadAsync(
+    public Task<List<SeniorityAllowanceRule>> GetAllAsync() => _sql.ReadAsync(
+        """
+        SELECT s.AllowanceRule_ID, s.Name, s.Description, s.MinimumWorkDays,
+               s.EligibilityConditions, s.AllowanceAmount
+        FROM dbo.SeniorityAllowanceRules AS s
+        ORDER BY s.AllowanceRule_ID DESC;
+        """, ReadItem);
+
+    public Task<string> SaveAsync(SeniorityAllowanceRule item) => _sql.SaveAsync(
+        string.IsNullOrEmpty(item.Id)
+            ? """
+            INSERT dbo.SeniorityAllowanceRules (Name, Description, MinimumWorkDays, EligibilityConditions,
+                AllowanceAmount)
+            OUTPUT INSERTED.AllowanceRule_ID
+            VALUES (@Name, @Description, @MinimumWorkDays, @EligibilityConditions,
+                @AllowanceAmount);
             """
-            SELECT s.Id, s.Name, s.Description, s.MinimumWorkDays,
-                   s.EligibilityConditions, s.AllowanceAmount
-            FROM dbo.SeniorityAllowanceRules AS s
-            ORDER BY s.Id DESC;
-            """, ReadItem);
-    }
+            : """
+            UPDATE dbo.SeniorityAllowanceRules
+            SET Name = @Name, Description = @Description, MinimumWorkDays = @MinimumWorkDays,
+                EligibilityConditions = @EligibilityConditions, AllowanceAmount = @AllowanceAmount
+            OUTPUT INSERTED.AllowanceRule_ID
+            WHERE AllowanceRule_ID = @Id;
+            """,
+        command => AddParameters(command, item));
 
-    // TƯ DUY: Nhận dữ liệu quy định phụ cấp thâm niên, trả về kết quả lưu hoặc báo lỗi.
-    public Task<int> SaveAsync(SeniorityAllowanceRule item)
+    public Task DeleteAsync(string id) => _sql.DeleteAsync("DELETE dbo.SeniorityAllowanceRules WHERE AllowanceRule_ID = @Id;", id);
+
+    private static SeniorityAllowanceRule ReadItem(SqlDataReader reader) => new()
     {
-        // Bước 1: Kiểm tra dữ liệu hoặc chuẩn bị tham số trước khi ghi.
-        return _sql.SaveAsync(
-            item.Id == 0
-                ? """
-                INSERT dbo.SeniorityAllowanceRules (Name, Description, MinimumWorkDays, EligibilityConditions,
-                    AllowanceAmount)
-                OUTPUT INSERTED.Id
-                VALUES (@Name, @Description, @MinimumWorkDays, @EligibilityConditions,
-                    @AllowanceAmount);
-                """
-                : """
-                UPDATE dbo.SeniorityAllowanceRules
-                SET Name = @Name, Description = @Description, MinimumWorkDays = @MinimumWorkDays,
-                    EligibilityConditions = @EligibilityConditions, AllowanceAmount = @AllowanceAmount
-                OUTPUT INSERTED.Id
-                WHERE Id = @Id;
-                """,
-            command => AddParameters(command, item));
-    }
+        Id = reader.GetString(0),
+        Name = reader.GetString(1),
+        Description = reader.GetString(2),
+        MinimumWorkDays = reader.GetDecimal(3),
+        EligibilityConditions = reader.GetString(4),
+        AllowanceAmount = reader.GetDecimal(5)
+    };
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa quy định phụ cấp thâm niên.
-    public Task DeleteAsync(int id)
-    {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
-        return _sql.DeleteAsync("DELETE dbo.SeniorityAllowanceRules WHERE Id = @Id;", id);
-    }
-
-    // TƯ DUY: Nhận dòng truy vấn hiện tại và trả về một hồ sơ quy định phụ cấp thâm niên.
-    private static SeniorityAllowanceRule ReadItem(SqlDataReader reader)
-    {
-        // Bước 1: Đọc từng cột với kiểu và giá trị mặc định phù hợp.
-        return new()
-        {
-            Id = reader.GetInt32(0),
-            Name = reader.GetString(1),
-            Description = reader.GetString(2),
-            MinimumWorkDays = reader.GetDecimal(3),
-            EligibilityConditions = reader.GetString(4),
-            AllowanceAmount = reader.GetDecimal(5)
-        };
-    }
-
-    // TƯ DUY: Nhận lệnh SQL và bản ghi, gán tham số theo các cột cần ghi.
     private static void AddParameters(SqlCommand command, SeniorityAllowanceRule item)
     {
-        // Bước 1: Khai báo đúng kiểu dữ liệu và kích thước trước khi chuyển giá trị cho SQL Server.
-        command.Parameters.Add("@Id", SqlDbType.Int).Value = item.Id;
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = item.Id;
         command.Parameters.Add("@Name", SqlDbType.NVarChar, 100).Value = item.Name;
         command.Parameters.Add("@Description", SqlDbType.NVarChar, 500).Value = item.Description;
         SqlParameterHelper.AddDecimal(command, "@MinimumWorkDays", item.MinimumWorkDays, 5);

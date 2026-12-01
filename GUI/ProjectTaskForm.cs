@@ -4,142 +4,50 @@ using DAO;
 
 namespace GUI;
 
-// Hiển thị và nhận thao tác công việc dự án qua ProjectTaskService.cs.
-public sealed class ProjectTaskForm : ManagementFormBase
+public sealed class ProjectTaskForm : ActionManagementFormBase
 {
     private readonly ProjectTaskService _service;
     private readonly ProjectDetailService _details;
     private ArrayList _items = new();
+    private ProjectTaskSearchFilter? _applied_filter;
+    private readonly TextBox _filter_code = new(), _filter_name = new(), _filter_type = new(), _filter_priority = new(), _filter_status = new();
+    private readonly ComboBox _filter_detail = ChoiceBox();
+    private readonly TextBox _filter_progress_from = new() { PlaceholderText = "Không giới hạn (0–100)" };
+    private readonly TextBox _filter_progress_to = new() { PlaceholderText = "Không giới hạn (0–100)" };
+    private readonly DateTimePicker _filter_start_from = DateBox(true), _filter_start_to = DateBox(true);
 
-    private readonly ComboBox _projectDetailIdBox = ChoiceBox();
-    private readonly TextBox _nameBox = new() { MaxLength = 200 };
-    private readonly TextBox _descriptionBox = new() { MaxLength = 2000 };
-    private readonly TextBox _typeBox = new() { MaxLength = 100 };
-    private readonly TextBox _priorityBox = new() { MaxLength = 50 };
-    private readonly DateTimePicker _startDateBox = DateBox(false);
-    private readonly DateTimePicker _deadlineBox = DateBox(false);
-    private readonly DateTimePicker _completedDateBox = DateBox(true);
-    private readonly NumericUpDown _estimatedHoursBox = NumberBox(99999999.99m);
-    private readonly NumericUpDown _completionPercentageBox = NumberBox(100);
-    private readonly TextBox _statusBox = new() { MaxLength = 50 };
-    private readonly TextBox _notesBox = new() { MaxLength = 2000 };
+    private readonly ComboBox _project_detail_id_box = ChoiceBox();
+    private readonly TextBox _name_box = new() { MaxLength = 200 };
+    private readonly TextBox _description_box = new() { MaxLength = 2000 };
+    private readonly TextBox _type_box = new() { MaxLength = 100 };
+    private readonly TextBox _priority_box = new() { MaxLength = 50 };
+    private readonly DateTimePicker _start_date_box = DateBox(false);
+    private readonly DateTimePicker _deadline_box = DateBox(false);
+    private readonly DateTimePicker _completed_date_box = DateBox(true);
+    private readonly NumericUpDown _estimated_hours_box = NumberBox(99999999.99m);
+    private readonly NumericUpDown _completion_percentage_box = NumberBox(100);
+    private readonly TextBox _status_box = new() { MaxLength = 50 };
+    private readonly TextBox _notes_box = new() { MaxLength = 2000 };
 
-    // TƯ DUY: Nhận service hoặc cấu hình cần thiết để mở màn hình công việc dự án.
     public ProjectTaskForm(ProjectTaskService service, ProjectDetailService details)
-        : base("Quản lý công việc")
+        : base("Quản lý công việc", "công việc")
     {
-        // Bước 1: Chuẩn bị vùng nhập và vùng hiển thị công việc dự án trước khi nhận thao tác.
         _service = service;
         _details = details;
 
-        AddField("Chi tiết dự án", _projectDetailIdBox);
-        AddField("Tên", _nameBox);
-        AddField("Mô tả", _descriptionBox);
-        AddField("Loại công việc", _typeBox);
-        AddField("Mức độ ưu tiên", _priorityBox);
-        AddField("Ngày bắt đầu", _startDateBox);
-        AddField("Hạn hoàn thành", _deadlineBox);
-        AddField("Ngày hoàn thành", _completedDateBox);
-        AddField("Số giờ dự kiến", _estimatedHoursBox);
-        AddField("Tiến độ (%)", _completionPercentageBox);
-        AddField("Trạng thái", _statusBox);
-        AddField("Ghi chú", _notesBox);
+        AddField("Chi tiết dự án", _project_detail_id_box);
+        AddField("Tên", _name_box);
+        AddField("Mô tả", _description_box);
+        AddField("Loại công việc", _type_box);
+        AddField("Mức độ ưu tiên", _priority_box);
+        AddField("Ngày bắt đầu", _start_date_box);
+        AddField("Hạn hoàn thành", _deadline_box);
+        AddField("Ngày hoàn thành", _completed_date_box);
+        AddField("Số giờ dự kiến", _estimated_hours_box);
+        AddField("Tiến độ (%)", _completion_percentage_box);
+        AddField("Trạng thái", _status_box);
+        AddField("Ghi chú", _notes_box);
 
-        InitializeColumns();
-    }
-
-    // TƯ DUY: Tải lại dữ liệu nguồn để cập nhật màn hình công việc dự án.
-    protected override async Task LoadRecordsAsync()
-    {
-        // Bước 1: Lấy dữ liệu theo yêu cầu hiện tại trước khi hiển thị và khôi phục lựa chọn.
-        var details = await _details.GetAllAsync();
-        BindChoices(_projectDetailIdBox, details.Select(item => new Lookup
-        {
-            Id = item.Id, Name = $"Chi tiết #{item.Id} - {item.ProjectName}"
-        }).ToList());
-        _items = new ArrayList(await _service.GetAllAsync());
-    }
-
-    // TƯ DUY: Cập nhật bộ lọc hoặc hiển thị danh sách theo bộ lọc hiện tại.
-    protected override void ApplySearch()
-    {
-        // Bước 1: Đọc điều kiện nhập trên form rồi áp dụng theo quy tắc của service.
-        Grid.DataSource = _service.Search(_items, SearchBox.Text);
-    }
-
-    // TƯ DUY: Chuyển dữ liệu của dòng đã chọn vào vùng nhập hoặc danh sách liên quan.
-    protected override void FillInputs()
-    {
-        // Bước 1: Kiểm tra lựa chọn hợp lệ trước khi đưa thông tin lên form.
-        if (Grid.CurrentRow?.DataBoundItem is not ProjectTask item) return;
-        SelectedId = item.Id;
-        _projectDetailIdBox.SelectedValue = item.ProjectDetailId;
-        _nameBox.Text = item.Name;
-        _descriptionBox.Text = item.Description;
-        _typeBox.Text = item.Type;
-        _priorityBox.Text = item.Priority;
-        SetDate(_startDateBox, item.StartDate);
-        SetDate(_deadlineBox, item.Deadline);
-        SetDate(_completedDateBox, item.CompletedDate);
-        _estimatedHoursBox.Value = item.EstimatedHours;
-        _completionPercentageBox.Value = item.CompletionPercentage;
-        _statusBox.Text = item.Status;
-        _notesBox.Text = item.Notes;
-    }
-
-    // TƯ DUY: Đặt lại vùng nhập để chuẩn bị cho một bản ghi mới.
-    protected override void ClearInputs()
-    {
-        // Bước 1: Xóa lựa chọn cũ và phục hồi các giá trị mặc định.
-        _projectDetailIdBox.SelectedIndex = -1;
-        _nameBox.Text = "";
-        _descriptionBox.Text = "";
-        _typeBox.Text = "";
-        _priorityBox.Text = "";
-        SetDate(_startDateBox, DateTime.Today);
-        SetDate(_deadlineBox, DateTime.Today);
-        SetDate(_completedDateBox, null);
-        _estimatedHoursBox.Value = 0;
-        _completionPercentageBox.Value = 0;
-        _statusBox.Text = "Chưa bắt đầu";
-        _notesBox.Text = "";
-    }
-
-    // TƯ DUY: Nhận dữ liệu hiện tại và trả về kết quả lưu bản ghi.
-    protected override Task<int> SaveRecordAsync()
-    {
-        // GUI đọc ô nhập; BUS chịu trách nhiệm kiểm tra trước khi lưu.
-        // Bước 1: Chuẩn bị các trường cần lưu, dùng mã bản ghi để phân biệt thêm và sửa.
-        var item = new ProjectTask
-        {
-            Id = SelectedId,
-            ProjectDetailId = ChoiceId(_projectDetailIdBox),
-            Name = _nameBox.Text,
-            Description = _descriptionBox.Text,
-            Type = _typeBox.Text,
-            Priority = _priorityBox.Text,
-            StartDate = _startDateBox.Value.Date,
-            Deadline = _deadlineBox.Value.Date,
-            CompletedDate = OptionalDate(_completedDateBox),
-            EstimatedHours = _estimatedHoursBox.Value,
-            CompletionPercentage = _completionPercentageBox.Value,
-            Status = _statusBox.Text,
-            Notes = _notesBox.Text,
-        };
-        return _service.SaveAsync(item);
-    }
-
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa công việc dự án.
-    protected override Task DeleteRecordAsync()
-    {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
-        return _service.DeleteAsync(SelectedId);
-    }
-
-    // TƯ DUY: Thiết lập các cột hiển thị công việc dự án.
-    private void InitializeColumns()
-    {
-        // Bước 1: Đặt tiêu đề, trường dữ liệu và định dạng theo thứ tự ban đầu.
         AddColumn(nameof(ProjectTask.Id), "Mã", null);
         AddColumn(nameof(ProjectTask.Name), "Tên", null);
         AddColumn(nameof(ProjectTask.ProjectName), "Dự án", null);
@@ -154,5 +62,115 @@ public sealed class ProjectTaskForm : ManagementFormBase
         AddColumn(nameof(ProjectTask.Type), "Loại công việc", null);
         AddColumn(nameof(ProjectTask.Description), "Mô tả", null);
         AddColumn(nameof(ProjectTask.Notes), "Ghi chú", null);
+        _advanced_search.AddField("Mã công việc:", _filter_code);
+        _advanced_search.AddField("Tên công việc:", _filter_name);
+        _advanced_search.AddField("Chi tiết dự án:", _filter_detail);
+        _advanced_search.AddField("Trạng thái:", _filter_status);
+        _advanced_search.AddField("Loại công việc:", _filter_type);
+        _advanced_search.AddField("Mức ưu tiên:", _filter_priority);
+        _advanced_search.AddField("Tiến độ từ (%):", _filter_progress_from);
+        _advanced_search.AddField("Tiến độ đến (%):", _filter_progress_to);
+        _advanced_search.AddField("Bắt đầu từ:", _filter_start_from);
+        _advanced_search.AddField("Đến ngày:", _filter_start_to);
+        _filter_start_from.Checked = _filter_start_to.Checked = false;
+    }
+
+    protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();
+
+    protected override async Task LoadRecordsAsync()
+    {
+        var details = await _details.GetAllAsync();
+        var choices = details.Select(item => new Lookup
+        {
+            Id = item.Id,
+            Name = $"Chi tiết #{item.Id} - {item.ProjectName}"
+        }).ToList();
+        BindChoices(_project_detail_id_box, choices);
+        BindSearchChoices(_filter_detail, choices);
+        _items = new ArrayList(await _service.GetAllAsync());
+    }
+
+    protected override void ApplySearch()
+    {
+        var source = _applied_filter is null ? _items : new ArrayList(_service.SearchFiltered(_items, _applied_filter));
+        _grid.DataSource = _service.Search(source, _search_box.Text);
+    }
+
+    protected override void SetAdvancedFilter()
+    {
+        var filter = new ProjectTaskSearchFilter
+        {
+            Code = _filter_code.Text, Name = _filter_name.Text, ProjectDetailId = ChoiceId(_filter_detail),
+            Type = _filter_type.Text, Priority = _filter_priority.Text, Status = _filter_status.Text,
+            ProgressFrom = AdvancedSearchPanel.ReadNumber(_filter_progress_from, "Tiến độ từ"),
+            ProgressTo = AdvancedSearchPanel.ReadNumber(_filter_progress_to, "Tiến độ đến"),
+            StartFrom = OptionalDate(_filter_start_from), StartTo = OptionalDate(_filter_start_to),
+            MatchAny = _advanced_search.MatchAny, ExcludeMatches = _advanced_search.ExcludeMatches
+        };
+        _ = _service.SearchFiltered(_items, filter);
+        _applied_filter = filter;
+    }
+
+    protected override void ClearAdvancedFilter() => _applied_filter = null;
+
+    protected override void FillInputs()
+    {
+        if (_grid.CurrentRow?.DataBoundItem is not ProjectTask item) return;
+        _selected_id = item.Id;
+        _project_detail_id_box.SelectedValue = item.ProjectDetailId;
+        _name_box.Text = item.Name;
+        _description_box.Text = item.Description;
+        _type_box.Text = item.Type;
+        _priority_box.Text = item.Priority;
+        SetDate(_start_date_box, item.StartDate);
+        SetDate(_deadline_box, item.Deadline);
+        SetDate(_completed_date_box, item.CompletedDate);
+        _estimated_hours_box.Value = item.EstimatedHours;
+        _completion_percentage_box.Value = item.CompletionPercentage;
+        _status_box.Text = item.Status;
+        _notes_box.Text = item.Notes;
+    }
+
+    protected override void ClearInputs()
+    {
+        _project_detail_id_box.SelectedIndex = -1;
+        _name_box.Text = "";
+        _description_box.Text = "";
+        _type_box.Text = "";
+        _priority_box.Text = "";
+        SetDate(_start_date_box, DateTime.Today);
+        SetDate(_deadline_box, DateTime.Today);
+        SetDate(_completed_date_box, null);
+        _estimated_hours_box.Value = 0;
+        _completion_percentage_box.Value = 0;
+        _status_box.Text = "Chưa bắt đầu";
+        _notes_box.Text = "";
+    }
+
+    protected override Task<string> SaveRecordAsync()
+    {
+        // GUI đọc ô nhập; BUS chịu trách nhiệm kiểm tra trước khi lưu.
+        var item = new ProjectTask
+        {
+            Id = _selected_id,
+            ProjectDetailId = ChoiceId(_project_detail_id_box),
+            Name = _name_box.Text,
+            Description = _description_box.Text,
+            Type = _type_box.Text,
+            Priority = _priority_box.Text,
+            StartDate = _start_date_box.Value.Date,
+            Deadline = _deadline_box.Value.Date,
+            CompletedDate = OptionalDate(_completed_date_box),
+            EstimatedHours = _estimated_hours_box.Value,
+            CompletionPercentage = _completion_percentage_box.Value,
+            Status = _status_box.Text,
+            Notes = _notes_box.Text,
+        };
+        return _service.SaveAsync(item);
+    }
+
+    protected override Task DeleteRecordAsync()
+    {
+        return _service.DeleteAsync(_selected_id);
     }
 }

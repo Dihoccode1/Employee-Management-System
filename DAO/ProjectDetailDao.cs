@@ -3,34 +3,56 @@ using Microsoft.Data.SqlClient;
 
 namespace DAO;
 
-// Đọc, thêm, sửa và xóa chi tiết dự án cho ProjectDetailService.cs.
 public sealed class ProjectDetailDao : IProjectDetailDao
 {
     private readonly MyConnection _connectionFactory;
 
-    // TƯ DUY: Nhận đối tượng tạo kết nối để truy cập dữ liệu chi tiết dự án.
     public ProjectDetailDao(MyConnection connectionFactory)
     {
-        // Bước 1: Giữ nguồn kết nối để mở riêng cho mỗi lệnh SQL.
         _connectionFactory = connectionFactory;
     }
 
-    // TƯ DUY: Trả về danh sách chi tiết dự án đã lưu.
+    // Chỉ đọc mã kế tiếp; SQL Server vẫn sinh mã chính thức lúc INSERT.
+    public async Task<string> GetNextIdPreviewAsync()
+    {
+        using var connection = _connectionFactory.CreateConnection();
+        await connection.OpenAsync();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT 'CTDA' + FORMAT(
+                CASE WHEN last_used_value IS NULL THEN CONVERT(bigint, start_value)
+                     ELSE CONVERT(bigint, current_value) + CONVERT(bigint, increment) END, '000')
+            FROM sys.sequences WHERE object_id = OBJECT_ID(N'dbo.ProjectDetails_KeySequence');
+            """;
+        return await command.ExecuteScalarAsync() as string
+            ?? throw new InvalidOperationException("Không tìm thấy bộ sinh mã chi tiết dự án trong database.");
+    }
+
     public async Task<List<ProjectDetail>> GetAllAsync()
     {
-        // Bước 1: Đọc dữ liệu từ nguồn hiện tại rồi chuyển cho nơi gọi.
         var items = new List<ProjectDetail>();
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = GetAllSql;
+        command.CommandText = """
+            SELECT d.ProjectDetail_ID,
+                   d.Project_ID,
+                   d.CompletionPercentage,
+                   d.Status,
+                   d.Allowance,
+                   d.Bonus,
+                   p.Name AS ProjectName
+            FROM dbo.ProjectDetails d
+            JOIN dbo.Projects p ON p.Project_ID = d.Project_ID
+            ORDER BY d.ProjectDetail_ID DESC;
+            """;
         using var reader = await command.ExecuteReaderAsync();
         while (await reader.ReadAsync())
         {
             items.Add(new ProjectDetail
             {
-                Id = reader.GetInt32(reader.GetOrdinal("Id")),
-                ProjectId = reader.GetInt32(reader.GetOrdinal("ProjectId")),
+                Id = reader.GetString(reader.GetOrdinal("ProjectDetail_ID")),
+                ProjectId = reader.GetString(reader.GetOrdinal("Project_ID")),
                 CompletionPercentage = reader.GetDecimal(reader.GetOrdinal("CompletionPercentage")),
                 Status = reader.GetString(reader.GetOrdinal("Status")),
                 Allowance = reader.GetDecimal(reader.GetOrdinal("Allowance")),
@@ -41,18 +63,30 @@ public sealed class ProjectDetailDao : IProjectDetailDao
         return items;
     }
 
-    // TƯ DUY: Nhận hồ sơ để thêm chi tiết dự án và trả về kết quả ghi.
-    public async Task<int> InsertAsync(ProjectDetail item)
+    public async Task<string> InsertAsync(ProjectDetail item)
     {
-        // Bước 1: Chuẩn bị thuộc tính của hồ sơ mới trước khi ghi.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = InsertSql;
+        command.CommandText = """
+            INSERT INTO dbo.ProjectDetails
+                (Project_ID,
+                 CompletionPercentage,
+                 Status,
+                 Allowance,
+                 Bonus)
+            OUTPUT INSERTED.ProjectDetail_ID
+            VALUES
+                (@ProjectId,
+                 @CompletionPercentage,
+                 @Status,
+                 @Allowance,
+                 @Bonus);
+            """;
         AddParameters(command, item);
         try
         {
-            return Convert.ToInt32(await command.ExecuteScalarAsync());
+            return Convert.ToString(await command.ExecuteScalarAsync())!;
         }
         catch (SqlException exception)
         {
@@ -60,23 +94,21 @@ public sealed class ProjectDetailDao : IProjectDetailDao
         }
     }
 
-    // TƯ DUY: Nhận hồ sơ cần sửa và hoàn tất cập nhật chi tiết dự án.
     public async Task UpdateAsync(ProjectDetail item)
     {
-        // Bước 1: Dùng mã của hồ sơ để xác định bản ghi cần cập nhật.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = """
             UPDATE dbo.ProjectDetails
-            SET ProjectId = @ProjectId,
+            SET Project_ID = @ProjectId,
                 CompletionPercentage = @CompletionPercentage,
                 Status = @Status,
                 Allowance = @Allowance,
                 Bonus = @Bonus
-            WHERE Id = @Id;
+            WHERE ProjectDetail_ID = @Id;
             """;
-        command.Parameters.Add("@Id", SqlDbType.Int).Value = item.Id;
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = item.Id;
         AddParameters(command, item);
         try
         {
@@ -89,15 +121,13 @@ public sealed class ProjectDetailDao : IProjectDetailDao
         }
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa chi tiết dự án.
-    public async Task DeleteAsync(int id)
+    public async Task DeleteAsync(string id)
     {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
         using var connection = _connectionFactory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM dbo.ProjectDetails WHERE Id = @Id;";
-        command.Parameters.Add("@Id", SqlDbType.Int).Value = id;
+        command.CommandText = "DELETE FROM dbo.ProjectDetails WHERE ProjectDetail_ID = @Id;";
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         try
         {
             // Khóa ngoại trong SQL Server chặn xóa khi còn dữ liệu con.
@@ -110,46 +140,13 @@ public sealed class ProjectDetailDao : IProjectDetailDao
         }
     }
 
-    // TƯ DUY: Nhận lệnh SQL và bản ghi, gán tham số theo các cột cần ghi.
     private static void AddParameters(SqlCommand command, ProjectDetail item)
     {
         // Dùng tham số để dữ liệu nhập không trở thành một phần của câu SQL.
-        // Bước 1: Khai báo đúng kiểu dữ liệu và kích thước trước khi chuyển giá trị cho SQL Server.
-        command.Parameters.Add("@ProjectId", SqlDbType.Int).Value = item.ProjectId;
+        command.Parameters.Add("@ProjectId", SqlDbType.VarChar, 25).Value = item.ProjectId;
         SqlParameterHelper.AddDecimal(command, "@CompletionPercentage", item.CompletionPercentage, 5);
         command.Parameters.Add("@Status", SqlDbType.NVarChar, 50).Value = item.Status;
         SqlParameterHelper.AddDecimal(command, "@Allowance", item.Allowance, 18);
         SqlParameterHelper.AddDecimal(command, "@Bonus", item.Bonus, 18);
     }
-
-    // Các câu SQL được đặt riêng để dễ theo dõi các bước đọc và ghi phía trên.
-    private const string GetAllSql = """
-            SELECT d.Id,
-                   d.ProjectId,
-                   d.CompletionPercentage,
-                   d.Status,
-                   d.Allowance,
-                   d.Bonus,
-                   p.Name AS ProjectName
-            FROM dbo.ProjectDetails d
-            JOIN dbo.Projects p ON p.Id = d.ProjectId
-            ORDER BY d.Id DESC;
-            """;
-
-    // Các câu SQL được đặt riêng để dễ theo dõi các bước đọc và ghi phía trên.
-    private const string InsertSql = """
-            INSERT INTO dbo.ProjectDetails
-                (ProjectId,
-                 CompletionPercentage,
-                 Status,
-                 Allowance,
-                 Bonus)
-            OUTPUT INSERTED.Id
-            VALUES
-                (@ProjectId,
-                 @CompletionPercentage,
-                 @Status,
-                 @Allowance,
-                 @Bonus);
-            """;
 }

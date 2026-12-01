@@ -3,7 +3,6 @@ using DAO;
 
 namespace GUI;
 
-// Hiển thị và nhận thao tác chấm công theo tháng qua MonthlyAttendanceService.cs.
 internal sealed class MonthlyAttendanceForm : SalaryFormBase<MonthlyAttendance>
 {
     private readonly MonthlyAttendanceService _service;
@@ -18,14 +17,12 @@ internal sealed class MonthlyAttendanceForm : SalaryFormBase<MonthlyAttendance>
     private readonly TextBox _unapproved_leave_days = OutputBox();
     private readonly TextBox _overtime_hours = OutputBox();
     private readonly TextBox _payroll_work_days = OutputBox();
-    private int _employee_id;
+    private string _employee_id = string.Empty;
 
-    // TƯ DUY: Nhận service hoặc cấu hình cần thiết để mở màn hình chấm công theo tháng.
     public MonthlyAttendanceForm(MonthlyAttendanceService service, EmployeeService employee_service)
         : base("Thông tin chấm công tháng", "Ngày công tính lương",
-            item => $"{item.EmployeeName} {item.Month:00}/{item.Year}", item => item.PayrollWorkDays)
+            item => $"{item.Id} {item.EmployeeName} {item.Month:00}/{item.Year}", item => item.PayrollWorkDays)
     {
-        // Bước 1: Chuẩn bị vùng nhập và vùng hiển thị chấm công theo tháng trước khi nhận thao tác.
         _service = service;
         AddField("Nhân viên", EmployeeField(employee_service, _employee_name, id => _employee_id = id));
         AddField("Tháng", _month);
@@ -40,91 +37,6 @@ internal sealed class MonthlyAttendanceForm : SalaryFormBase<MonthlyAttendance>
         AddField("Ngày công tính lương", _payroll_work_days);
         AddButton("Tổng hợp công", PreviewAsync);
 
-        InitializeColumns();
-    }
-
-    // TƯ DUY: Tải lại dữ liệu nguồn để cập nhật màn hình chấm công theo tháng.
-    protected override async Task LoadRecordsAsync()
-    {
-        // Bước 1: Lấy dữ liệu theo yêu cầu hiện tại trước khi hiển thị và khôi phục lựa chọn.
-        SetRecords(await _service.GetAllAsync());
-    }
-
-    // TƯ DUY: Chuyển dữ liệu của dòng đã chọn vào vùng nhập hoặc danh sách liên quan.
-    protected override void FillInputs()
-    {
-        // Bước 1: Kiểm tra lựa chọn hợp lệ trước khi đưa thông tin lên form.
-        if (Grid.CurrentRow?.DataBoundItem is not MonthlyAttendance item)
-            return;
-
-        SelectedId = item.Id;
-        _employee_id = item.EmployeeId;
-        _employee_name.Text = item.EmployeeName;
-        _month.Value = item.Month;
-        _year.Value = item.Year;
-        _standard_days.Value = item.StandardWorkDays;
-        ShowResult(item);
-    }
-
-    // TƯ DUY: Đặt lại vùng nhập để chuẩn bị cho một bản ghi mới.
-    protected override void ClearInputs()
-    {
-        // Bước 1: Xóa lựa chọn cũ và phục hồi các giá trị mặc định.
-        _employee_id = 0;
-        _employee_name.Clear();
-        _month.Value = DateTime.Today.Month;
-        _year.Value = DateTime.Today.Year;
-        _standard_days.Value = 0;
-        _actual_work_days.Clear();
-        _paid_leave_days.Clear();
-        _unpaid_leave_days.Clear();
-        _approved_leave_days.Clear();
-        _unapproved_leave_days.Clear();
-        _overtime_hours.Clear();
-        _payroll_work_days.Clear();
-    }
-
-    // TƯ DUY: Hiển thị kết quả tính từ dữ liệu đang nhập mà người dùng có thể xem trước.
-    private async Task PreviewAsync()
-    {
-        // Bước 1: Dùng thông tin của kỳ và các khoản hiện tại để cập nhật ô kết quả.
-        var result = await _service.CalculateAsync(
-            _employee_id, (int)_month.Value, (int)_year.Value, _standard_days.Value);
-        ShowResult(result);
-    }
-
-    // TƯ DUY: Hiển thị kết quả tính từ dữ liệu đang nhập mà người dùng có thể xem trước.
-    private void ShowResult(MonthlyAttendance item)
-    {
-        // Bước 1: Dùng thông tin của kỳ và các khoản hiện tại để cập nhật ô kết quả.
-        _actual_work_days.Text = item.ActualWorkDays.ToString("N2");
-        _paid_leave_days.Text = item.PaidLeaveDays.ToString("N2");
-        _unpaid_leave_days.Text = item.UnpaidLeaveDays.ToString("N2");
-        _approved_leave_days.Text = item.ApprovedLeaveDays.ToString("N2");
-        _unapproved_leave_days.Text = item.UnapprovedLeaveDays.ToString("N2");
-        _overtime_hours.Text = item.OvertimeHours.ToString("N2");
-        _payroll_work_days.Text = item.PayrollWorkDays.ToString("N2");
-    }
-
-    // TƯ DUY: Nhận dữ liệu hiện tại và trả về kết quả lưu bản ghi.
-    protected override Task<int> SaveRecordAsync()
-    {
-        // Bước 1: Chuẩn bị các trường cần lưu, dùng mã bản ghi để phân biệt thêm và sửa.
-        return _service.SaveAsync(
-        SelectedId, _employee_id, (int)_month.Value, (int)_year.Value, _standard_days.Value);
-    }
-
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa chấm công theo tháng.
-    protected override Task DeleteRecordAsync()
-    {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
-        return _service.DeleteAsync(SelectedId);
-    }
-
-    // TƯ DUY: Thiết lập các cột hiển thị chấm công tháng.
-    private void InitializeColumns()
-    {
-        // Bước 1: Đặt tiêu đề, trường dữ liệu và định dạng theo thứ tự ban đầu.
         AddColumn(nameof(MonthlyAttendance.Id), "Mã");
         AddColumn(nameof(MonthlyAttendance.EmployeeName), "Nhân viên");
         AddColumn(nameof(MonthlyAttendance.Month), "Tháng");
@@ -138,4 +50,61 @@ internal sealed class MonthlyAttendanceForm : SalaryFormBase<MonthlyAttendance>
         AddColumn(nameof(MonthlyAttendance.OvertimeHours), "Giờ tăng ca", "N2");
         AddColumn(nameof(MonthlyAttendance.PayrollWorkDays), "Ngày công tính lương", "N2");
     }
+
+    protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();
+
+    protected override async Task LoadRecordsAsync() => SetRecords(await _service.GetAllAsync());
+
+    protected override void FillInputs()
+    {
+        if (_grid.CurrentRow?.DataBoundItem is not MonthlyAttendance item)
+            return;
+
+        _selected_id = item.Id;
+        _employee_id = item.EmployeeId;
+        _employee_name.Text = item.EmployeeName;
+        _month.Value = item.Month;
+        _year.Value = item.Year;
+        _standard_days.Value = item.StandardWorkDays;
+        ShowResult(item);
+    }
+
+    protected override void ClearInputs()
+    {
+        _employee_id = string.Empty;
+        _employee_name.Clear();
+        _month.Value = DateTime.Today.Month;
+        _year.Value = DateTime.Today.Year;
+        _standard_days.Value = 0;
+        _actual_work_days.Clear();
+        _paid_leave_days.Clear();
+        _unpaid_leave_days.Clear();
+        _approved_leave_days.Clear();
+        _unapproved_leave_days.Clear();
+        _overtime_hours.Clear();
+        _payroll_work_days.Clear();
+    }
+
+    private async Task PreviewAsync()
+    {
+        var result = await _service.CalculateAsync(
+            _employee_id, (int)_month.Value, (int)_year.Value, _standard_days.Value);
+        ShowResult(result);
+    }
+
+    private void ShowResult(MonthlyAttendance item)
+    {
+        _actual_work_days.Text = item.ActualWorkDays.ToString("N2");
+        _paid_leave_days.Text = item.PaidLeaveDays.ToString("N2");
+        _unpaid_leave_days.Text = item.UnpaidLeaveDays.ToString("N2");
+        _approved_leave_days.Text = item.ApprovedLeaveDays.ToString("N2");
+        _unapproved_leave_days.Text = item.UnapprovedLeaveDays.ToString("N2");
+        _overtime_hours.Text = item.OvertimeHours.ToString("N2");
+        _payroll_work_days.Text = item.PayrollWorkDays.ToString("N2");
+    }
+
+    protected override Task<string> SaveRecordAsync() => _service.SaveAsync(
+        _selected_id, _employee_id, (int)_month.Value, (int)_year.Value, _standard_days.Value);
+
+    protected override Task DeleteRecordAsync() => _service.DeleteAsync(_selected_id);
 }

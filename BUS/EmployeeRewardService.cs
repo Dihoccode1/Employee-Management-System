@@ -3,7 +3,7 @@ using static BUS.SalaryValidation;
 
 namespace BUS;
 
-// BUS riêng của EmployeeReward: kiểm tra và xử lý nghiệp vụ trước khi gọi DAO.
+// BUS chỉ xử lý nghiệp vụ của EmployeeReward; DAO chịu trách nhiệm SQL.
 public sealed class EmployeeRewardService
 {
     private readonly EmployeeRewardDao _reward_dao;
@@ -17,31 +17,16 @@ public sealed class EmployeeRewardService
         _inputs_dao = inputs_dao;
     }
 
-    // TƯ DUY: Trả về danh sách khoản thưởng.
-    public Task<List<EmployeeReward>> GetAllAsync()
-    {
-        // Bước 1: Lấy dữ liệu đã lưu từ DAO.
-        return _reward_dao.GetAllAsync();
-    }
+    public Task<List<EmployeeReward>> GetAllAsync() => _reward_dao.GetAllAsync();
 
-    // TƯ DUY: Trả về danh sách quy định thưởng.
-    public Task<List<RewardRule>> GetRewardRulesAsync()
-    {
-        // Bước 1: Lấy dữ liệu đã lưu từ DAO.
-        return _reward_rule_dao.GetAllAsync();
-    }
+    public Task<string> GetNextIdPreviewAsync() => _reward_dao.GetNextIdPreviewAsync();
 
-    // TƯ DUY: Trả về danh sách dự án có thể chọn.
-    public Task<List<Lookup>> GetProjectsAsync()
-    {
-        // Bước 1: Lấy dữ liệu đã lưu từ DAO.
-        return _inputs_dao.GetProjectsAsync();
-    }
+    public Task<List<RewardRule>> GetRewardRulesAsync() => _reward_rule_dao.GetAllAsync();
 
-    // TƯ DUY: Nhận khoản thưởng và trả về Id đã lưu.
-    public async Task<int> SaveAsync(EmployeeReward item)
+    public Task<List<Lookup>> GetProjectsAsync() => _inputs_dao.GetProjectsAsync();
+
+    public async Task<string> SaveAsync(EmployeeReward item)
     {
-        // Bước 1: Kiểm tra số tiền và quy định còn được sử dụng.
         RecordId(item.Id);
         PositiveId(item.EmployeeId, "nhân viên");
         PositiveId(item.RewardRuleId, "quy định thưởng");
@@ -59,10 +44,5 @@ public sealed class EmployeeRewardService
         });
     }
 
-    // TƯ DUY: Nhận Id và trả về tác vụ xóa khoản thưởng.
-    public Task DeleteAsync(int id)
-    {
-        // Bước 1: Kiểm tra Id trước khi gọi DAO xóa.
-        return _reward_dao.DeleteAsync(PositiveId(id, "khoản thưởng"));
-    }
+    public Task DeleteAsync(string id) => _reward_dao.DeleteAsync(PositiveId(id, "khoản thưởng"));
 }

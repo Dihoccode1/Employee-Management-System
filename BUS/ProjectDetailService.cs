@@ -3,29 +3,24 @@ using DAO;
 
 namespace BUS;
 
-// Kiểm tra chi tiết dự án cho ProjectDetailForm.cs và gọi DAO để đọc, ghi.
 public sealed class ProjectDetailService
 {
     private readonly IProjectDetailDao _dao;
 
-    // TƯ DUY: Nhận DAO để khởi tạo xử lý chi tiết dự án.
     public ProjectDetailService(IProjectDetailDao dao)
     {
-        // Bước 1: Giữ DAO để dùng chung cho các thao tác đọc và ghi chi tiết dự án.
         _dao = dao;
     }
 
-    // TƯ DUY: Trả về danh sách chi tiết dự án đã lưu.
     public Task<List<ProjectDetail>> GetAllAsync()
     {
-        // Bước 1: Đọc dữ liệu từ nguồn hiện tại rồi chuyển cho nơi gọi.
         return _dao.GetAllAsync();
     }
 
-    // TƯ DUY: Nhận dữ liệu chi tiết dự án, trả về kết quả lưu hoặc báo lỗi.
-    public async Task<int> SaveAsync(ProjectDetail item)
+    public Task<string> GetNextIdPreviewAsync() => _dao.GetNextIdPreviewAsync();
+
+    public async Task<string> SaveAsync(ProjectDetail item)
     {
-        // Bước 1: Kiểm tra dữ liệu hoặc chuẩn bị tham số trước khi ghi.
         ArgumentNullException.ThrowIfNull(item);
         ProjectValidation.RecordId(item.Id);
         item.Status = ProjectValidation.RequiredText(item.Status, "trạng thái", 50);
@@ -34,27 +29,59 @@ public sealed class ProjectDetailService
         ProjectValidation.Number(item.Allowance, "Phụ cấp", ProjectValidation.MaximumMoney);
         ProjectValidation.Number(item.Bonus, "Tiền thưởng", ProjectValidation.MaximumMoney);
 
-        // Mã bằng 0 nghĩa là thêm mới; mã lớn hơn 0 nghĩa là cập nhật.
-        if (item.Id == 0)
+        // Mã rỗng là thêm mới; mã đã có xác định bản ghi cần cập nhật.
+        if (string.IsNullOrEmpty(item.Id))
             return await _dao.InsertAsync(item);
 
         await _dao.UpdateAsync(item);
         return item.Id;
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa chi tiết dự án.
-    public Task DeleteAsync(int id)
+    public Task DeleteAsync(string id)
     {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
         ProjectValidation.PositiveId(id, "bản ghi cần xóa");
         return _dao.DeleteAsync(id);
     }
 
-    // TƯ DUY: Nhận danh sách và điều kiện, trả về các chi tiết dự án phù hợp.
+    // Phạm vi dự án luôn bắt buộc, kể cả khi người dùng chọn OR hoặc NOT.
+    public List<ProjectDetail> SearchFiltered(ArrayList source, string project_id, ProjectDetailSearchFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(filter);
+        if (filter.ProgressFrom.HasValue) ProjectValidation.Number(filter.ProgressFrom.Value, "Tiến độ từ", 100);
+        if (filter.ProgressTo.HasValue) ProjectValidation.Number(filter.ProgressTo.Value, "Tiến độ đến", 100);
+        if (filter.AllowanceFrom.HasValue) ProjectValidation.Number(filter.AllowanceFrom.Value, "Phụ cấp từ", ProjectValidation.MaximumMoney);
+        if (filter.AllowanceTo.HasValue) ProjectValidation.Number(filter.AllowanceTo.Value, "Phụ cấp đến", ProjectValidation.MaximumMoney);
+        if (filter.BonusFrom.HasValue) ProjectValidation.Number(filter.BonusFrom.Value, "Thưởng từ", ProjectValidation.MaximumMoney);
+        if (filter.BonusTo.HasValue) ProjectValidation.Number(filter.BonusTo.Value, "Thưởng đến", ProjectValidation.MaximumMoney);
+        if (filter.ProgressFrom > filter.ProgressTo) throw new ArgumentException("Tiến độ từ không được lớn hơn Tiến độ đến.");
+        if (filter.AllowanceFrom > filter.AllowanceTo) throw new ArgumentException("Phụ cấp từ không được lớn hơn Phụ cấp đến.");
+        if (filter.BonusFrom > filter.BonusTo) throw new ArgumentException("Thưởng từ không được lớn hơn Thưởng đến.");
+        var criteria = new List<Func<ProjectDetail, bool>>();
+        string code = filter.Code.Trim(), status = filter.Status.Trim();
+        if (code.Length > 0) criteria.Add(item => item.Id.Contains(code, StringComparison.OrdinalIgnoreCase));
+        if (status.Length > 0) criteria.Add(item => item.Status.Contains(status, StringComparison.OrdinalIgnoreCase));
+        if (filter.ProgressFrom.HasValue || filter.ProgressTo.HasValue)
+            criteria.Add(item => (!filter.ProgressFrom.HasValue || item.CompletionPercentage >= filter.ProgressFrom.Value)
+                && (!filter.ProgressTo.HasValue || item.CompletionPercentage <= filter.ProgressTo.Value));
+        if (filter.AllowanceFrom.HasValue || filter.AllowanceTo.HasValue)
+            criteria.Add(item => (!filter.AllowanceFrom.HasValue || item.Allowance >= filter.AllowanceFrom.Value)
+                && (!filter.AllowanceTo.HasValue || item.Allowance <= filter.AllowanceTo.Value));
+        if (filter.BonusFrom.HasValue || filter.BonusTo.HasValue)
+            criteria.Add(item => (!filter.BonusFrom.HasValue || item.Bonus >= filter.BonusFrom.Value)
+                && (!filter.BonusTo.HasValue || item.Bonus <= filter.BonusTo.Value));
+        if (filter.ExcludeMatches && criteria.Count == 0) throw new ArgumentException("Nhập ít nhất một tiêu chí trước khi chọn loại trừ.");
+        if (string.IsNullOrWhiteSpace(project_id)) return new List<ProjectDetail>();
+        return source.OfType<ProjectDetail>().Where(item => item.ProjectId == project_id).Where(item =>
+        {
+            bool matches = criteria.Count == 0 || (filter.MatchAny ? criteria.Any(test => test(item)) : criteria.All(test => test(item)));
+            return filter.ExcludeMatches ? !matches : matches;
+        }).ToList();
+    }
+
     public List<ProjectDetail> Search(ArrayList source, string keyword)
     {
         // Tìm trên ArrayList trong BUS theo yêu cầu môn học.
-        // Bước 1: Duyệt dữ liệu nguồn và giữ những dòng đáp ứng điều kiện.
         keyword = keyword.Trim();
         var result = new List<ProjectDetail>();
         foreach (ProjectDetail item in source)
@@ -68,12 +95,10 @@ public sealed class ProjectDetailService
     }
 
     /// <summary>Lọc các chi tiết thuộc một dự án trên ArrayList (phục vụ màn hình Main–Sub).</summary>
-    // TƯ DUY: Nhận danh sách và điều kiện, trả về các chi tiết dự án phù hợp.
-    public List<ProjectDetail> SearchByProject(ArrayList source, int project_id, string? keyword = null)
+    public List<ProjectDetail> SearchByProject(ArrayList source, string project_id, string? keyword = null)
     {
-        // Bước 1: Duyệt dữ liệu nguồn và giữ những dòng đáp ứng điều kiện.
         var result = new List<ProjectDetail>();
-        if (project_id <= 0)
+        if (string.IsNullOrWhiteSpace(project_id))
             return result;
 
         string trimmed_keyword = keyword?.Trim() ?? string.Empty;

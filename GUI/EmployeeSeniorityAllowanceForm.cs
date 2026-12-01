@@ -3,7 +3,6 @@ using DAO;
 
 namespace GUI;
 
-// Hiển thị và nhận thao tác phụ cấp thâm niên của nhân viên qua EmployeeSeniorityAllowanceService.cs.
 internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSeniorityAllowance>
 {
     private readonly EmployeeSeniorityAllowanceService _service;
@@ -15,14 +14,12 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
     private readonly DateTimePicker _end_date = DateBox(true);
     private readonly TextBox _reason = TextBoxFor(500);
     private readonly TextBox _payment_status = TextBoxFor(50);
-    private int _employee_id;
+    private string _employee_id = string.Empty;
 
-    // TƯ DUY: Nhận service hoặc cấu hình cần thiết để mở màn hình phụ cấp thâm niên của nhân viên.
     public EmployeeSeniorityAllowanceForm(EmployeeSeniorityAllowanceService service, EmployeeService employee_service)
         : base("Phụ cấp thâm niên nhân viên", "Số tiền phụ cấp",
-            item => $"{item.EmployeeName} {item.RuleName} {item.ProjectName} {item.PaymentStatus}", item => item.AllowanceAmount)
+            item => $"{item.Id} {item.EmployeeName} {item.RuleName} {item.ProjectName} {item.PaymentStatus}", item => item.AllowanceAmount)
     {
-        // Bước 1: Chuẩn bị vùng nhập và vùng hiển thị phụ cấp thâm niên của nhân viên trước khi nhận thao tác.
         _service = service;
         AddField("Nhân viên", EmployeeField(employee_service, _employee_name, id => _employee_id = id));
         AddField("Quy định phụ cấp", _rule);
@@ -44,28 +41,26 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
         AddColumn(nameof(EmployeeSeniorityAllowance.Reason), "Lý do");
     }
 
-    // TƯ DUY: Tải lại dữ liệu nguồn để cập nhật màn hình phụ cấp thâm niên của nhân viên.
+    protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();
+
     protected override async Task LoadRecordsAsync()
     {
-        // Bước 1: Lấy dữ liệu theo yêu cầu hiện tại trước khi hiển thị và khôi phục lựa chọn.
         var rules = await _service.GetAllowanceRulesAsync();
         BindChoices(_rule, rules.Select(item => new Lookup { Id = item.Id, Name = item.Name }).ToList());
         BindOptionalProjects(_project, await _service.GetProjectsAsync());
         SetRecords(await _service.GetAllAsync());
     }
 
-    // TƯ DUY: Chuyển dữ liệu của dòng đã chọn vào vùng nhập hoặc danh sách liên quan.
     protected override void FillInputs()
     {
-        // Bước 1: Kiểm tra lựa chọn hợp lệ trước khi đưa thông tin lên form.
-        if (Grid.CurrentRow?.DataBoundItem is not EmployeeSeniorityAllowance item)
+        if (_grid.CurrentRow?.DataBoundItem is not EmployeeSeniorityAllowance item)
             return;
 
-        SelectedId = item.Id;
+        _selected_id = item.Id;
         _employee_id = item.EmployeeId;
         _employee_name.Text = item.EmployeeName;
         _rule.SelectedValue = item.AllowanceRuleId;
-        _project.SelectedValue = item.ProjectId ?? 0;
+        _project.SelectedValue = item.ProjectId ?? string.Empty;
         _amount.Value = item.AllowanceAmount;
         SetDate(_start_date, item.StartDate);
         SetDate(_end_date, item.EndDate);
@@ -73,14 +68,12 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
         _payment_status.Text = item.PaymentStatus;
     }
 
-    // TƯ DUY: Đặt lại vùng nhập để chuẩn bị cho một bản ghi mới.
     protected override void ClearInputs()
     {
-        // Bước 1: Xóa lựa chọn cũ và phục hồi các giá trị mặc định.
-        _employee_id = 0;
+        _employee_id = string.Empty;
         _employee_name.Clear();
         _rule.SelectedIndex = -1;
-        _project.SelectedValue = 0;
+        _project.SelectedValue = string.Empty;
         _amount.Value = 0;
         SetDate(_start_date, DateTime.Today);
         SetDate(_end_date, null);
@@ -88,17 +81,15 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
         _payment_status.Text = "Chờ chi trả";
     }
 
-    // TƯ DUY: Nhận dữ liệu hiện tại và trả về kết quả lưu bản ghi.
-    protected override Task<int> SaveRecordAsync()
+    protected override Task<string> SaveRecordAsync()
     {
-        // Bước 1: Chuẩn bị các trường cần lưu, dùng mã bản ghi để phân biệt thêm và sửa.
-        int project_id = ChoiceId(_project);
+        string project_id = ChoiceId(_project);
         return _service.SaveAsync(new EmployeeSeniorityAllowance
         {
-            Id = SelectedId,
+            Id = _selected_id,
             EmployeeId = _employee_id,
             AllowanceRuleId = ChoiceId(_rule),
-            ProjectId = project_id == 0 ? null : project_id,
+            ProjectId = string.IsNullOrEmpty(project_id) ? null : project_id,
             AllowanceAmount = _amount.Value,
             StartDate = _start_date.Value.Date,
             EndDate = OptionalDate(_end_date),
@@ -107,10 +98,5 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
         });
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa phụ cấp thâm niên của nhân viên.
-    protected override Task DeleteRecordAsync()
-    {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
-        return _service.DeleteAsync(SelectedId);
-    }
+    protected override Task DeleteRecordAsync() => _service.DeleteAsync(_selected_id);
 }

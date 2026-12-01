@@ -3,20 +3,20 @@ using Microsoft.Data.SqlClient;
 
 namespace DAO;
 
-// DAO riêng cho trạng thái chấm công, kết nối SQL Server qua MyConnection.
-public sealed class AttendanceStatusDao(MyConnection _connection_factory)
+// DAO riêng cho bảng trạng thái; mọi kết nối đều được tạo bởi MyConnection.
+public sealed class AttendanceStatusDao(MyConnection connection_factory)
 {
-    // TƯ DUY: Trả về các dòng chấm công hoặc trạng thái đã lưu.
+    public Task<string> GetNextIdPreviewAsync() => new SalarySql(connection_factory).GetNextIdPreviewAsync("dbo.AttendanceStatuses_KeySequence", "TTCC");
+
     public async Task<List<AttendanceStatusInfo>> GetAllAsync()
     {
-        // Bước 1: Mở kết nối và lấy các cột theo thứ tự dùng trên màn hình.
-        using var connection = _connection_factory.CreateConnection();
+        using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Id, AttendanceStatus, Description
+            SELECT AttendanceStatus_ID, AttendanceStatus, Description
             FROM dbo.AttendanceStatuses
-            ORDER BY AttendanceStatus, Id;
+            ORDER BY AttendanceStatus, AttendanceStatus_ID;
             """;
 
         var statuses = new List<AttendanceStatusInfo>();
@@ -25,7 +25,7 @@ public sealed class AttendanceStatusDao(MyConnection _connection_factory)
         {
             statuses.Add(new AttendanceStatusInfo
             {
-                Id = reader.GetInt32(0),
+                Id = reader.GetString(0),
                 AttendanceStatus = reader.GetString(1),
                 Description = reader.GetString(2)
             });
@@ -34,46 +34,38 @@ public sealed class AttendanceStatusDao(MyConnection _connection_factory)
         return statuses;
     }
 
-    // TƯ DUY: Nhận dữ liệu hiện tại và trả về kết quả lưu bản ghi.
-    public async Task<int> SaveAsync(int status_id, string status_name, string description)
+    public async Task<string> SaveAsync(string status_id, string status_name, string description)
     {
-        // Bước 1: Chuẩn bị các trường cần lưu, dùng mã bản ghi để phân biệt thêm và sửa.
-        using var connection = _connection_factory.CreateConnection();
+        using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = status_id == 0
+        command.CommandText = string.IsNullOrEmpty(status_id)
             ? """
                 INSERT dbo.AttendanceStatuses (AttendanceStatus, Description)
-                OUTPUT INSERTED.Id
+                OUTPUT INSERTED.AttendanceStatus_ID
                 VALUES (@Name, @Description);
                 """
             : """
                 UPDATE dbo.AttendanceStatuses
                 SET AttendanceStatus = @Name, Description = @Description
-                OUTPUT INSERTED.Id
-                WHERE Id = @Id;
+                OUTPUT INSERTED.AttendanceStatus_ID
+                WHERE AttendanceStatus_ID = @Id;
                 """;
 
-        command.Parameters.Add("@Id", SqlDbType.Int).Value = status_id;
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = status_id;
         command.Parameters.Add("@Name", SqlDbType.NVarChar, 50).Value = status_name;
         command.Parameters.Add("@Description", SqlDbType.NVarChar, 500).Value = description;
         return await SaveAsync(command);
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã trạng thái và thực hiện xóa.
-    public Task DeleteAsync(int status_id)
-    {
-        // Bước 1: Xác định trạng thái đang chọn trước khi gửi lệnh xóa.
-        return DeleteAsync("DELETE FROM dbo.AttendanceStatuses WHERE Id = @Id;", status_id);
-    }
+    public Task DeleteAsync(string status_id) =>
+        DeleteAsync("DELETE FROM dbo.AttendanceStatuses WHERE AttendanceStatus_ID = @Id;", status_id);
 
-    // TƯ DUY: Nhận dữ liệu chấm công, trả về kết quả lưu hoặc báo lỗi.
-    private static async Task<int> SaveAsync(SqlCommand command)
+    private static async Task<string> SaveAsync(SqlCommand command)
     {
-        // Bước 1: Kiểm tra dữ liệu hoặc chuẩn bị tham số trước khi ghi.
         try
         {
-            if (await command.ExecuteScalarAsync() is int saved_id)
+            if (await command.ExecuteScalarAsync() is string saved_id)
                 return saved_id;
 
             throw new InvalidOperationException("Bản ghi hoặc trạng thái đã thay đổi. Hãy tải lại danh sách.");
@@ -84,15 +76,13 @@ public sealed class AttendanceStatusDao(MyConnection _connection_factory)
         }
     }
 
-    // TƯ DUY: Nhận hoặc lấy mã đã chọn để xóa chấm công.
-    private async Task DeleteAsync(string sql, int id)
+    private async Task DeleteAsync(string sql, string id)
     {
-        // Bước 1: Xác định bản ghi được yêu cầu trước khi gọi thao tác xóa.
-        using var connection = _connection_factory.CreateConnection();
+        using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = sql;
-        command.Parameters.Add("@Id", SqlDbType.Int).Value = id;
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
 
         try
         {

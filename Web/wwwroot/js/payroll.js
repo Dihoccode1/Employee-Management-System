@@ -23,7 +23,7 @@ const decimal_fields = new Set([
   'projectAllowance', 'netSalary', 'positionAllowance', 'penalty'
 ]);
 let payroll_records = [];
-let editing_id = 0;
+let editing_id = '';
 let busy = false;
 let loaded = false;
 let advanced_filter = { use_amount: false, join: 'and', comparison: 'eq', amount: 0, negate: false };
@@ -68,7 +68,7 @@ function show_result(record) {
 }
 
 function start_new() {
-  editing_id = 0;
+  editing_id = '';
   by_id('monthly-attendance').value = '';
   by_id('position-allowance').value = '0';
   by_id('penalty').value = '0';
@@ -92,7 +92,7 @@ function select_record(record) {
   by_id('record-label').textContent = `Đang sửa mã ${editing_id}`;
   show_result(record);
   for (const row of by_id('payroll-rows').rows) {
-    const selected = Number(row.dataset.id) === editing_id;
+    const selected = row.dataset.id === editing_id;
     row.classList.toggle('selected', selected);
     row.setAttribute('aria-selected', String(selected));
   }
@@ -168,7 +168,7 @@ async function load_records() {
 
 function request_values() {
   return {
-    monthlyAttendanceId: Number(by_id('monthly-attendance').value),
+    monthlyAttendanceId: by_id('monthly-attendance').value,
     positionAllowance: Number(by_id('position-allowance').value),
     penalty: Number(by_id('penalty').value),
     status: by_id('payroll-status').value.trim()

@@ -1,12 +1,11 @@
 namespace DAO;
 
-// Mang dữ liệu bảng lương giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed record Payroll
 {
-    public int Id { get; init; }
-    public int EmployeeId { get; init; }
-    public int? AllowanceId { get; init; }
-    public int MonthlyAttendanceId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string EmployeeId { get; init; } = string.Empty;
+    public string? AllowanceId { get; init; }
+    public string MonthlyAttendanceId { get; init; } = string.Empty;
     public int SalaryMonth { get; init; }
     public int SalaryYear { get; init; }
     public int SalaryQuarter { get; init; }

@@ -9,472 +9,283 @@ using DAO;
 
 namespace BUS;
 
-// Chuyển hồ sơ giữa EmployeeForm.cs và file Excel qua XlsWorkbookCodec.cs.
-// Ba service nhân sự cung cấp mã hiện có và lưu các hồ sơ đủ điều kiện.
-public sealed class EmployeeExcelService
+/// <summary>Nghiệp vụ nhập/xuất hồ sơ nhân viên bằng tệp Excel .xls đúng các cột ERD đã chốt.</summary>
+public sealed class EmployeeExcelService(
+    EmployeeService employee_service,
+    DepartmentService department_service,
+    PositionService position_service)
 {
-    private readonly EmployeeService _employeeService;
-    private readonly DepartmentService _departmentService;
-    private readonly PositionService _positionService;
-
-    // TƯ DUY: Nhận ba service cần thiết để kiểm tra và nhập hồ sơ.
-    public EmployeeExcelService(EmployeeService employee_service, DepartmentService department_service,
-        PositionService position_service)
-    {
-        // Bước 1: Giữ các service để tải danh mục và lưu kết quả nhập.
-        _employeeService = employee_service;
-        _departmentService = department_service;
-        _positionService = position_service;
-    }
-    private static readonly string[] _dateFormats =
+    private static readonly string[] _date_formats =
     [
         "dd/MM/yyyy", "d/M/yyyy", "yyyy-MM-dd", "dd-MM-yyyy", "d-M-yyyy", "M/d/yyyy"
     ];
 
-    private static readonly string[] _exportHeaders =
+    private static readonly string[] _export_headers =
     [
-        "EmployeeCode",
+        "Employee_ID",
         "LastName",
         "FirstName",
         "DateOfBirth",
         "Gender",
         "PhoneNumber",
         "Email",
-        "DepartmentCode",
-        "PositionCode",
+        "Department_ID",
+        "Position_ID",
         "HireDate",
         "CurrentBaseSalary",
         "Status",
         "Degree"
     ];
 
-    // TƯ DUY: Nhận đường dẫn và danh sách hiển thị để xuất ra Excel.
     public void ExportToXls(string file_path, ArrayList displayed_employees)
     {
-        // Bước 1: Kiểm tra đường dẫn và nguồn dữ liệu trước khi tạo bảng.
         if (string.IsNullOrWhiteSpace(file_path))
             throw new ArgumentException("Đường dẫn tệp xuất Excel không hợp lệ.");
 
         ArgumentNullException.ThrowIfNull(displayed_employees);
 
-        var rows = new List<IReadOnlyList<object?>> { _exportHeaders };
+        var rows = new List<IReadOnlyList<object?>> { _export_headers };
         foreach (object? obj in displayed_employees)
         {
-            if (obj is not Employee employee)
+            if (obj is not Employee emp)
                 continue;
 
-            rows.Add(BuildExportRow(employee));
+            emp.SynchronizeNameFields();
+            rows.Add(
+            [
+                emp.Id,
+                emp.LastName,
+                emp.FirstName,
+                emp.DateOfBirth,
+                emp.Gender,
+                emp.PhoneNumber,
+                emp.Email ?? string.Empty,
+                emp.DepartmentId,
+                emp.PositionId,
+                emp.HireDate,
+                emp.CurrentBaseSalary,
+                emp.Status,
+                emp.Degree ?? string.Empty
+            ]);
         }
 
         XlsWorkbookCodec.WriteXls(file_path, "NhanVien", rows);
     }
 
-    // TƯ DUY: Nhận một hồ sơ và trả về các giá trị theo đúng thứ tự cột xuất.
-    private static object?[] BuildExportRow(Employee employee)
-    {
-        // Bước 1: Đồng bộ họ tên rồi chuyển các ô trống về chuỗi rỗng khi cần.
-        employee.SynchronizeNameFields();
-        return new object?[]
-        {
-            employee.EmployeeCode,
-            employee.LastName,
-            employee.FirstName,
-            employee.DateOfBirth,
-            employee.Gender,
-            employee.PhoneNumber,
-            employee.Email ?? string.Empty,
-            employee.DepartmentCode,
-            employee.PositionCode,
-            employee.HireDate,
-            employee.CurrentBaseSalary,
-            employee.Status,
-            employee.Degree ?? string.Empty
-        };
-    }
-
-    // TƯ DUY: Nhận đường dẫn và yêu cầu hủy, trả về số dòng cùng lỗi nhập.
     public async Task<EmployeeImportResult> ImportFromXlsAsync(string file_path, CancellationToken cancellation_token = default)
     {
-        // Bước 1: Chỉ bắt đầu khi đường dẫn dẫn tới một file có sẵn.
         if (string.IsNullOrWhiteSpace(file_path) || !File.Exists(file_path))
             throw new ArgumentException("Không tìm thấy tệp Excel cần nhập.");
 
-        // Bước 2: Đọc file và kiểm tra dòng tiêu đề trước khi truy cập cơ sở dữ liệu.
-        List<List<string>> rawRows = XlsWorkbookCodec.ReadXlsRows(file_path);
+        List<List<string>> raw_rows = XlsWorkbookCodec.ReadXlsRows(file_path);
         var result = new EmployeeImportResult();
-        Dictionary<string, int>? columnMap = ReadImportHeader(rawRows, result);
-        if (columnMap == null)
+        if (raw_rows.Count <= 1)
         {
+            result.Errors.Add("Tệp Excel không có dữ liệu nhân viên (cần ít nhất 1 dòng tiêu đề và 1 dòng dữ liệu).");
             return result;
         }
 
-        // Bước 3: Kiểm tra tất cả các dòng trước khi gọi nghiệp vụ lưu.
-        ImportLookup lookup = await LoadImportLookupAsync(cancellation_token);
-        List<Employee> validEmployees = ReadEmployeeRows(rawRows, columnMap, result, lookup);
-        if (result.HasErrors)
-            return result;
-
-        await SaveImportedEmployeesAsync(validEmployees, result, cancellation_token);
-        return result;
-    }
-
-    // TƯ DUY: Nhận yêu cầu hủy và trả về các danh mục dùng để đối chiếu mã trong file.
-    private async Task<ImportLookup> LoadImportLookupAsync(CancellationToken cancellationToken)
-    {
-        // Bước 1: Đọc mã nhân viên hiện có và so sánh mã không phân biệt hoa thường.
-        var employees = await _employeeService.GetAllAsync(cancellationToken);
-        ImportLookup lookup = new ImportLookup();
-        foreach (Employee employee in employees)
+        Dictionary<string, int> column_map = BuildColumnIndexMap(raw_rows[0]);
+        if (!column_map.ContainsKey("Id") || (!column_map.ContainsKey("FirstName") && !column_map.ContainsKey("FullName")))
         {
-            lookup.ExistingCodes.Add(employee.EmployeeCode);
+            result.Errors.Add("Dòng 1: Thiếu cột bắt buộc (Id, LastName/FirstName hoặc FullName).");
+            return result;
         }
 
-        // Bước 2: Tải phòng ban rồi chức vụ theo thứ tự mà việc nhập đang sử dụng.
-        var departments = await _departmentService.GetAllAsync(cancellationToken);
-        lookup.Departments = departments.ToDictionary(department => department.Code, StringComparer.OrdinalIgnoreCase);
-        var positions = await _positionService.GetAllAsync(cancellationToken);
-        lookup.Positions = positions.ToDictionary(position => position.Code, StringComparer.OrdinalIgnoreCase);
-        return lookup;
-    }
+        List<Employee> existing_employees = await employee_service.GetAllAsync(cancellation_token);
+        var existing_ids = new HashSet<string>(existing_employees.Select(e => e.Id), StringComparer.OrdinalIgnoreCase);
 
-    // TƯ DUY: Nhận các dòng Excel và danh mục, trả về hồ sơ hợp lệ và ghi nhận lỗi.
-    private static List<Employee> ReadEmployeeRows(List<List<string>> rawRows,
-        Dictionary<string, int> columnMap, EmployeeImportResult result, ImportLookup lookup)
-    {
-        // Bước 1: Bỏ dòng tiêu đề và các dòng trống, đếm các dòng được kiểm tra.
-        List<Employee> employees = new List<Employee>();
-        for (int rowIndex = 1; rowIndex < rawRows.Count; rowIndex++)
+        List<Department> departments = await department_service.GetAllAsync(cancellation_token);
+        var dept_by_id = departments.ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
+
+        List<Position> positions = await position_service.GetAllAsync(cancellation_token);
+        var pos_by_id = positions.ToDictionary(p => p.Id, StringComparer.OrdinalIgnoreCase);
+
+        var file_ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var valid_items = new List<Employee>();
+
+        for (int row_index = 1; row_index < raw_rows.Count; row_index++)
         {
-            List<string> cells = rawRows[rowIndex];
-            if (cells.All(string.IsNullOrWhiteSpace))
+            List<string> row = raw_rows[row_index];
+            if (row.All(string.IsNullOrWhiteSpace))
+                continue;
+
+            int excel_row = row_index + 1;
+            result.TotalRows++;
+
+            string employee_id = ReadCell(row, column_map, "Id");
+            if (!string.IsNullOrWhiteSpace(employee_id) && !existing_ids.Contains(employee_id))
             {
+                result.Errors.Add($"Dòng {excel_row}: Mã nhân viên được tạo tự động. Hãy để trống ô mã khi nhập nhân viên mới.");
+                continue;
+            }
+            if (employee_id.Length > 20)
+            {
+                result.Errors.Add($"Dòng {excel_row}: Mã nhân viên '{employee_id}' vượt quá 20 ký tự.");
+                continue;
+            }
+            if (!string.IsNullOrWhiteSpace(employee_id) && !file_ids.Add(employee_id))
+            {
+                result.Errors.Add($"Dòng {excel_row}: Trùng mã nhân viên '{employee_id}' trong tệp Excel.");
+                continue;
+            }
+            if (existing_ids.Contains(employee_id))
+            {
+                result.Errors.Add($"Dòng {excel_row}: Mã nhân viên '{employee_id}' đã tồn tại trong CSDL.");
                 continue;
             }
 
-            result.TotalRows++;
-            ImportRow row = new ImportRow(cells, columnMap, result, rowIndex + 1);
-            // Bước 2: Chỉ giữ hồ sơ vượt qua các quy tắc kiểm tra dòng.
-            Employee? employee = ReadEmployeeRow(row, lookup);
-            if (employee != null)
+            string last_name = ReadCell(row, column_map, "LastName");
+            string first_name = ReadCell(row, column_map, "FirstName");
+            string full_name = ReadCell(row, column_map, "FullName");
+            if (string.IsNullOrWhiteSpace(last_name) && string.IsNullOrWhiteSpace(first_name) && string.IsNullOrWhiteSpace(full_name))
             {
-                employees.Add(employee);
+                result.Errors.Add($"Dòng {excel_row}: Họ và tên nhân viên không được để trống.");
+                continue;
             }
-        }
-        return employees;
-    }
 
-    // TƯ DUY: Nhận một dòng và danh mục đối chiếu, trả về hồ sơ hoặc null khi dòng bị lỗi.
-    private static Employee? ReadEmployeeRow(ImportRow row, ImportLookup lookup)
-    {
-        // Bước 1: Kiểm tra mã, tên và ngày trước khi đọc tiền lương hoặc liên kết.
-        Employee employee = new Employee();
-        if (!TryReadCode(row, lookup, out string employeeCode) ||
-            !TryReadNames(row, employee) || !TryReadDates(row, employee))
-        {
-            return null;
-        }
-        employee.EmployeeCode = employeeCode;
+            string dob_raw = ReadCell(row, column_map, "DateOfBirth");
+            if (!TryParseDate(dob_raw, new DateTime(2000, 1, 1), out DateTime date_of_birth))
+            {
+                result.Errors.Add($"Dòng {excel_row}: Ngày sinh '{dob_raw}' không đúng định dạng ngày (dd/MM/yyyy hoặc yyyy-MM-dd).");
+                continue;
+            }
 
-        // Bước 2: Kiểm tra lương, phòng ban và chức vụ rồi điền các trường còn lại.
-        if (!TryReadSalary(row, out decimal salary) ||
-            !TryReadLinks(row, lookup, out Department? department, out Position? position))
-        {
-            return null;
-        }
-        employee.CurrentBaseSalary = salary;
-        ApplyEmploymentLinks(employee, department, position);
-        ApplyRemainingFields(row, employee);
-        employee.SynchronizeNameFields();
-        return employee;
-    }
+            string hire_raw = ReadCell(row, column_map, "HireDate");
+            if (!TryParseDate(hire_raw, DateTime.Today, out DateTime hire_date))
+            {
+                result.Errors.Add($"Dòng {excel_row}: Ngày vào làm '{hire_raw}' không đúng định dạng ngày (dd/MM/yyyy hoặc yyyy-MM-dd).");
+                continue;
+            }
 
-    // TƯ DUY: Nhận dòng và danh mục, trả về mã cùng kết quả kiểm tra bắt buộc và trùng lặp.
-    private static bool TryReadCode(ImportRow row, ImportLookup lookup, out string employeeCode)
-    {
-        // Bước 1: Kiểm tra độ dài rồi ghi nhận mã trong file trước khi tra cơ sở dữ liệu.
-        employeeCode = row.Read("EmployeeCode");
-        if (string.IsNullOrWhiteSpace(employeeCode))
-        {
-            row.AddError($"Mã nhân viên không được để trống.");
-            return false;
-        }
-        if (employeeCode.Length > 20)
-        {
-            row.AddError($"Mã nhân viên '{employeeCode}' vượt quá 20 ký tự.");
-            return false;
-        }
-        if (!lookup.FileCodes.Add(employeeCode))
-        {
-            row.AddError($"Trùng mã nhân viên '{employeeCode}' trong tệp Excel.");
-            return false;
-        }
-        if (lookup.ExistingCodes.Contains(employeeCode))
-        {
-            row.AddError($"Mã nhân viên '{employeeCode}' đã tồn tại trong CSDL.");
-            return false;
-        }
-        return true;
-    }
+            string salary_raw = ReadCell(row, column_map, "CurrentBaseSalary");
+            decimal salary = 0m;
+            if (!string.IsNullOrWhiteSpace(salary_raw) && (!TryParseDecimal(salary_raw, out salary) || salary < 0))
+            {
+                result.Errors.Add($"Dòng {excel_row}: Lương cơ bản hiện hành '{salary_raw}' không phải số hợp lệ >= 0.");
+                continue;
+            }
 
-    // TƯ DUY: Đọc ba trường họ tên vào hồ sơ, trả về false khi cả ba trống.
-    private static bool TryReadNames(ImportRow row, Employee employee)
-    {
-        // Bước 1: Yêu cầu ít nhất một trường họ tên có nội dung.
-        string lastName = row.Read("LastName");
-        string firstName = row.Read("FirstName");
-        string fullName = row.Read("FullName");
-        if (string.IsNullOrWhiteSpace(lastName) && string.IsNullOrWhiteSpace(firstName) && string.IsNullOrWhiteSpace(fullName))
-        {
-            row.AddError($"Họ và tên nhân viên không được để trống.");
-            return false;
-        }
-        employee.LastName = lastName;
-        employee.FirstName = firstName;
-        employee.FullName = fullName;
-        return true;
-    }
+            string dept_code = ReadCell(row, column_map, "DepartmentId");
+            Department? matched_dept = null;
+            if (!string.IsNullOrWhiteSpace(dept_code) && !dept_by_id.TryGetValue(dept_code, out matched_dept))
+            {
+                result.Errors.Add($"Dòng {excel_row}: Mã phòng ban '{dept_code}' không tồn tại.");
+                continue;
+            }
 
-    // TƯ DUY: Đọc ngày sinh và ngày vào làm, trả về false khi sai định dạng.
-    private static bool TryReadDates(ImportRow row, Employee employee)
-    {
-        // Bước 1: Dùng giá trị mặc định riêng khi mỗi ô ngày bỏ trống.
-        string birthDateText = row.Read("DateOfBirth");
-        if (!TryParseDate(birthDateText, new DateTime(2000, 1, 1), out DateTime dateOfBirth))
-        {
-            row.AddError($"Ngày sinh '{birthDateText}' không đúng định dạng ngày (dd/MM/yyyy hoặc yyyy-MM-dd).");
-            return false;
+            string pos_code = ReadCell(row, column_map, "PositionId");
+            Position? matched_pos = null;
+            if (!string.IsNullOrWhiteSpace(pos_code) && !pos_by_id.TryGetValue(pos_code, out matched_pos))
+            {
+                result.Errors.Add($"Dòng {excel_row}: Mã chức vụ '{pos_code}' không tồn tại.");
+                continue;
+            }
+
+            string status = ReadCell(row, column_map, "Status");
+            if (string.IsNullOrWhiteSpace(status))
+                status = "Đang làm việc";
+
+            string gender = ReadCell(row, column_map, "Gender");
+            if (string.IsNullOrWhiteSpace(gender))
+                gender = "Nam";
+
+            string email = ReadCell(row, column_map, "Email");
+            string phone = ReadCell(row, column_map, "PhoneNumber");
+            string degree = ReadCell(row, column_map, "Degree");
+
+            var employee = new Employee
+            {
+                Id = employee_id,
+                LastName = last_name,
+                FirstName = first_name,
+                FullName = full_name,
+                DateOfBirth = date_of_birth,
+                Gender = gender,
+                PhoneNumber = phone,
+                Email = string.IsNullOrWhiteSpace(email) ? null : email,
+                DepartmentId = matched_dept?.Id,
+                DepartmentName = matched_dept?.Name ?? string.Empty,
+                PositionId = matched_pos?.Id,
+                PositionName = matched_pos?.Name ?? string.Empty,
+                HireDate = hire_date,
+                CurrentBaseSalary = salary,
+                Status = status,
+                IsActive = !status.Equals("Đã nghỉ việc", StringComparison.OrdinalIgnoreCase),
+                Degree = string.IsNullOrWhiteSpace(degree) ? null : degree
+            };
+            employee.SynchronizeNameFields();
+            valid_items.Add(employee);
         }
 
-        string hireDateText = row.Read("HireDate");
-        if (!TryParseDate(hireDateText, DateTime.Today, out DateTime hireDate))
+        // Chỉ lưu xuống CSDL khi toàn bộ dòng dữ liệu hợp lệ để tránh nhập dở dang.
+        if (result.HasErrors)
+            return result;
+
+        foreach (Employee item in valid_items)
         {
-            row.AddError($"Ngày vào làm '{hireDateText}' không đúng định dạng ngày (dd/MM/yyyy hoặc yyyy-MM-dd).");
-            return false;
-        }
-        employee.DateOfBirth = dateOfBirth;
-        employee.HireDate = hireDate;
-        return true;
-    }
-
-    // TƯ DUY: Đọc lương từ dòng, trả về false nếu giá trị không đọc được hoặc âm.
-    private static bool TryReadSalary(ImportRow row, out decimal salary)
-    {
-        // Bước 1: Ô trống tương ứng với 0, ô có nội dung phải là số không âm.
-        string salaryText = row.Read("CurrentBaseSalary");
-        salary = 0m;
-        if (!string.IsNullOrWhiteSpace(salaryText) && (!TryParseDecimal(salaryText, out salary) || salary < 0))
-        {
-            row.AddError($"Lương cơ bản hiện hành '{salaryText}' không phải số hợp lệ >= 0.");
-            return false;
-        }
-        return true;
-    }
-
-    // TƯ DUY: Tìm phòng ban và chức vụ theo mã trong dòng, báo lỗi nếu có mã không tồn tại.
-    private static bool TryReadLinks(ImportRow row, ImportLookup lookup, out Department? department,
-        out Position? position)
-    {
-        // Bước 1: Tra phòng ban trước rồi mới kiểm tra chức vụ.
-        string departmentCode = row.Read("DepartmentCode");
-        department = null;
-        position = null;
-        if (!string.IsNullOrWhiteSpace(departmentCode) && !lookup.Departments.TryGetValue(departmentCode, out department))
-        {
-            row.AddError($"Mã phòng ban '{departmentCode}' không tồn tại.");
-            return false;
-        }
-
-        string positionCode = row.Read("PositionCode");
-        if (!string.IsNullOrWhiteSpace(positionCode) && !lookup.Positions.TryGetValue(positionCode, out position))
-        {
-            row.AddError($"Mã chức vụ '{positionCode}' không tồn tại.");
-            return false;
-        }
-        return true;
-    }
-
-    // TƯ DUY: Nhận hồ sơ và hai mục tra cứu, điền dữ liệu liên kết vào hồ sơ.
-    private static void ApplyEmploymentLinks(Employee employee, Department? department, Position? position)
-    {
-        // Bước 1: Giữ cả khóa và nội dung hiển thị của phòng ban, chức vụ.
-        employee.DepartmentId = department?.Id;
-        employee.DepartmentCode = department?.Code ?? string.Empty;
-        employee.DepartmentName = department?.Name ?? string.Empty;
-        employee.PositionId = position?.Id;
-        employee.PositionCode = position?.Code ?? string.Empty;
-        employee.PositionName = position?.Name ?? string.Empty;
-    }
-
-    // TƯ DUY: Nhận dòng và hồ sơ, điền trạng thái và các thông tin liên hệ còn lại.
-    private static void ApplyRemainingFields(ImportRow row, Employee employee)
-    {
-        // Bước 1: Điền trạng thái và giới tính mặc định cho ô trống.
-        string status = row.Read("Status");
-        if (string.IsNullOrWhiteSpace(status))
-            status = "Đang làm việc";
-
-        string gender = row.Read("Gender");
-        if (string.IsNullOrWhiteSpace(gender))
-            gender = "Nam";
-
-        string email = row.Read("Email");
-        string phone = row.Read("PhoneNumber");
-        string degree = row.Read("Degree");
-
-        // Bước 2: Cập nhật hồ sơ và đồng bộ cờ hoạt động theo trạng thái.
-        employee.Gender = gender;
-        employee.PhoneNumber = phone;
-        employee.Email = string.IsNullOrWhiteSpace(email) ? null : email;
-        employee.Status = status;
-        employee.IsActive = !status.Equals("Đã nghỉ việc", StringComparison.OrdinalIgnoreCase);
-        employee.Degree = string.IsNullOrWhiteSpace(degree) ? null : degree;
-    }
-
-    // TƯ DUY: Nhận danh sách đã kiểm tra, lưu từng hồ sơ và tăng bộ đếm sau khi lưu.
-    private async Task SaveImportedEmployeesAsync(List<Employee> employees, EmployeeImportResult result,
-        CancellationToken cancellationToken)
-    {
-        // Bước 1: Lưu theo thứ tự trong file để giữ nguyên cách xử lý và đếm dòng.
-        foreach (Employee employee in employees)
-        {
-            await _employeeService.AddAsync(employee, cancellationToken);
+            await employee_service.AddAsync(item, cancellation_token);
             result.ImportedCount++;
         }
+
+        return result;
     }
 
-    // TƯ DUY: Nhận dòng tiêu đề, trả về vị trí cột theo tên chuẩn.
-    private static Dictionary<string, int> BuildColumnIndexMap(List<string> headerRow)
+    private static Dictionary<string, int> BuildColumnIndexMap(List<string> header_row)
     {
-        // Bước 1: Giữ vị trí xuất hiện đầu tiên của mỗi cột.
         var map = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        for (int i = 0; i < headerRow.Count; i++)
+        for (int i = 0; i < header_row.Count; i++)
         {
-            string normalized = headerRow[i].Trim();
-            string canonical = NormalizeHeader(normalized);
+            string normalized = header_row[i].Trim();
+            string canonical = normalized.ToLowerInvariant() switch
+            {
+                "employee_id" or "id" or "ma_nhan_vien" or "mã nhân viên" or "mã nv" => "Id",
+                "lastname" or "ho" or "họ" => "LastName",
+                "firstname" or "ten" or "tên" => "FirstName",
+                "fullname" or "họ tên" or "họ và tên" => "FullName",
+                "dateofbirth" or "ngay_sinh" or "ngày sinh" => "DateOfBirth",
+                "gender" or "gioi_tinh" or "giới tính" => "Gender",
+                "phonenumber" or "so_dien_thoai" or "số điện thoại" or "điện thoại" => "PhoneNumber",
+                "email" => "Email",
+                "department_id" or "departmentid" or "ma_phong_ban" or "mã phòng ban" or "mã pb" => "DepartmentId",
+                "position_id" or "positionid" or "ma_chuc_vu" or "mã chức vụ" or "mã cv" => "PositionId",
+                "hiredate" or "ngay_vao_lam" or "ngày vào làm" => "HireDate",
+                "currentbasesalary" or "luong_co_ban_hien_hanh" or "lương cơ bản hiện hành" or "lương cơ bản" => "CurrentBaseSalary",
+                "status" or "trang_thai" or "trạng thái" => "Status",
+                "degree" or "bang_cap" or "bằng cấp" => "Degree",
+                _ => normalized
+            };
 
             map.TryAdd(canonical, i);
         }
         return map;
     }
 
-    // TƯ DUY: Nhận tên cột đã bỏ khoảng trắng, trả về tên cột chuẩn của phần nhập.
-    private static string NormalizeHeader(string normalized)
+    private static string ReadCell(List<string> row, Dictionary<string, int> column_map, string key)
     {
-        // Bước 1: Quy các cách viết được chấp nhận về cùng tên chuẩn.
-        return normalized.ToLowerInvariant() switch
-        {
-            "employeecode" or "ma_nhan_vien" or "mã nhân viên" or "mã nv" => "EmployeeCode",
-            "lastname" or "ho" or "họ" => "LastName",
-            "firstname" or "ten" or "tên" => "FirstName",
-            "fullname" or "họ tên" or "họ và tên" => "FullName",
-            "dateofbirth" or "ngay_sinh" or "ngày sinh" => "DateOfBirth",
-            "gender" or "gioi_tinh" or "giới tính" => "Gender",
-            "phonenumber" or "so_dien_thoai" or "số điện thoại" or "điện thoại" => "PhoneNumber",
-            "email" => "Email",
-            "departmentcode" or "ma_phong_ban" or "mã phòng ban" or "mã pb" => "DepartmentCode",
-            "positioncode" or "ma_chuc_vu" or "mã chức vụ" or "mã cv" => "PositionCode",
-            "hiredate" or "ngay_vao_lam" or "ngày vào làm" => "HireDate",
-            "currentbasesalary" or "luong_co_ban_hien_hanh" or "lương cơ bản hiện hành" or "lương cơ bản" => "CurrentBaseSalary",
-            "status" or "trang_thai" or "trạng thái" => "Status",
-            "degree" or "bang_cap" or "bằng cấp" => "Degree",
-            _ => normalized
-        };
-    }
-
-    // TƯ DUY: Nhận dòng, bảng vị trí và tên cột, trả về nội dung đã cắt khoảng trắng.
-    private static string ReadCell(List<string> row, Dictionary<string, int> columnMap, string key)
-    {
-        // Bước 1: Kiểm tra chỉ số nằm trong dòng vì file có thể thiếu ô.
-        if (!columnMap.TryGetValue(key, out int columnIndex) || columnIndex < 0 || columnIndex >= row.Count)
+        if (!column_map.TryGetValue(key, out int col_index) || col_index < 0 || col_index >= row.Count)
             return string.Empty;
-        return row[columnIndex].Trim();
+        return row[col_index].Trim();
     }
 
-    // TƯ DUY: Nhận nội dung ngày và mặc định, trả về kết quả đọc cùng ngày đã đọc.
-    private static bool TryParseDate(string raw, DateTime defaultWhenEmpty, out DateTime parsed)
+    private static bool TryParseDate(string raw, DateTime default_if_empty, out DateTime parsed)
     {
-        // Bước 1: Dùng ngày mặc định nếu ô trống, nếu có dữ liệu thì thử các mẫu ngày.
         if (string.IsNullOrWhiteSpace(raw))
         {
-            parsed = defaultWhenEmpty;
+            parsed = default_if_empty;
             return true;
         }
 
-        if (DateTime.TryParseExact(raw.Trim(), _dateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed))
+        if (DateTime.TryParseExact(raw.Trim(), _date_formats, CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed))
             return true;
 
         return DateTime.TryParse(raw.Trim(), CultureInfo.CurrentCulture, DateTimeStyles.None, out parsed);
     }
 
-    // TƯ DUY: Nhận chuỗi số, trả về kết quả đọc và giá trị số.
     private static bool TryParseDecimal(string raw, out decimal value)
     {
-        // Bước 1: Bỏ dấu cách và thử cách đọc chuẩn trước cách đọc theo máy người dùng.
         string cleaned = raw.Trim().Replace(" ", string.Empty);
         return decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.InvariantCulture, out value)
                || decimal.TryParse(cleaned, NumberStyles.Number, CultureInfo.CurrentCulture, out value);
     }
-
-    // Giữ các mã để những hàm kiểm tra dòng dùng chung trong một lần nhập.
-    private sealed class ImportLookup
-    {
-        public HashSet<string> ExistingCodes { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        public HashSet<string> FileCodes { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        public Dictionary<string, Department> Departments { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-        public Dictionary<string, Position> Positions { get; set; } = new(StringComparer.OrdinalIgnoreCase);
-    }
-
-    // Giữ các ô và số dòng để hàm nhập đọc cột và báo lỗi đúng vị trí.
-    private sealed class ImportRow
-    {
-        private readonly List<string> _cells;
-        private readonly Dictionary<string, int> _columnMap;
-        private readonly EmployeeImportResult _result;
-        private readonly int _rowNumber;
-
-        // TƯ DUY: Nhận dữ liệu dòng, tên cột, kết quả và số dòng để tạo đối tượng đọc Excel.
-        public ImportRow(List<string> cells, Dictionary<string, int> columnMap,
-            EmployeeImportResult result, int rowNumber)
-        {
-            // Bước 1: Giữ dữ liệu và đích ghi lỗi cho các lần đọc sau.
-            _cells = cells;
-            _columnMap = columnMap;
-            _result = result;
-            _rowNumber = rowNumber;
-        }
-
-        // TƯ DUY: Nhận tên cột và trả về nội dung ô hoặc chuỗi rỗng nếu thiếu cột.
-        public string Read(string columnName)
-        {
-            // Bước 1: Dò vị trí cột theo tiêu đề trước khi lấy dữ liệu.
-            return ReadCell(_cells, _columnMap, columnName);
-        }
-
-        // TƯ DUY: Nhận lý do lỗi và ghi vào kết quả nhập kèm số dòng.
-        public void AddError(string message)
-        {
-            // Bước 1: Thêm tiền tố số dòng để người dùng tìm được ô cần sửa.
-            _result.Errors.Add($"Dòng {_rowNumber}: {message}");
-        }
-    }
-
-    // TƯ DUY: Nhận nội dung file và trả về bảng cột, hoặc null khi lỗi tiêu đề.
-    private static Dictionary<string, int>? ReadImportHeader(List<List<string>> rawRows, EmployeeImportResult result)
-    {
-        // Bước 1: Ghi lỗi nếu thiếu dòng dữ liệu hoặc cột bắt buộc.
-        if (rawRows.Count <= 1)
-        {
-            result.Errors.Add("Tệp Excel không có dữ liệu nhân viên (cần ít nhất 1 dòng tiêu đề và 1 dòng dữ liệu).");
-            return null;
-        }
-
-        Dictionary<string, int> columnMap = BuildColumnIndexMap(rawRows[0]);
-        if (!columnMap.ContainsKey("EmployeeCode") || (!columnMap.ContainsKey("FirstName") && !columnMap.ContainsKey("FullName")))
-        {
-            result.Errors.Add("Dòng 1: Thiếu cột bắt buộc (EmployeeCode, LastName/FirstName hoặc FullName).");
-            return null;
-        }
-        return columnMap;
-    }
-
 }

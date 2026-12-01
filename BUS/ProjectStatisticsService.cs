@@ -23,6 +23,106 @@ public sealed class ProjectStatisticsService
         _dataAccess = dao;
     }
 
+    // Chỉ đọc Projects và ProjectDetails một lần cho cả số tổng và các biểu đồ.
+    public async Task<ProjectStatisticsDashboard> GetDashboardAsync(
+        ProjectStatisticsDashboardFilter filter, CancellationToken cancellation_token = default)
+    {
+        ValidateDashboardFilter(filter);
+        var projects = await _dataAccess.GetProjectsAsync(cancellation_token);
+        var details = await _dataAccess.GetProjectDetailsForStatsAsync(cancellation_token);
+        return BuildDashboard(filter, projects, details);
+    }
+
+    public ProjectStatisticsDashboard BuildDashboard(ProjectStatisticsDashboardFilter filter,
+        IReadOnlyList<Project> projects, IReadOnlyList<ProjectDetailStatSource> details)
+    {
+        ValidateDashboardFilter(filter);
+        ArgumentNullException.ThrowIfNull(projects);
+        ArgumentNullException.ThrowIfNull(details);
+        string interval = filter.Interval.Trim().ToUpperInvariant();
+        DateTime from_date = filter.FromDate.Date;
+        DateTime to_date = filter.ToDate.Date;
+        var report_filter = new ProjectStatisticsFilter
+        {
+            PeriodType = "DATE_RANGE", FromDate = from_date, ToDate = to_date,
+            Year = filter.Year, BudgetGroupBy = filter.BudgetGroupBy
+        };
+        var range_summary = BuildSummary(report_filter, projects, details);
+        var year_summary = BuildSummary(new ProjectStatisticsFilter
+        {
+            PeriodType = "YEAR", Year = filter.Year, BudgetGroupBy = filter.BudgetGroupBy
+        }, projects, details);
+
+        // Có cả kỳ bằng 0 để bảng thể hiện đúng các khoảng không phát sinh dự án.
+        var periods = new SortedDictionary<DateTime, ProjectPeriodStatisticsRow>();
+        for (DateTime period = PeriodStart(from_date, interval); period <= to_date;
+             period = NextPeriod(period, interval))
+        {
+            periods.Add(period, new ProjectPeriodStatisticsRow
+            {
+                PeriodStart = period,
+                PeriodName = PeriodName(period, interval, from_date.Year != to_date.Year)
+            });
+        }
+        foreach (Project project in projects)
+        {
+            if (!IsInPeriod(project.StartDate, from_date, to_date))
+                continue;
+            var row = periods[PeriodStart(project.StartDate, interval)];
+            row.Budget += project.Budget;
+            row.ProjectCount++;
+        }
+        // Tổng hợp chi tiết riêng, tránh cộng ngân sách nhiều lần khi dự án có nhiều chi tiết.
+        foreach (ProjectDetailStatSource detail in details)
+        {
+            if (!IsInPeriod(detail.ProjectStartDate, from_date, to_date))
+                continue;
+            var row = periods[PeriodStart(detail.ProjectStartDate, interval)];
+            row.Allowance += detail.Allowance;
+            row.Bonus += detail.Bonus;
+        }
+        return new ProjectStatisticsDashboard
+        {
+            Year = filter.Year, FromDate = from_date, ToDate = to_date,
+            IntervalTitle = interval switch { "DAY" => "ngày", "MONTH" => "tháng", "QUARTER" => "quý", _ => "năm" },
+            YearSummary = year_summary, RangeSummary = range_summary, Rows = periods.Values.ToList()
+        };
+    }
+
+    private static void ValidateDashboardFilter(ProjectStatisticsDashboardFilter filter)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        ValidateYear(filter.Year);
+        ValidateYear(filter.FromDate.Year);
+        ValidateYear(filter.ToDate.Year);
+        if (filter.ToDate.Date < filter.FromDate.Date)
+            throw new ArgumentException("Đến ngày phải lớn hơn hoặc bằng Từ ngày.");
+        if (filter.Interval?.Trim().ToUpperInvariant() is not ("DAY" or "MONTH" or "QUARTER" or "YEAR"))
+            throw new ArgumentException("Chọn thống kê theo ngày, tháng, quý hoặc năm.");
+    }
+
+    private static DateTime PeriodStart(DateTime date, string interval) => interval switch
+    {
+        "DAY" => date.Date,
+        "MONTH" => new DateTime(date.Year, date.Month, 1),
+        "QUARTER" => new DateTime(date.Year, ((date.Month - 1) / 3) * 3 + 1, 1),
+        _ => new DateTime(date.Year, 1, 1)
+    };
+
+    private static DateTime NextPeriod(DateTime date, string interval) => interval switch
+    {
+        "DAY" => date.AddDays(1), "MONTH" => date.AddMonths(1),
+        "QUARTER" => date.AddMonths(3), _ => date.AddYears(1)
+    };
+
+    private static string PeriodName(DateTime date, string interval, bool multiple_years) => interval switch
+    {
+        "DAY" => date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
+        "MONTH" => multiple_years ? $"Tháng {date.Month:00}/{date.Year}" : $"Tháng {date.Month:00}",
+        "QUARTER" => multiple_years ? $"Quý {(date.Month - 1) / 3 + 1}/{date.Year}" : $"Quý {(date.Month - 1) / 3 + 1}",
+        _ => date.Year.ToString(CultureInfo.InvariantCulture)
+    };
+
     // TƯ DUY: Nhận kỳ thống kê và yêu cầu hủy, trả về báo cáo từ dữ liệu SQL.
     public async Task<ProjectStatisticsSummary> GetSummaryAsync(
         ProjectStatisticsFilter filter,
@@ -137,7 +237,7 @@ public sealed class ProjectStatisticsService
         IReadOnlyList<ProjectDetailStatSource> details, DateTime? start, DateTime? end)
     {
         // Bước 1: Lọc theo ngày bắt đầu và gom chi tiết theo cả Id và tên dự án.
-        Dictionary<(int Id, string Name), ProjectDetailTotals> groups = new();
+        Dictionary<(string Id, string Name), ProjectDetailTotals> groups = new();
         List<ProjectDetailTotals> detailTotals = new List<ProjectDetailTotals>();
         foreach (ProjectDetailStatSource detail in details)
         {
@@ -159,7 +259,7 @@ public sealed class ProjectStatisticsService
 
     // TƯ DUY: Nhận một chi tiết và cộng số tiền vào nhóm dự án của chi tiết đó.
     private static void AddDetailAmount(ProjectDetailStatSource detail,
-        Dictionary<(int Id, string Name), ProjectDetailTotals> groups, List<ProjectDetailTotals> detailTotals)
+        Dictionary<(string Id, string Name), ProjectDetailTotals> groups, List<ProjectDetailTotals> detailTotals)
     {
         // Bước 1: Dùng tên thay thế khi dữ liệu cũ thiếu tên dự án.
         string projectName = string.IsNullOrWhiteSpace(detail.ProjectName) ? $"Dự án #{detail.ProjectId}" : detail.ProjectName;
@@ -184,7 +284,7 @@ public sealed class ProjectStatisticsService
         return new ProjectStatisticsRow
         {
             PeriodName = periodTitle, CriterionLabel = "Dự án",
-            GroupKey = group.ProjectId.ToString(CultureInfo.InvariantCulture),
+            GroupKey = group.ProjectId,
             GroupName = $"#{group.ProjectId} - {group.ProjectName}",
             ItemCount = group.ItemCount, Amount = amount
         };
@@ -193,7 +293,7 @@ public sealed class ProjectStatisticsService
     // Giữ các tổng chi tiết dùng chung cho hai bảng trong AddProjectDetailRows.
     private sealed class ProjectDetailTotals
     {
-        public int ProjectId { get; set; }
+        public string ProjectId { get; set; } = string.Empty;
         public string ProjectName { get; set; } = string.Empty;
         public int ItemCount { get; set; }
         public decimal TotalAllowance { get; set; }

@@ -27,14 +27,6 @@ public static class ServiceFactory
         return new EmployeeService(new EmployeeDao(connection), new SystemParameterDao(connection));
     }
 
-    // TƯ DUY: Nhận cấu hình và tạo service quản lý hợp đồng.
-    public static ContractService CreateContractService(string connection_string)
-    {
-        // Bước 1: Dùng cùng cấu hình cho hợp đồng và tham số lương tối thiểu.
-        MyConnection connection = new MyConnection(connection_string);
-        return new ContractService(new ContractDao(connection), new SystemParameterDao(connection));
-    }
-
     // TƯ DUY: Nhận cấu hình và tạo service nhập, xuất danh sách nhân viên.
     public static EmployeeExcelService CreateEmployeeExcelService(string connection_string)
     {
@@ -159,4 +151,9 @@ public static class ServiceFactory
         // Bước 1: Khởi tạo đối tượng và gắn phụ thuộc cần thiết cho xuất báo cáo PDF.
         return new();
     }
+
+    public static ProjectStatisticsExcelService CreateProjectStatisticsExcelService() => new();
+
+    public static StatisticsService CreateStatisticsService(string connection_string) =>
+        new(new StatisticsDao(new MyConnection(connection_string)), CreateProjectStatisticsService(connection_string));
 }

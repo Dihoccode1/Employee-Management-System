@@ -1,321 +1,324 @@
-using System.Globalization;
 using BUS;
 using DAO;
 
 namespace GUI;
 
-/// <summary>
-/// Màn hình thống kê Ngân sách dự án [D5], Phụ cấp & Thưởng dự án theo kỳ [D6] và xuất báo cáo PDF [D7].
-/// </summary>
-// Chọn kỳ, hiển thị bảng từ ProjectStatisticsService.cs và chuyển dữ liệu cho form xuất PDF.
+// GUI nhận bộ lọc và hiển thị kết quả từ BUS; không truy vấn SQL hoặc cộng tiền tại đây.
 public sealed class ProjectStatisticsForm : Form
 {
-    private readonly ProjectStatisticsService _statistics_service;
+    private readonly StatisticsService _statistics_service;
     private readonly ProjectPdfReportService _pdf_service;
-    private ProjectStatisticsSummary? _current_summary;
+    private readonly ProjectStatisticsExcelService _excel_service = ServiceFactory.CreateProjectStatisticsExcelService();
+    private readonly CancellationTokenSource _lifetime = new();
+    private StatisticsDashboard? _current_dashboard;
+    private bool _loading;
+    private readonly ComboBox _report_box = CreateCombo();
+    private readonly Button _day_button = CreateButton("Tính theo ngày");
+    private readonly ComboBox _interval_box = CreateCombo();
+    private readonly ComboBox _group_box = CreateCombo();
+    private readonly ComboBox _pie_metric_box = CreateCombo();
+    private readonly NumericUpDown _year_box = new() { Minimum = 1900, Maximum = 2200, Dock = DockStyle.Fill };
+    private readonly DateTimePicker _from_box = CreateDate();
+    private readonly DateTimePicker _to_box = CreateDate();
+    private readonly Panel _filter_panel = new() { Dock = DockStyle.Fill };
+    private readonly DataGridView _grid = CreateGrid();
+    private readonly Label _budget_total = CreateTotal(Color.FromArgb(20, 110, 75));
+    private readonly Label _allowance_total = CreateTotal(Color.FromArgb(35, 100, 175));
+    private readonly Label _bonus_total = CreateTotal(Color.FromArgb(135, 65, 150));
+    private readonly Label _status = new() { Dock = DockStyle.Fill, ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
+    private readonly StatisticsChart _bar_chart = new(false);
+    private readonly StatisticsChart _pie_chart = new(true);
+    private readonly Button _excel_button = CreateButton("Xuất Excel");
+    private readonly Button _pdf_button = CreateButton("Xuất PDF");
+    private readonly Button _details_button = CreateButton("Chi tiết");
 
-    private readonly ComboBox _period_type_box = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
-    private readonly DateTimePicker _from_date_box = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy", Width = 115 };
-    private readonly DateTimePicker _to_date_box = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy", Width = 115 };
-    private readonly NumericUpDown _month_box = new() { Minimum = 1, Maximum = 12, Width = 58 };
-    private readonly NumericUpDown _quarter_box = new() { Minimum = 1, Maximum = 4, Width = 58 };
-    private readonly NumericUpDown _year_box = new() { Minimum = 1900, Maximum = 2200, Width = 72 };
-    private readonly ComboBox _group_by_box = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 145 };
-
-    private readonly ListView _budget_list = CreateGrid();
-    private readonly ListView _allowance_list = CreateGrid();
-    private readonly ListView _bonus_list = CreateGrid();
-    private readonly Label _status_label = new() { Dock = DockStyle.Fill, Padding = new Padding(8, 4, 0, 0) };
-
-    // TƯ DUY: Nhận service hoặc cấu hình cần thiết để mở màn hình thống kê dự án.
-    public ProjectStatisticsForm(ProjectStatisticsService statistics_service, ProjectPdfReportService pdf_service)
+    public ProjectStatisticsForm(StatisticsService statistics_service, ProjectPdfReportService pdf_service)
     {
-        // Bước 1: Chuẩn bị vùng nhập và vùng hiển thị thống kê dự án trước khi nhận thao tác.
         _statistics_service = statistics_service;
         _pdf_service = pdf_service;
-
-        Text = "Thống kê dự án theo kỳ & Xuất báo cáo PDF";
-        StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(1180, 760);
-        MinimumSize = new Size(960, 640);
+        Text = "Thống kê tổng hợp";
+        ClientSize = new Size(1180, 800);
+        MinimumSize = new Size(760, 560);
         Font = new Font("Segoe UI", 9.5f);
-
-        InitializeFilterDefaults();
+        BackColor = Color.FromArgb(242, 245, 249);
+        InitializeFilters();
         BuildLayout();
+        TableColumnLayout.Apply(this);
+        SetExportEnabled(false);
         Shown += async (_, _) => await LoadStatisticsAsync();
+        FormClosing += (_, _) => _lifetime.Cancel();
     }
 
-    // TƯ DUY: Đặt mặc định hoặc cập nhật các ô nhập theo loại kỳ thống kê.
-    private void InitializeFilterDefaults()
+    private void InitializeFilters()
     {
-        // Bước 1: Chỉ dùng các mốc ngày, tháng hoặc quý phù hợp với lựa chọn.
-        _period_type_box.DisplayMember = nameof(OptionItem.Label);
-        _period_type_box.ValueMember = nameof(OptionItem.Value);
-        _period_type_box.DataSource = new List<OptionItem>
-        {
-            new("ALL", "Tất cả thời gian"),
-            new("DATE_RANGE", "Từ ngày – Đến ngày"),
-            new("MONTH", "Theo tháng"),
-            new("QUARTER", "Theo quý"),
-            new("YEAR", "Theo năm")
-        };
-        _period_type_box.SelectedIndexChanged += (_, _) => UpdateFilterInputStates();
-
-        _group_by_box.DisplayMember = nameof(OptionItem.Label);
-        _group_by_box.ValueMember = nameof(OptionItem.Value);
-        _group_by_box.DataSource = new List<OptionItem>
-        {
-            new("DEPARTMENT", "Phòng ban"),
-            new("MANAGER", "Người quản lý")
-        };
-
-        _from_date_box.Value = new DateTime(DateTime.Today.Year, 1, 1);
-        _to_date_box.Value = DateTime.Today;
-        _month_box.Value = DateTime.Today.Month;
-        _quarter_box.Value = ((DateTime.Today.Month - 1) / 3) + 1;
+        _report_box.DisplayMember = nameof(StatisticsReportDefinition.Title);
+        _report_box.ValueMember = nameof(StatisticsReportDefinition.Key);
+        _report_box.DataSource = StatisticsService.Reports.ToList();
+        UpdateIntervalOptions();
+        BindOptions(_group_box, [new("DEPARTMENT", "Phòng ban"), new("MANAGER", "Người quản lý")]);
+        BindOptions(_pie_metric_box, [new("0", "Tỷ trọng ngân sách"), new("1", "Tỷ trọng phụ cấp"), new("2", "Tỷ trọng thưởng")]);
         _year_box.Value = DateTime.Today.Year;
-        UpdateFilterInputStates();
+        ResetDateRange();
+        _year_box.ValueChanged += (_, _) => ResetDateRange();
+        _pie_metric_box.SelectedIndexChanged += (_, _) => _pie_chart.SetMetric(Math.Max(0, _pie_metric_box.SelectedIndex));
+        _report_box.SelectedIndexChanged += async (_, _) =>
+        {
+            UpdateIntervalOptions();
+            if (IsHandleCreated && Visible) await LoadStatisticsAsync();
+        };
+        _excel_button.Click += (_, _) => ExportExcel();
+        _pdf_button.Click += (_, _) =>
+        {
+            if (_current_dashboard is null) return;
+            if (_current_dashboard.ProjectSummary is { } summary)
+            {
+                using var preview = new ProjectReportPreviewDialog(summary, _pdf_service);
+                preview.ShowDialog(this);
+            }
+            else
+            {
+                using var preview = new StatisticsReportDialog(_current_dashboard, _pdf_service);
+                preview.ShowDialog(this);
+            }
+        };
+        _details_button.Click += (_, _) => ShowDetails();
     }
 
-    // TƯ DUY: Sắp xếp các control thành cửa sổ làm việc.
+    private void UpdateIntervalOptions()
+    {
+        string selected = _interval_box.SelectedValue?.ToString() ?? "QUARTER";
+        string report_type = _report_box.SelectedValue?.ToString() ?? "PROJECT";
+        var definition = StatisticsService.GetDefinition(report_type);
+        var options = new List<Option> { new("QUARTER", "Theo quý"), new("MONTH", "Theo tháng"), new("YEAR", "Theo năm") };
+        if (!definition.Monthly) options.Add(new("DAY", "Theo ngày"));
+        BindOptions(_interval_box, options);
+        _interval_box.SelectedValue = definition.Monthly && selected == "DAY" ? "MONTH" : selected;
+        _interval_box.Enabled = !definition.ByDepartment;
+        _day_button.Enabled = !definition.Monthly && !definition.ByDepartment;
+        _group_box.Enabled = report_type == "PROJECT";
+    }
+
+    private void ResetDateRange()
+    {
+        int year = (int)_year_box.Value;
+        _from_box.Value = new DateTime(year, 1, 1);
+        _to_box.Value = year == DateTime.Today.Year ? DateTime.Today : new DateTime(year, 12, 31);
+    }
+
     private void BuildLayout()
     {
-        // Bước 1: Chuẩn bị bố cục để vùng nhập liệu và danh sách xuất hiện đúng vị trí.
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88));
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 4), ColumnCount = 1, RowCount = 4 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 218));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-
-        FlowLayoutPanel filter_flow = BuildFilterControls();
-
-        TableLayoutPanel tables_panel = BuildResultTables();
-
-        root.Controls.Add(filter_flow, 0, 0);
-        root.Controls.Add(tables_panel, 0, 1);
-        root.Controls.Add(_status_label, 0, 2);
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        var filters = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 3, Padding = new Padding(4) };
+        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
+        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
+        filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        filters.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        filters.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        filters.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        AddFilter(filters, "Loại thống kê:", _report_box, 0, 0);
+        var period_controls = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        period_controls.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        period_controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50));
+        period_controls.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
+        period_controls.Controls.Add(_interval_box, 0, 0);
+        period_controls.Controls.Add(new Label { Text = "Năm:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 1, 0);
+        period_controls.Controls.Add(_year_box, 2, 0);
+        AddFilter(filters, "Kỳ:", period_controls, 2, 0);
+        AddFilter(filters, "Từ ngày:", _from_box, 0, 1);
+        AddFilter(filters, "Đến ngày:", _to_box, 2, 1);
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(0, 2, 0, 0), Margin = Padding.Empty };
+        var update_button = CreateButton("Cập nhật bảng");
+        update_button.BackColor = Color.FromArgb(17, 126, 96);
+        update_button.ForeColor = Color.White;
+        update_button.FlatAppearance.BorderSize = 0;
+        update_button.Click += async (_, _) => await LoadStatisticsAsync();
+        _day_button.Click += async (_, _) => { _interval_box.SelectedValue = "DAY"; await LoadStatisticsAsync(); };
+        actions.Controls.AddRange([update_button, _day_button, _excel_button, _pdf_button, _details_button]);
+        actions.Controls.Add(new Label { Text = "Nhóm:", AutoSize = true, Padding = new Padding(0, 6, 0, 0) });
+        _group_box.Dock = DockStyle.None;
+        _group_box.Width = 135;
+        actions.Controls.Add(_group_box);
+        filters.Controls.Add(actions, 0, 2);
+        filters.SetColumnSpan(actions, 4);
+        _filter_panel.Controls.Add(filters);
+        var filter_root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        filter_root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        filter_root.RowStyles.Add(new RowStyle(SizeType.Absolute, 60));
+        filter_root.Controls.Add(_filter_panel, 0, 0);
+        var totals = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Padding = new Padding(10, 0, 6, 0) };
+        for (int index = 0; index < 3; index++) totals.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+        totals.Controls.Add(_budget_total, 0, 0);
+        totals.Controls.Add(_allowance_total, 1, 0);
+        totals.Controls.Add(_bonus_total, 2, 0);
+        filter_root.Controls.Add(totals, 0, 1);
+        root.Controls.Add(Wrap("Điều kiện lọc · Báo cáo tổng hợp", filter_root), 0, 0);
+        _grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = nameof(StatisticsDashboardRow.Label), HeaderText = "Kỳ" });
+        foreach (var (property, title) in new[] { ("First", "Ngân sách (đ)"), ("Second", "Phụ cấp (đ)"), ("Third", "Thưởng (đ)") })
+            _grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = property, HeaderText = title,
+                DefaultCellStyle = new DataGridViewCellStyle { Format = "N0", Alignment = DataGridViewContentAlignment.MiddleRight } });
+        root.Controls.Add(Wrap("Bảng thống kê", _grid), 0, 1);
+        var charts = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
+        charts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        charts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+        charts.Controls.Add(Wrap("Biểu đồ cột", _bar_chart), 0, 0);
+        var pie_panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        pie_panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        pie_panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        pie_panel.Controls.Add(_pie_metric_box, 0, 0);
+        pie_panel.Controls.Add(_pie_chart, 0, 1);
+        charts.Controls.Add(Wrap("Biểu đồ tròn", pie_panel), 1, 0);
+        root.Controls.Add(charts, 0, 2);
+        root.Controls.Add(_status, 0, 3);
         Controls.Add(root);
     }
 
-    // TƯ DUY: Đặt mặc định hoặc cập nhật các ô nhập theo loại kỳ thống kê.
-    private void UpdateFilterInputStates()
-    {
-        // Bước 1: Chỉ dùng các mốc ngày, tháng hoặc quý phù hợp với lựa chọn.
-        string period = _period_type_box.SelectedValue?.ToString() ?? "ALL";
-        _from_date_box.Enabled = period == "DATE_RANGE";
-        _to_date_box.Enabled = period == "DATE_RANGE";
-        _month_box.Enabled = period == "MONTH";
-        _quarter_box.Enabled = period == "QUARTER";
-        _year_box.Enabled = period is "MONTH" or "QUARTER" or "YEAR";
-    }
-
-    // TƯ DUY: Đọc bộ lọc hiện tại, tải và hiển thị ba bảng số liệu.
     private async Task LoadStatisticsAsync()
     {
-        // Bước 1: Giữ trạng thái đang tải trong lúc lấy kết quả.
+        if (_loading || IsDisposed) return;
+        _loading = true;
+        _filter_panel.Enabled = false;
+        _pie_metric_box.Enabled = false;
+        SetExportEnabled(false);
         UseWaitCursor = true;
+        _status.Text = "Đang đọc số liệu từ database…";
         try
         {
-            ProjectStatisticsFilter filter = ReadFilter();
-            ProjectStatisticsSummary summary = await _statistics_service.GetSummaryAsync(filter);
-            _current_summary = summary;
-
-            BindTable(_budget_list, summary.BudgetRows, summary.TotalBudget, summary.BudgetCriterionTitle);
-            BindTable(_allowance_list, summary.AllowanceRows, summary.TotalAllowance, "Dự án");
-            BindTable(_bonus_list, summary.BonusRows, summary.TotalBonus, "Dự án");
-
-            _status_label.Text = $"Kỳ: {summary.PeriodTitle} | Nhóm ngân sách: {summary.BudgetCriterionTitle} | " +
-                $"Tổng ngân sách: {summary.TotalBudget:N0} VNĐ | Phụ cấp: {summary.TotalAllowance:N0} VNĐ | Thưởng: {summary.TotalBonus:N0} VNĐ";
+            var filter = new ProjectStatisticsDashboardFilter
+            {
+                Interval = _interval_box.SelectedValue?.ToString() ?? "QUARTER", Year = (int)_year_box.Value,
+                FromDate = _from_box.Value.Date, ToDate = _to_box.Value.Date,
+                BudgetGroupBy = _group_box.SelectedValue?.ToString() ?? "DEPARTMENT"
+            };
+            string report_type = _report_box.SelectedValue?.ToString() ?? "PROJECT";
+            var dashboard = await _statistics_service.GetDashboardAsync(report_type, filter, _lifetime.Token);
+            if (IsDisposed) return;
+            _current_dashboard = dashboard;
+            _grid.Columns[0].HeaderText = dashboard.GroupHeader;
+            for (int index = 0; index < 3; index++)
+            {
+                _grid.Columns[index + 1].HeaderText = $"{dashboard.Columns[index]} ({dashboard.Unit})";
+                _grid.Columns[index + 1].DefaultCellStyle.Format = dashboard.NumberFormat;
+            }
+            _grid.DataSource = dashboard.Rows;
+            SetTotals(_budget_total, 0, dashboard);
+            SetTotals(_allowance_total, 1, dashboard);
+            SetTotals(_bonus_total, 2, dashboard);
+            BindOptions(_pie_metric_box, dashboard.Columns.Select((title, index) => new Option(index.ToString(), $"Tỷ trọng {title.ToLower()}" )).ToList());
+            _bar_chart.SetData(dashboard);
+            _pie_chart.SetData(dashboard);
+            _status.Text = $"{dashboard.Rows.Count:N0} nhóm · {dashboard.SourceCount:N0} bản ghi · {dashboard.DateBasis}";
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
-        {
-            MessageBox.Show(this, ex.Message, "Kiểm tra kỳ lọc", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
+        catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Lỗi thống kê dự án", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (IsDisposed || _lifetime.IsCancellationRequested) return;
+            _status.Text = "Chưa cập nhật được số liệu. Bảng và tệp xuất vẫn dùng lần tải thành công gần nhất.";
+            MessageBox.Show(this, ex.Message, "Thống kê tổng hợp", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
-            UseWaitCursor = false;
+            _loading = false;
+            if (!IsDisposed)
+            {
+                UseWaitCursor = false;
+                _filter_panel.Enabled = true;
+                _pie_metric_box.Enabled = true;
+                SetExportEnabled(_current_dashboard is not null);
+            }
         }
     }
 
-    // TƯ DUY: Cho người dùng xem trước hoặc chọn nơi lưu báo cáo PDF.
-    private void OpenPdfExportDialog()
+    private void ExportExcel()
     {
-        // Bước 1: Chỉ dùng dữ liệu thống kê hiện có và đường dẫn người dùng xác nhận.
-        if (_current_summary is null)
-        {
-            MessageBox.Show(this, "Vui lòng nhấn Thống kê để nạp số liệu trước khi xuất PDF.", "Thông báo",
-                MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-
-        using var preview = new ProjectReportPreviewDialog(_current_summary, _pdf_service);
-        preview.ShowDialog(this);
-    }
-
-    // TƯ DUY: Nhận bảng, các dòng và tổng tiền, cập nhật nội dung theo thứ tự.
-    private static void BindTable(ListView list_view, IReadOnlyList<ProjectStatisticsRow> rows, decimal total_amount, string criterion_header)
-    {
-        // Bước 1: Nạp dòng dữ liệu và thêm dòng tổng cộng cuối bảng.
-        list_view.BeginUpdate();
+        if (_current_dashboard is null) return;
+        using var dialog = new SaveFileDialog { Filter = "Excel 97–2003 (*.xls)|*.xls", FileName = $"ThongKe_{_current_dashboard.ReportType}_{_current_dashboard.FromDate:yyyyMMdd}_{_current_dashboard.ToDate:yyyyMMdd}.xls" };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
         try
         {
-            list_view.Columns[1].Text = criterion_header;
-            list_view.Items.Clear();
-
-            int total_count = 0;
-            foreach (ProjectStatisticsRow row in rows)
-            {
-                total_count += row.ItemCount;
-                list_view.Items.Add(new ListViewItem([
-                    row.PeriodName,
-                    row.GroupName,
-                    row.ItemCount.ToString("N0", CultureInfo.InvariantCulture),
-                    row.Amount.ToString("N0", CultureInfo.InvariantCulture)
-                ]));
-            }
-
-            AddTotalRow(list_view, rows, total_count, total_amount);
+            _excel_service.ExportToXls(dialog.FileName, _current_dashboard);
+            MessageBox.Show(this, "Đã xuất bảng thống kê ra Excel.", "Xuất Excel", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
-        finally
+        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Không thể xuất Excel", MessageBoxButtons.OK, MessageBoxIcon.Error); }
+    }
+
+    // Giữ ba bảng chi tiết: ngân sách theo nhóm, phụ cấp và thưởng theo dự án.
+    private void ShowDetails()
+    {
+        if (_current_dashboard is null) return;
+        if (_current_dashboard.ProjectSummary is not { } summary)
         {
-            list_view.EndUpdate();
+            using var report = new StatisticsReportDialog(_current_dashboard, _pdf_service);
+            report.ShowDialog(this);
+            return;
         }
-    }
-
-    // TƯ DUY: Khởi tạo hoặc gắn thành phần trình bày theo thông tin đã truyền.
-    private static ListView CreateGrid()
-    {
-        // Bước 1: Thiết lập thứ tự, định dạng và vị trí để các trường hiển thị nhất quán.
-        return new()
-    {
-        Dock = DockStyle.Fill,
-        View = View.Details,
-        FullRowSelect = true,
-        GridLines = true
-        };
-    }
-
-    // TƯ DUY: Khởi tạo hoặc gắn thành phần trình bày theo thông tin đã truyền.
-    private static void ConfigureColumns(ListView grid, string col1, string col2, string col3, string col4)
-    {
-        // Bước 1: Thiết lập thứ tự, định dạng và vị trí để các trường hiển thị nhất quán.
-        grid.Columns.Add(col1, 220);
-        grid.Columns.Add(col2, 430);
-        grid.Columns.Add(col3, 120, HorizontalAlignment.Right);
-        grid.Columns.Add(col4, 240, HorizontalAlignment.Right);
-    }
-
-    // TƯ DUY: Khởi tạo hoặc gắn thành phần trình bày theo thông tin đã truyền.
-    private static GroupBox WrapGroup(string title, Control child)
-    {
-        // Bước 1: Thiết lập thứ tự, định dạng và vị trí để các trường hiển thị nhất quán.
-        var box = new GroupBox { Text = title, Dock = DockStyle.Fill, Padding = new Padding(6) };
-        box.Controls.Add(child);
-        return box;
-    }
-
-    private sealed record OptionItem(string Value, string Label);
-
-    // TƯ DUY: Trả về hàng nhập kỳ và tiêu chí thống kê.
-    private FlowLayoutPanel BuildFilterControls()
-    {
-        // Bước 1: Gắn các control để người dùng chọn ngày, kỳ và cách gom dữ liệu.
-        // Khung bộ lọc kỳ và nút chức năng
-        var filter_flow = new FlowLayoutPanel
+        using var dialog = new Form { Text = $"Chi tiết thống kê · {summary.PeriodTitle}", Size = new Size(1050, 620), MinimumSize = new Size(700, 420), StartPosition = FormStartPosition.CenterParent, Font = Font };
+        var tabs = new TabControl { Dock = DockStyle.Fill };
+        foreach (var (title, rows, total, criterion) in new[]
         {
-            Dock = DockStyle.Fill,
-            Padding = new Padding(8),
-            WrapContents = true,
-            AutoScroll = true
-        };
-        filter_flow.Controls.Add(new Label { Text = "Kỳ lọc:", AutoSize = true, Padding = new Padding(0, 6, 4, 0) });
-        filter_flow.Controls.Add(_period_type_box);
-        filter_flow.Controls.Add(new Label { Text = "Từ ngày:", AutoSize = true, Padding = new Padding(8, 6, 4, 0) });
-        filter_flow.Controls.Add(_from_date_box);
-        filter_flow.Controls.Add(new Label { Text = "Đến ngày:", AutoSize = true, Padding = new Padding(8, 6, 4, 0) });
-        filter_flow.Controls.Add(_to_date_box);
-        filter_flow.Controls.Add(new Label { Text = "Tháng:", AutoSize = true, Padding = new Padding(8, 6, 4, 0) });
-        filter_flow.Controls.Add(_month_box);
-        filter_flow.Controls.Add(new Label { Text = "Quý:", AutoSize = true, Padding = new Padding(8, 6, 4, 0) });
-        filter_flow.Controls.Add(_quarter_box);
-        filter_flow.Controls.Add(new Label { Text = "Năm:", AutoSize = true, Padding = new Padding(8, 6, 4, 0) });
-        filter_flow.Controls.Add(_year_box);
-        filter_flow.Controls.Add(new Label { Text = "Nhóm ngân sách theo:", AutoSize = true, Padding = new Padding(10, 6, 4, 0) });
-        filter_flow.Controls.Add(_group_by_box);
-
-        AttachFilterButtons(filter_flow);
-        return filter_flow;
-    }
-
-    // TƯ DUY: Trả về khung chứa ba bảng thống kê.
-    private TableLayoutPanel BuildResultTables()
-    {
-        // Bước 1: Thiết lập cột và chia vùng hiển thị ngân sách, phụ cấp và thưởng.
-        // Khu vực 3 bảng thống kê (D5 + D6)
-        var tables_panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Padding = new Padding(8, 0, 8, 4) };
-        tables_panel.RowStyles.Add(new RowStyle(SizeType.Percent, 34));
-        tables_panel.RowStyles.Add(new RowStyle(SizeType.Percent, 33));
-        tables_panel.RowStyles.Add(new RowStyle(SizeType.Percent, 33));
-
-        ConfigureColumns(_budget_list, "Kỳ lọc", "Tiêu chí nhóm", "Số dự án", "Tổng ngân sách (VNĐ)");
-        ConfigureColumns(_allowance_list, "Kỳ lọc", "Dự án", "Số chi tiết", "Tổng phụ cấp (VNĐ)");
-        ConfigureColumns(_bonus_list, "Kỳ lọc", "Dự án", "Số chi tiết", "Tổng tiền thưởng (VNĐ)");
-
-        tables_panel.Controls.Add(WrapGroup("1. Thống kê tổng ngân sách dự án theo kỳ [D5]", _budget_list), 0, 0);
-        tables_panel.Controls.Add(WrapGroup("2. Thống kê phụ cấp dự án từ Chi tiết dự án [D6]", _allowance_list), 0, 1);
-        tables_panel.Controls.Add(WrapGroup("3. Thống kê tiền thưởng dự án từ Chi tiết dự án [D6]", _bonus_list), 0, 2);
-        return tables_panel;
-    }
-
-    // TƯ DUY: Nhận hàng lọc và thêm nút thống kê, xuất PDF.
-    private void AttachFilterButtons(FlowLayoutPanel filter_flow)
-    {
-        // Bước 1: Nối nút thống kê với luồng tải dữ liệu và nút PDF với hộp thoại xuất.
-        var run_button = new Button { Text = "Thống kê", AutoSize = true, Margin = new Padding(10, 2, 4, 2) };
-        run_button.Click += async (_, _) => await LoadStatisticsAsync();
-
-        var export_button = new Button { Text = "Xuất báo cáo PDF", AutoSize = true, Margin = new Padding(4, 2, 4, 2) };
-        export_button.Click += (_, _) => OpenPdfExportDialog();
-
-        filter_flow.Controls.Add(run_button);
-        filter_flow.Controls.Add(export_button);
-    }
-
-    // TƯ DUY: Trả về điều kiện thống kê hiện có trên form.
-    private ProjectStatisticsFilter ReadFilter()
-    {
-        // Bước 1: Đọc kiểu kỳ, mốc ngày và cách nhóm ngân sách.
-        return new ProjectStatisticsFilter
+            ("Ngân sách", summary.BudgetRows, summary.TotalBudget, summary.BudgetCriterionTitle),
+            ("Phụ cấp", summary.AllowanceRows, summary.TotalAllowance, "Dự án"),
+            ("Thưởng", summary.BonusRows, summary.TotalBonus, "Dự án")
+        })
         {
-            PeriodType = _period_type_box.SelectedValue?.ToString() ?? "ALL",
-            FromDate = _from_date_box.Value.Date,
-            ToDate = _to_date_box.Value.Date,
-            Month = (int)_month_box.Value,
-            Quarter = (int)_quarter_box.Value,
-            Year = (int)_year_box.Value,
-            BudgetGroupBy = _group_by_box.SelectedValue?.ToString() ?? "DEPARTMENT"
-        };
+            var page = new TabPage(title);
+            var grid = CreateGrid();
+            grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = "GroupName", HeaderText = criterion });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = "ItemCount", HeaderText = title == "Ngân sách" ? "Số dự án" : "Số chi tiết" });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = "Amount", HeaderText = "Số tiền (đ)", DefaultCellStyle = new DataGridViewCellStyle { Format = "N0", Alignment = DataGridViewContentAlignment.MiddleRight } });
+            grid.DataSource = rows;
+            page.Controls.Add(grid);
+            page.Controls.Add(new Label { Text = $"Tổng {title.ToLower()}: {total:N0} đ", Dock = DockStyle.Bottom, Height = 32, Padding = new Padding(8), ForeColor = Color.FromArgb(17, 126, 96) });
+            tabs.TabPages.Add(page);
+        }
+        dialog.Controls.Add(tabs);
+        TableColumnLayout.Apply(dialog);
+        dialog.ShowDialog(this);
     }
 
-    // TƯ DUY: Nhận bảng, dữ liệu và tổng để thêm dòng cuối.
-    private static void AddTotalRow(ListView list_view, IReadOnlyList<ProjectStatisticsRow> rows,
-        int total_count, decimal total_amount)
+    private void SetExportEnabled(bool enabled) => _excel_button.Enabled = _pdf_button.Enabled = _details_button.Enabled = enabled;
+    private static void SetTotals(Label label, int index, StatisticsDashboard dashboard) =>
+        label.Text = $"{dashboard.Columns[index]}\nNăm {dashboard.Year}: {dashboard.YearTotals[index].ToString(dashboard.NumberFormat)} {dashboard.Unit}\n" +
+            $"Kỳ lọc: {dashboard.RangeTotals[index].ToString(dashboard.NumberFormat)} {dashboard.Unit}";
+    private static void AddFilter(TableLayoutPanel panel, string title, Control control, int column, int row)
     {
-        // Bước 1: Giữ cách định dạng tổng giống bản báo cáo PDF.
-        // Dòng tổng cộng ở cuối bảng khớp 100% với báo cáo PDF.
-        var total_row = new ListViewItem([
-            rows.Count > 0 ? rows[0].PeriodName : "",
-            "TỔNG CỘNG",
-            total_count.ToString("N0", CultureInfo.InvariantCulture),
-            total_amount.ToString("N0", CultureInfo.InvariantCulture)
-        ])
-        {
-            Font = new Font(list_view.Font, FontStyle.Bold),
-            BackColor = Color.FromArgb(236, 243, 248)
-        };
-        list_view.Items.Add(total_row);
+        panel.Controls.Add(new Label { Text = title, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, column, row);
+        panel.Controls.Add(control, column + 1, row);
+    }
+    private static ComboBox CreateCombo() => new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+    private static DateTimePicker CreateDate() => new() { Dock = DockStyle.Fill, Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy", MinDate = new DateTime(1900, 1, 1), MaxDate = new DateTime(2200, 12, 31) };
+    private static Button CreateButton(string title) => new() { Text = title, AutoSize = true, Height = 32, MinimumSize = new Size(95, 32), FlatStyle = FlatStyle.Flat, BackColor = Color.White, Margin = new Padding(0, 0, 8, 0) };
+    private static Label CreateTotal(Color color) => new() { Dock = DockStyle.Fill, ForeColor = color, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
+    private static GroupBox Wrap(string title, Control child)
+    {
+        var group = new GroupBox { Text = title, Dock = DockStyle.Fill, Padding = new Padding(8), BackColor = Color.White, Margin = new Padding(0, 0, 6, 8) };
+        group.Controls.Add(child);
+        return group;
+    }
+    private static DataGridView CreateGrid() => new()
+    {
+        Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
+        AutoGenerateColumns = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+        BackgroundColor = Color.White, BorderStyle = BorderStyle.FixedSingle, RowHeadersWidth = 24,
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false,
+        EnableHeadersVisualStyles = false, ColumnHeadersHeight = 30,
+        ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = Color.FromArgb(232, 242, 247), ForeColor = Color.FromArgb(32, 58, 75) },
+        AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle { BackColor = Color.FromArgb(248, 250, 252) }
+    };
+    private static void BindOptions(ComboBox box, List<Option> options)
+    {
+        box.DisplayMember = nameof(Option.Label);
+        box.ValueMember = nameof(Option.Value);
+        box.DataSource = options;
+    }
+    private sealed record Option(string Value, string Label);
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) { _lifetime.Cancel(); _lifetime.Dispose(); }
+        base.Dispose(disposing);
     }
 }

@@ -3,7 +3,7 @@ using static BUS.SalaryValidation;
 
 namespace BUS;
 
-// BUS riêng của SeniorityAllowanceRule: kiểm tra và xử lý nghiệp vụ trước khi gọi DAO.
+// BUS chỉ xử lý nghiệp vụ của SeniorityAllowanceRule; DAO chịu trách nhiệm SQL.
 public sealed class SeniorityAllowanceRuleService
 {
     private readonly SeniorityAllowanceRuleDao _allowance_rule_dao;
@@ -13,17 +13,12 @@ public sealed class SeniorityAllowanceRuleService
         _allowance_rule_dao = allowance_rule_dao;
     }
 
-    // TƯ DUY: Trả về danh sách quy định phụ cấp.
-    public Task<List<SeniorityAllowanceRule>> GetAllAsync()
-    {
-        // Bước 1: Lấy dữ liệu đã lưu từ DAO.
-        return _allowance_rule_dao.GetAllAsync();
-    }
+    public Task<List<SeniorityAllowanceRule>> GetAllAsync() => _allowance_rule_dao.GetAllAsync();
 
-    // TƯ DUY: Nhận quy định phụ cấp và trả về Id đã lưu.
-    public Task<int> SaveAsync(SeniorityAllowanceRule item)
+    public Task<string> GetNextIdPreviewAsync() => _allowance_rule_dao.GetNextIdPreviewAsync();
+
+    public Task<string> SaveAsync(SeniorityAllowanceRule item)
     {
-        // Bước 1: Kiểm tra số công, mức phụ cấp và làm sạch nội dung.
         RecordId(item.Id);
         Number(item.MinimumWorkDays, "Số ngày công tối thiểu", 999.99m);
         Number(item.AllowanceAmount, "Mức phụ cấp", MaximumMoney);
@@ -35,10 +30,5 @@ public sealed class SeniorityAllowanceRuleService
         });
     }
 
-    // TƯ DUY: Nhận Id và trả về tác vụ xóa quy định phụ cấp.
-    public Task DeleteAsync(int id)
-    {
-        // Bước 1: Kiểm tra Id trước khi gọi DAO xóa.
-        return _allowance_rule_dao.DeleteAsync(PositiveId(id, "quy định phụ cấp"));
-    }
+    public Task DeleteAsync(string id) => _allowance_rule_dao.DeleteAsync(PositiveId(id, "quy định phụ cấp"));
 }

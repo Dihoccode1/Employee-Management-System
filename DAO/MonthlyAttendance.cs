@@ -1,10 +1,9 @@
 namespace DAO;
 
-// Mang dữ liệu chấm công theo tháng giữa lớp nghiệp vụ và lớp truy cập dữ liệu hoặc giao diện.
 public sealed record MonthlyAttendance
 {
-    public int Id { get; init; }
-    public int EmployeeId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string EmployeeId { get; init; } = string.Empty;
     public int Month { get; init; }
     public int Year { get; init; }
     public decimal StandardWorkDays { get; init; }

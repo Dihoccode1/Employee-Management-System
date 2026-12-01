@@ -3,7 +3,7 @@ using static BUS.SalaryValidation;
 
 namespace BUS;
 
-// BUS riêng của RewardRule: kiểm tra và xử lý nghiệp vụ trước khi gọi DAO.
+// BUS chỉ xử lý nghiệp vụ của RewardRule; DAO chịu trách nhiệm SQL.
 public sealed class RewardRuleService
 {
     private readonly RewardRuleDao _reward_rule_dao;
@@ -13,17 +13,12 @@ public sealed class RewardRuleService
         _reward_rule_dao = reward_rule_dao;
     }
 
-    // TƯ DUY: Trả về danh sách quy định thưởng.
-    public Task<List<RewardRule>> GetAllAsync()
-    {
-        // Bước 1: Lấy dữ liệu đã lưu từ DAO.
-        return _reward_rule_dao.GetAllAsync();
-    }
+    public Task<List<RewardRule>> GetAllAsync() => _reward_rule_dao.GetAllAsync();
 
-    // TƯ DUY: Nhận quy định thưởng và trả về Id đã lưu.
-    public Task<int> SaveAsync(RewardRule item)
+    public Task<string> GetNextIdPreviewAsync() => _reward_rule_dao.GetNextIdPreviewAsync();
+
+    public Task<string> SaveAsync(RewardRule item)
     {
-        // Bước 1: Kiểm tra số công, mức thưởng và làm sạch nội dung.
         RecordId(item.Id);
         Number(item.MinimumWorkDays, "Số ngày công tối thiểu", 999.99m);
         Number(item.RewardAmount, "Mức thưởng", MaximumMoney);
@@ -35,10 +30,5 @@ public sealed class RewardRuleService
         });
     }
 
-    // TƯ DUY: Nhận Id và trả về tác vụ xóa quy định thưởng.
-    public Task DeleteAsync(int id)
-    {
-        // Bước 1: Kiểm tra Id trước khi gọi DAO xóa.
-        return _reward_rule_dao.DeleteAsync(PositiveId(id, "quy định thưởng"));
-    }
+    public Task DeleteAsync(string id) => _reward_rule_dao.DeleteAsync(PositiveId(id, "quy định thưởng"));
 }

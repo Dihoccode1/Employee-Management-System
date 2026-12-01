@@ -8,10 +8,19 @@ using System.Windows.Forms;
 using BUS;
 using DAO;
 
+using SystemParameter = DAO.SystemParameter;
+
 namespace GUI;
 
-// Quản lý hồ sơ qua EmployeeService.cs, tra cứu qua các form chọn
-// và gọi EmployeeExcelService.cs để nhập hoặc xuất danh sách.
+/// <summary>
+/// Màn hình Hồ sơ Nhân viên tích hợp đầy đủ:
+/// - Thuộc tính ERD ([H2])
+/// - Tách chế độ Thêm mới và Sửa với Mã NV chỉ đọc khi sửa ([H3])
+/// - Nút tra cứu Phòng ban và Chức vụ ([H5])
+/// - Tìm kiếm nâng cao AND/OR/NOT trên ArrayList ở BUS ([H6])
+/// - Nhập và xuất Excel .xls ([H7])
+/// - Đọc tham số lương cơ bản tối thiểu từ DB ([H8])
+/// </summary>
 public sealed class EmployeeForm : Form
 {
     private readonly string _connection_string;
@@ -23,87 +32,78 @@ public sealed class EmployeeForm : Form
 
     private ArrayList _cached_items = new();
     private ArrayList _displayed_items = new();
-    private readonly List<EmployeeSearchCondition> _advanced_conditions = [];
-    private int _selected_id;
-    private int? _selected_department_id;
-    private string _selected_department_code = string.Empty;
-    private int? _selected_position_id;
-    private string _selected_position_code = string.Empty;
+    private EmployeeSearchFilter? _applied_search_filter;
+    private string _selected_id = string.Empty;
+    private string? _selected_department_id;
+    private string? _selected_position_id;
     private bool _is_edit_mode;
+    private bool _updating_inputs;
+    private bool _is_committing;
+    private EmployeeAction _current_action = EmployeeAction.Add;
+    private string _next_employee_id = string.Empty;
+    private int _code_preview_version;
     private decimal _min_base_salary = 4960000m;
 
-    private readonly Label _mode_label = new()
-    {
-        Location = new Point(16, 10),
-        AutoSize = true,
-        Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-        ForeColor = Color.FromArgb(24, 90, 140),
-        Text = "Chế độ: Thêm mới nhân viên"
-    };
-    private readonly Label _param_hint_label = new()
-    {
-        Location = new Point(360, 11),
-        AutoSize = true,
-        ForeColor = Color.DimGray,
-        Text = "Lương CB tối thiểu theo tham số: đang tải..."
-    };
+    private readonly Label _mode_label = new() { Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = Color.FromArgb(24, 90, 140), TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label _param_hint_label = new() { Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleLeft };
+    private readonly Label _record_label = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.DimGray };
+    private readonly TextBox _txt_code = new() { MaxLength = 25, ReadOnly = true, TabStop = false };
+    private readonly TextBox _txt_last_name = new() { MaxLength = 100 };
+    private readonly TextBox _txt_first_name = new() { MaxLength = 50 };
+    private readonly DateTimePicker _dtp_dob = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy" };
+    private readonly ComboBox _cmb_gender = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly TextBox _txt_phone = new() { MaxLength = 20 };
+    private readonly TextBox _txt_email = new() { MaxLength = 254 };
+    private readonly TextBox _txt_dept_display = new() { ReadOnly = true, PlaceholderText = "Chọn phòng ban..." };
+    private readonly Button _btn_dept_lookup = new() { Text = "…" };
+    private readonly Button _btn_dept_clear = new() { Text = "X" };
+    private readonly TextBox _txt_pos_display = new() { ReadOnly = true, PlaceholderText = "Chọn chức vụ..." };
+    private readonly Button _btn_pos_lookup = new() { Text = "…" };
+    private readonly Button _btn_pos_clear = new() { Text = "X" };
+    private readonly DateTimePicker _dtp_hire = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy" };
+    private readonly TextBox _txt_salary = new() { PlaceholderText = "0" };
+    private readonly ComboBox _cmb_status = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _cmb_degree = new() { DropDownStyle = ComboBoxStyle.DropDown };
 
-    private readonly TextBox _txt_code = new() { Location = new Point(110, 38), Width = 145, MaxLength = 20 };
-    private readonly TextBox _txt_last_name = new() { Location = new Point(110, 70), Width = 145, MaxLength = 100 };
-    private readonly TextBox _txt_first_name = new() { Location = new Point(110, 102), Width = 145, MaxLength = 50 };
-    private readonly DateTimePicker _dtp_dob = new() { Location = new Point(110, 134), Width = 145, Format = DateTimePickerFormat.Short };
-    private readonly ComboBox _cmb_gender = new() { Location = new Point(110, 166), Width = 145, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly Button _btn_add = CreateButton("Thêm");
+    private readonly Button _btn_update = CreateButton("Sửa");
+    private readonly Button _btn_delete = CreateButton("Xóa");
+    private readonly Button _btn_advanced_search = CreateButton("Tìm kiếm nâng cao");
+    private readonly Button _btn_commit = CreateButton("Lưu nhân viên mới");
+    private readonly Button _btn_new = CreateButton("Làm mới");
+    private readonly Button _btn_import_xls = CreateButton("Nhập Excel (.xls)");
+    private readonly Button _btn_export_xls = CreateButton("Xuất Excel (.xls)");
+    private readonly Button _btn_load = CreateButton("Tải lại");
 
-    private readonly TextBox _txt_phone = new() { Location = new Point(365, 38), Width = 175, MaxLength = 20 };
-    private readonly TextBox _txt_email = new() { Location = new Point(365, 70), Width = 175, MaxLength = 254 };
-    private readonly TextBox _txt_dept_display = new() { Location = new Point(365, 102), Width = 115, ReadOnly = true, PlaceholderText = "Chọn phòng ban..." };
-    private readonly Button _btn_dept_lookup = new() { Text = "…", Location = new Point(484, 101), Width = 30, Height = 25 };
-    private readonly Button _btn_dept_clear = new() { Text = "X", Location = new Point(516, 101), Width = 26, Height = 25 };
-    private readonly TextBox _txt_pos_display = new() { Location = new Point(365, 134), Width = 115, ReadOnly = true, PlaceholderText = "Chọn chức vụ..." };
-    private readonly Button _btn_pos_lookup = new() { Text = "…", Location = new Point(484, 133), Width = 30, Height = 25 };
-    private readonly Button _btn_pos_clear = new() { Text = "X", Location = new Point(516, 133), Width = 26, Height = 25 };
-    private readonly DateTimePicker _dtp_hire = new() { Location = new Point(365, 166), Width = 175, Format = DateTimePickerFormat.Short };
-
-    private readonly TextBox _txt_salary = new() { Location = new Point(665, 38), Width = 165, PlaceholderText = "0" };
-    private readonly ComboBox _cmb_status = new() { Location = new Point(665, 70), Width = 165, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ComboBox _cmb_degree = new() { Location = new Point(665, 102), Width = 165, DropDownStyle = ComboBoxStyle.DropDown };
-
-    private readonly Button _btn_new = new() { Text = "Làm mới (Thêm)", Location = new Point(860, 36), Width = 125, Height = 28 };
-    private readonly Button _btn_add = new() { Text = "Thêm nhân viên", Location = new Point(995, 36), Width = 125, Height = 28 };
-    private readonly Button _btn_update = new() { Text = "Cập nhật (Sửa)", Location = new Point(860, 70), Width = 125, Height = 28 };
-    private readonly Button _btn_delete = new() { Text = "Xóa nhân viên", Location = new Point(995, 70), Width = 125, Height = 28 };
-    private readonly Button _btn_import_xls = new() { Text = "Nhập Excel (.xls)", Location = new Point(860, 104), Width = 125, Height = 28 };
-    private readonly Button _btn_export_xls = new() { Text = "Xuất Excel (.xls)", Location = new Point(995, 104), Width = 125, Height = 28 };
-    private readonly Button _btn_contracts = new() { Text = "Hợp đồng (Main–Sub)", Location = new Point(860, 138), Width = 155, Height = 28 };
-    private readonly Button _btn_load = new() { Text = "Tải lại", Location = new Point(1025, 138), Width = 95, Height = 28 };
-
-    // Khu vực tìm kiếm cơ bản & nâng cao
-    private readonly TextBox _txt_quick_search = new() { Location = new Point(110, 206), Width = 240, PlaceholderText = "Tìm nhanh theo mã, tên, phòng ban, SĐT..." };
-    private readonly ComboBox _cmb_logic = new() { Location = new Point(470, 206), Width = 70, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ComboBox _cmb_adv_field = new() { Location = new Point(546, 206), Width = 155, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly ComboBox _cmb_adv_op = new() { Location = new Point(706, 206), Width = 68, DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly TextBox _txt_adv_value = new() { Location = new Point(780, 206), Width = 145, PlaceholderText = "Giá trị (vd: 01/01/2024)" };
-    private readonly Button _btn_add_cond = new() { Text = "+ ĐK", Location = new Point(930, 204), Width = 52, Height = 27 };
-    private readonly Button _btn_apply_adv = new() { Text = "Lọc nâng cao", Location = new Point(986, 204), Width = 100, Height = 27 };
-    private readonly Button _btn_clear_adv = new() { Text = "Bỏ lọc", Location = new Point(1090, 204), Width = 68, Height = 27 };
-    private readonly ListBox _lst_conditions = new() { Location = new Point(470, 238), Size = new Size(575, 44) };
-    private readonly Button _btn_remove_cond = new() { Text = "Xóa ĐK chọn", Location = new Point(1052, 245), Width = 106, Height = 28 };
+    private readonly TextBox _txt_quick_search = new() { Dock = DockStyle.Fill, PlaceholderText = "Tìm nhanh theo mã, tên, phòng ban, SĐT..." };
+    private readonly TextBox _search_name = new() { PlaceholderText = "Ví dụ: Châu" };
+    private readonly TextBox _search_code = new() { PlaceholderText = "Ví dụ: NV001" };
+    private readonly ComboBox _search_department = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _search_position = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly ComboBox _search_status = new() { DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly TextBox _search_salary_from = new() { PlaceholderText = "Không giới hạn" };
+    private readonly TextBox _search_salary_to = new() { PlaceholderText = "Không giới hạn" };
+    private readonly DateTimePicker _search_hired_from = CreateSearchDate();
+    private readonly DateTimePicker _search_hired_to = CreateSearchDate();
+    private readonly ComboBox _search_match = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 245 };
+    private readonly CheckBox _search_exclude = new() { Text = "Loại trừ kết quả khớp", AutoSize = true, Margin = new Padding(8, 7, 12, 0) };
+    private readonly Label _search_summary = new() { Dock = DockStyle.Fill, AutoEllipsis = true, ForeColor = Color.DimGray, TextAlign = ContentAlignment.MiddleLeft, Text = "Chưa áp dụng bộ lọc." };
+    private readonly Button _btn_apply_adv = CreateButton("Tìm kiếm");
+    private readonly Button _btn_clear_adv = CreateButton("Xóa bộ lọc");
+    private readonly Panel _advanced_search_panel = new() { Dock = DockStyle.Fill };
+    private readonly Panel _content_panel = new() { Dock = DockStyle.Fill };
+    private readonly TableLayoutPanel _editor_panel = new() { Dock = DockStyle.Fill, ColumnCount = 6, RowCount = 5 };
+    private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, Padding = new Padding(8), ColumnCount = 1, RowCount = 7 };
+    private readonly TableLayoutPanel _quick_search_panel = new() { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
 
     private readonly ListView _employee_list = new()
     {
-        Location = new Point(16, 290),
-        Size = new Size(1142, 410),
-        Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-        View = View.Details,
-        FullRowSelect = true,
-        MultiSelect = false,
-        HideSelection = false
+        Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true,
+        MultiSelect = false, HideSelection = false, GridLines = true
     };
 
-    // TƯ DUY: Nhận cấu hình kết nối tùy chọn và khởi tạo form hồ sơ.
     public EmployeeForm(string? connection_string = null)
     {
-        // Bước 1: Tạo các dịch vụ xử lý dữ liệu.
         _connection_string = connection_string
                              ?? Environment.GetEnvironmentVariable("HRM_CONNECTION_STRING")
                              ?? "Server=localhost;Database=HumanResourceManagement;Integrated Security=True;TrustServerCertificate=True";
@@ -113,11 +113,10 @@ public sealed class EmployeeForm : Form
         _excel_service = ServiceFactory.CreateEmployeeExcelService(_connection_string);
         _parameter_service = ServiceFactory.CreateSystemParameterService(_connection_string);
 
-        // Bước 2: Cấu hình cửa sổ và gắn các control.
         Text = "Quản lý Hồ sơ Nhân viên";
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(1180, 720);
-        MinimumSize = new Size(1080, 640);
+        MinimumSize = new Size(760, 560);
         Font = new Font("Segoe UI", 9.5f);
 
         InitializeDropdowns();
@@ -125,14 +124,13 @@ public sealed class EmployeeForm : Form
         AddFormControls();
         HookEvents();
 
-        SwitchToAddMode();
+        SwitchMode(EmployeeAction.Add);
         Shown += async (_, _) => await LoadDataAsync();
+        TableColumnLayout.Apply(this);
     }
 
-    // TƯ DUY: Thiết lập giới tính, trạng thái, bằng cấp và lựa chọn bộ lọc.
     private void InitializeDropdowns()
     {
-        // Bước 1: Thêm các lựa chọn hồ sơ theo thứ tự hiển thị.
         _cmb_gender.Items.AddRange(["Nam", "Nữ", "Khác"]);
         _cmb_gender.SelectedIndex = 0;
 
@@ -141,13 +139,15 @@ public sealed class EmployeeForm : Form
 
         _cmb_degree.Items.AddRange(["", "Trung cấp", "Cao đẳng", "Đại học", "Thạc sĩ", "Tiến sĩ"]);
 
-        InitializeSearchDropdowns();
+        _search_match.Items.AddRange(["Khớp tất cả thông tin", "Khớp ít nhất một thông tin"]);
+        _search_match.SelectedIndex = 0;
+        BindSearchOptions(_search_department, []);
+        BindSearchOptions(_search_position, []);
+        BindSearchOptions(_search_status, []);
     }
 
-    // TƯ DUY: Khởi tạo các cột hiển thị hồ sơ.
     private void InitializeListColumns()
     {
-        // Bước 1: Đặt tiêu đề và độ rộng theo từng trường.
         _employee_list.Columns.Add("Mã NV", 85);
         _employee_list.Columns.Add("Họ", 110);
         _employee_list.Columns.Add("Tên", 80);
@@ -163,90 +163,291 @@ public sealed class EmployeeForm : Form
         _employee_list.Columns.Add("Bằng cấp", 95);
     }
 
-    // TƯ DUY: Nạp các phần nhập và tìm kiếm vào form.
     private void AddFormControls()
     {
-        // Bước 1: Gộp control theo thứ tự cũ rồi thêm một lần.
-        List<Control> controls = new List<Control>(BuildEmployeeControls());
-        controls.AddRange(BuildSearchControls());
-        Controls.AddRange(controls.ToArray());
-    }
+        // Bốn thao tác chính luôn ở đầu form, không bị khuất khi nhúng trong menu trái.
+        var root = _layout;
+        foreach (int height in new[] { 42, 26, 166, 36, 34 })
+            root.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
+        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+        toolbar.Controls.AddRange([_btn_add, _btn_update, _btn_delete, _btn_advanced_search]);
+        root.Controls.Add(toolbar, 0, 0);
+        var mode_panel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1 };
+        mode_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40));
+        mode_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60));
+        mode_panel.Controls.Add(_mode_label, 0, 0);
+        mode_panel.Controls.Add(_param_hint_label, 1, 0);
+        root.Controls.Add(mode_panel, 0, 1);
 
-    // TƯ DUY: Trả về các control chỉnh sửa hồ sơ.
-    private Control[] BuildEmployeeControls()
-    {
-        // Bước 1: Gom nhãn, ô nhập và nút thao tác.
-        return new Control[]
+        var editor = _editor_panel;
+        for (int group = 0; group < 3; group++)
         {
-            _mode_label, _param_hint_label,
-            new Label { Text = "Mã NV:", Location = new Point(16, 41), AutoSize = true }, _txt_code,
-            new Label { Text = "Họ:", Location = new Point(16, 73), AutoSize = true }, _txt_last_name,
-            new Label { Text = "Tên:", Location = new Point(16, 105), AutoSize = true }, _txt_first_name,
-            new Label { Text = "Ngày sinh:", Location = new Point(16, 137), AutoSize = true }, _dtp_dob,
-            new Label { Text = "Giới tính:", Location = new Point(16, 169), AutoSize = true }, _cmb_gender,
-
-            new Label { Text = "Điện thoại:", Location = new Point(275, 41), AutoSize = true }, _txt_phone,
-            new Label { Text = "Email:", Location = new Point(275, 73), AutoSize = true }, _txt_email,
-            new Label { Text = "Phòng ban:", Location = new Point(275, 105), AutoSize = true }, _txt_dept_display, _btn_dept_lookup, _btn_dept_clear,
-            new Label { Text = "Chức vụ:", Location = new Point(275, 137), AutoSize = true }, _txt_pos_display, _btn_pos_lookup, _btn_pos_clear,
-            new Label { Text = "Ngày vào:", Location = new Point(275, 169), AutoSize = true }, _dtp_hire,
-
-            new Label { Text = "Lương CB:", Location = new Point(560, 41), AutoSize = true }, _txt_salary,
-            new Label { Text = "Trạng thái:", Location = new Point(560, 73), AutoSize = true }, _cmb_status,
-            new Label { Text = "Bằng cấp:", Location = new Point(560, 105), AutoSize = true }, _cmb_degree,
-
-            _btn_new, _btn_add, _btn_update, _btn_delete,
-            _btn_import_xls, _btn_export_xls, _btn_contracts, _btn_load
-        };
-    }
-
-    // TƯ DUY: Trả về các control tìm kiếm và bảng kết quả.
-    private Control[] BuildSearchControls()
-    {
-        // Bước 1: Gom các lựa chọn lọc, nút và danh sách.
-        return new Control[]
+            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
+            editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+        }
+        for (int row = 0; row < 5; row++) editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        (string Label, Control Input)[] fields =
+        [
+            ("Mã NV:", _txt_code), ("Điện thoại:", _txt_phone), ("Lương CB:", _txt_salary),
+            ("Họ:", _txt_last_name), ("Email:", _txt_email), ("Trạng thái:", _cmb_status),
+            ("Tên:", _txt_first_name), ("Phòng ban:", CreateLookup(_txt_dept_display, _btn_dept_lookup, _btn_dept_clear)), ("Bằng cấp:", _cmb_degree),
+            ("Ngày sinh:", _dtp_dob), ("Chức vụ:", CreateLookup(_txt_pos_display, _btn_pos_lookup, _btn_pos_clear)), ("Ngày vào:", _dtp_hire),
+            ("Giới tính:", _cmb_gender)
+        ];
+        for (int index = 0; index < fields.Length; index++)
         {
-            new Label { Text = "Tìm nhanh:", Location = new Point(16, 209), AutoSize = true }, _txt_quick_search,
-            new Label { Text = "Tìm nâng cao:", Location = new Point(365, 209), AutoSize = true },
-            _cmb_logic, _cmb_adv_field, _cmb_adv_op, _txt_adv_value,
-            _btn_add_cond, _btn_apply_adv, _btn_clear_adv,
-            _lst_conditions, _btn_remove_cond,
-            _employee_list
-        };
+            int column = index % 3 * 2;
+            int row = index / 3;
+            editor.Controls.Add(new Label { Text = fields[index].Label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, column, row);
+            fields[index].Input.Dock = DockStyle.Fill;
+            fields[index].Input.Margin = new Padding(3, 4, 8, 3);
+            editor.Controls.Add(fields[index].Input, column + 1, row);
+        }
+        _content_panel.Controls.Add(editor);
+        root.Controls.Add(_content_panel, 0, 2);
+        var utilities = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+        utilities.Controls.AddRange([_btn_commit, _btn_new, _btn_load, _btn_import_xls, _btn_export_xls]);
+        root.Controls.Add(utilities, 0, 3);
+        var quick_search = _quick_search_panel;
+        quick_search.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
+        quick_search.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        quick_search.Controls.Add(new Label { Text = "Tìm nhanh:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        quick_search.Controls.Add(_txt_quick_search, 1, 0);
+        root.Controls.Add(quick_search, 0, 4);
+        root.Controls.Add(_employee_list, 0, 5);
+        root.Controls.Add(_record_label, 0, 6);
+        Controls.Add(root);
+        BuildAdvancedSearchPanel();
+        _content_panel.Controls.Add(_advanced_search_panel);
     }
 
-    // TƯ DUY: Nối thao tác người dùng với hàm xử lý.
+    private static Button CreateButton(string text) => new()
+    {
+        Text = text, AutoSize = true, MinimumSize = new Size(80, 30), Margin = new Padding(3)
+    };
+
+    // Các thao tác dùng chung một màu; chỉ thao tác hiện tại được làm nổi bật.
+    private void SetActiveAction(Button active_button)
+    {
+        Color normal_color = Color.FromArgb(44, 85, 119);
+        Color active_color = Color.FromArgb(22, 128, 96);
+        foreach (Button button in new[] { _btn_add, _btn_update, _btn_delete, _btn_advanced_search })
+        {
+            Color color = ReferenceEquals(button, active_button) ? active_color : normal_color;
+            button.UseVisualStyleBackColor = false;
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderSize = 0;
+            button.BackColor = color;
+            button.ForeColor = Color.White;
+            button.FlatAppearance.MouseOverBackColor = ControlPaint.Light(color, .12f);
+            button.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(color, .12f);
+        }
+    }
+
+    private static Control CreateLookup(TextBox display, Button lookup_button, Button clear_button)
+    {
+        var panel = new TableLayoutPanel { ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 30));
+        panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 26));
+        Control[] controls = [display, lookup_button, clear_button];
+        for (int index = 0; index < controls.Length; index++)
+        {
+            controls[index].Dock = DockStyle.Fill;
+            controls[index].Margin = Padding.Empty;
+            panel.Controls.Add(controls[index], index, 0);
+        }
+        return panel;
+    }
+
+    private void BuildAdvancedSearchPanel()
+    {
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(4), ColumnCount = 1, RowCount = 4 };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 96));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.Controls.Add(new Label { Text = "Họ tên khớp nguyên từ (An không khớp Anh). Ô trống được bỏ qua; lương tính bằng đồng.", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        var fields = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 6, RowCount = 3 };
+        for (int group = 0; group < 3; group++)
+        {
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
+            fields.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+        }
+        for (int row = 0; row < 3; row++) fields.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        (string Label, Control Input)[] inputs =
+        [
+            ("Họ và tên:", _search_name), ("Mã NV:", _search_code), ("Phòng ban:", _search_department),
+            ("Chức vụ:", _search_position), ("Trạng thái:", _search_status), ("Lương từ:", _search_salary_from),
+            ("Ngày vào từ:", _search_hired_from), ("Đến ngày:", _search_hired_to), ("Lương đến:", _search_salary_to)
+        ];
+        for (int index = 0; index < inputs.Length; index++)
+        {
+            int column = index % 3 * 2;
+            int row = index / 3;
+            fields.Controls.Add(new Label { Text = inputs[index].Label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, column, row);
+            inputs[index].Input.Dock = DockStyle.Fill;
+            inputs[index].Input.Margin = new Padding(3, 4, 8, 3);
+            fields.Controls.Add(inputs[index].Input, column + 1, row);
+        }
+        layout.Controls.Add(fields, 0, 1);
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+        _search_match.Margin = new Padding(3, 5, 3, 3);
+        _btn_apply_adv.FlatStyle = FlatStyle.Flat;
+        _btn_apply_adv.FlatAppearance.BorderSize = 0;
+        _btn_apply_adv.BackColor = Color.FromArgb(22, 128, 96);
+        _btn_apply_adv.ForeColor = Color.White;
+        buttons.Controls.AddRange([_search_match, _search_exclude, _btn_apply_adv, _btn_clear_adv]);
+        layout.Controls.Add(buttons, 0, 2);
+        layout.Controls.Add(_search_summary, 0, 3);
+        _advanced_search_panel.Controls.Add(layout);
+    }
+
+    private static DateTimePicker CreateSearchDate() => new()
+    {
+        Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy", ShowCheckBox = true, Value = DateTime.Today, Checked = false
+    };
+
+    private static void BindSearchOptions(ComboBox combo, IEnumerable<SearchOption> values)
+    {
+        string selected_id = combo.SelectedValue?.ToString() ?? string.Empty;
+        var options = new List<SearchOption> { new("", "Tất cả") };
+        options.AddRange(values);
+        combo.BindingContext ??= new BindingContext();
+        combo.DisplayMember = nameof(SearchOption.Label);
+        combo.ValueMember = nameof(SearchOption.Id);
+        combo.DataSource = options;
+        combo.SelectedIndex = Math.Max(0, options.FindIndex(option => option.Id == selected_id));
+    }
+
+    // Bốn nút chỉ chuyển chế độ. Lưu/xác nhận xóa nằm trong vùng chức năng bên dưới.
+    private void SwitchMode(EmployeeAction action)
+    {
+        if (_is_committing) return;
+        _current_action = action;
+        ResetEmployeeEditor(clear_selection: action is EmployeeAction.Add or EmployeeAction.Search);
+        if (action is EmployeeAction.Edit or EmployeeAction.Delete) SelectFromList();
+        UpdateModePresentation();
+    }
+
+    private void UpdateModePresentation()
+    {
+        bool has_selection = _is_edit_mode && !string.IsNullOrWhiteSpace(_selected_id);
+        bool search_mode = _current_action == EmployeeAction.Search;
+        _layout.RowStyles[2].Height = search_mode ? 208 : 166;
+        _layout.RowStyles[4].Height = search_mode ? 0 : 34;
+        _quick_search_panel.Visible = !search_mode;
+        _param_hint_label.Visible = !search_mode;
+        _btn_new.Visible = _btn_import_xls.Visible = !search_mode;
+        _editor_panel.Visible = !search_mode;
+        _advanced_search_panel.Visible = search_mode;
+        if (search_mode) _advanced_search_panel.BringToFront(); else _editor_panel.BringToFront();
+        _editor_panel.Enabled = !_is_committing && (_current_action == EmployeeAction.Add || _current_action == EmployeeAction.Edit && has_selection);
+        _btn_commit.Visible = !search_mode;
+        _btn_commit.Enabled = !_is_committing && (_current_action == EmployeeAction.Add || has_selection);
+        _btn_commit.Text = _current_action switch
+        {
+            EmployeeAction.Edit => "Lưu thay đổi", EmployeeAction.Delete => "Xác nhận xóa", _ => "Lưu nhân viên mới"
+        };
+        _mode_label.Text = _current_action switch
+        {
+            EmployeeAction.Add => "Thêm nhân viên mới",
+            EmployeeAction.Edit => has_selection ? $"Sửa nhân viên [{_selected_id}]" : "Sửa: chọn nhân viên trong bảng bên dưới",
+            EmployeeAction.Delete => has_selection ? $"Xóa nhân viên [{_selected_id}]" : "Xóa: chọn nhân viên trong bảng bên dưới",
+            _ => "Tìm kiếm nhân viên"
+        };
+        SetActiveAction(_current_action switch
+        {
+            EmployeeAction.Edit => _btn_update, EmployeeAction.Delete => _btn_delete,
+            EmployeeAction.Search => _btn_advanced_search, _ => _btn_add
+        });
+    }
+
+    private async Task CommitCurrentActionAsync()
+    {
+        if (_is_committing || _current_action == EmployeeAction.Search) return;
+        if (_current_action != EmployeeAction.Add && (!_is_edit_mode || string.IsNullOrWhiteSpace(_selected_id)))
+        {
+            MessageBox.Show(this, "Vui lòng chọn một nhân viên trong bảng bên dưới.", "Chọn nhân viên", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        _is_committing = true;
+        _content_panel.Enabled = false;
+        UpdateModePresentation();
+        try
+        {
+            if (_current_action == EmployeeAction.Delete) await DeleteSelectedAsync();
+            else await SaveEmployeeAsync(is_edit_mode: _current_action == EmployeeAction.Edit);
+        }
+        finally
+        {
+            _is_committing = false;
+            if (!IsDisposed) { _content_panel.Enabled = true; UpdateModePresentation(); }
+        }
+    }
+
     private void HookEvents()
     {
-        // Bước 1: Gắn sự kiện cho các control đang có.
         _btn_load.Click += async (_, _) => await LoadDataAsync();
-        _btn_new.Click += (_, _) => SwitchToAddMode();
-        _btn_add.Click += async (_, _) => await SaveEmployeeAsync(is_edit_mode: false);
-        _btn_update.Click += async (_, _) => await SaveEmployeeAsync(is_edit_mode: true);
-        _btn_delete.Click += async (_, _) => await DeleteSelectedAsync();
+        _btn_new.Click += async (_, _) =>
+        {
+            if (_is_committing) return;
+            if (_current_action == EmployeeAction.Search) ClearAdvancedSearch();
+            else
+            {
+                ResetEmployeeEditor();
+                if (_current_action == EmployeeAction.Add) await RefreshNextEmployeeIdAsync();
+            }
+        };
+        _btn_add.Click += async (_, _) =>
+        {
+            if (_is_committing) return;
+            SwitchMode(EmployeeAction.Add);
+            await RefreshNextEmployeeIdAsync();
+        };
+        _btn_update.Click += (_, _) => SwitchMode(EmployeeAction.Edit);
+        _btn_delete.Click += (_, _) => SwitchMode(EmployeeAction.Delete);
+        _btn_advanced_search.Click += (_, _) => SwitchMode(EmployeeAction.Search);
+        _btn_commit.Click += async (_, _) => await CommitCurrentActionAsync();
 
         _btn_dept_lookup.Click += async (_, _) => await PickDepartmentAsync();
         _btn_dept_clear.Click += (_, _) => ClearDepartment();
         _btn_pos_lookup.Click += async (_, _) => await PickPositionAsync();
         _btn_pos_clear.Click += (_, _) => ClearPosition();
 
-        WireSearchEvents();
+        _txt_quick_search.TextChanged += (_, _) =>
+        {
+            RenderEmployees(FilterCachedEmployees());
+        };
+
+        _btn_apply_adv.Click += (_, _) => ApplyAdvancedSearch();
+        _btn_clear_adv.Click += (_, _) => ClearAdvancedSearch();
+        foreach (TextBox input in new[] { _search_name, _search_code, _search_salary_from, _search_salary_to })
+            input.KeyDown += (_, args) =>
+            {
+                if (args.KeyCode != Keys.Enter) return;
+                args.SuppressKeyPress = true;
+                ApplyAdvancedSearch();
+            };
 
         _btn_export_xls.Click += (_, _) => ExportExcel();
         _btn_import_xls.Click += async (_, _) => await ImportExcelAsync();
-        _btn_contracts.Click += (_, _) => OpenContractsMainSub();
 
-        _employee_list.SelectedIndexChanged += (_, _) => SelectFromList();
+        _employee_list.SelectedIndexChanged += (_, _) =>
+        {
+            if (!_updating_inputs && !_is_committing) SelectFromList();
+        };
     }
 
-    // TƯ DUY: Đưa form về trạng thái nhập hồ sơ mới.
-    private void SwitchToAddMode()
+    private void ResetEmployeeEditor(bool clear_selection = true)
     {
-        // Bước 1: Xóa lựa chọn cũ và điền các giá trị mặc định.
+        _updating_inputs = true;
         _is_edit_mode = false;
-        _selected_id = 0;
-        _txt_code.Clear();
-        _txt_code.ReadOnly = false;
+        _selected_id = string.Empty;
+        _txt_code.Text = _current_action == EmployeeAction.Add ? _next_employee_id : string.Empty;
+        _txt_code.ReadOnly = true;
         _txt_last_name.Clear();
         _txt_first_name.Clear();
         _dtp_dob.Value = new DateTime(2000, 1, 1);
@@ -259,49 +460,54 @@ public sealed class EmployeeForm : Form
         _txt_salary.Text = _min_base_salary.ToString("0.##", CultureInfo.InvariantCulture);
         _cmb_status.SelectedIndex = 0;
         _cmb_degree.Text = string.Empty;
-        _employee_list.SelectedItems.Clear();
-
-        // Bước 2: Bật các thao tác phù hợp với chế độ thêm.
-        _btn_add.Enabled = true;
-        _btn_update.Enabled = false;
-        _btn_delete.Enabled = false;
-        _mode_label.Text = "Chế độ: Thêm mới nhân viên";
+        if (clear_selection) _employee_list.SelectedItems.Clear();
+        _updating_inputs = false;
+        UpdateModePresentation();
     }
 
-    // TƯ DUY: Hiện hồ sơ đã chọn và bật chế độ sửa.
     private void SelectFromList()
     {
-        // Bước 1: Kiểm tra lựa chọn rồi đưa dữ liệu lên các ô nhập.
+        if (_current_action is not (EmployeeAction.Edit or EmployeeAction.Delete)) return;
         if (_employee_list.SelectedItems.Count != 1
-            || _employee_list.SelectedItems[0].Tag is not Employee employee)
+            || _employee_list.SelectedItems[0].Tag is not Employee emp)
+        {
+            ResetEmployeeEditor(clear_selection: false);
             return;
+        }
 
-        employee.SynchronizeNameFields();
+        emp.SynchronizeNameFields();
         _is_edit_mode = true;
-        _selected_id = employee.Id;
-        _txt_code.Text = employee.EmployeeCode;
+        _selected_id = emp.Id;
+        _txt_code.Text = emp.Id;
         // Khi sửa hồ sơ đang chọn, giữ mã nhân viên ở chế độ chỉ đọc.
         _txt_code.ReadOnly = true;
-        _txt_last_name.Text = employee.LastName;
-        _txt_first_name.Text = employee.FirstName;
-        _dtp_dob.Value = employee.DateOfBirth < _dtp_dob.MinDate ? new DateTime(2000, 1, 1) : employee.DateOfBirth;
-        _cmb_gender.SelectedItem = employee.Gender;
-        _txt_phone.Text = employee.PhoneNumber;
-        _txt_email.Text = employee.Email ?? string.Empty;
+        _txt_last_name.Text = emp.LastName;
+        _txt_first_name.Text = emp.FirstName;
+        _dtp_dob.Value = emp.DateOfBirth < _dtp_dob.MinDate ? new DateTime(2000, 1, 1) : emp.DateOfBirth;
+        _cmb_gender.SelectedItem = emp.Gender;
+        _txt_phone.Text = emp.PhoneNumber;
+        _txt_email.Text = emp.Email ?? string.Empty;
 
-        // Bước 2: Điền thông tin công việc và bật các nút dùng khi sửa.
-        ShowEmploymentDetails(employee);
+        _selected_department_id = emp.DepartmentId;
+        _txt_dept_display.Text = string.IsNullOrEmpty(emp.DepartmentId)
+            ? string.Empty
+            : $"{emp.DepartmentId} - {emp.DepartmentName}";
 
-        _btn_add.Enabled = false;
-        _btn_update.Enabled = true;
-        _btn_delete.Enabled = true;
-        _mode_label.Text = $"Chế độ: Đang sửa nhân viên [{employee.EmployeeCode}]";
+        _selected_position_id = emp.PositionId;
+        _txt_pos_display.Text = string.IsNullOrEmpty(emp.PositionId)
+            ? string.Empty
+            : $"{emp.PositionId} - {emp.PositionName}";
+
+        _dtp_hire.Value = emp.HireDate < _dtp_hire.MinDate ? DateTime.Today : emp.HireDate;
+        _txt_salary.Text = emp.CurrentBaseSalary.ToString("0.##", CultureInfo.InvariantCulture);
+        _cmb_status.SelectedItem = emp.Status;
+        _cmb_degree.Text = emp.Degree ?? string.Empty;
+
+        UpdateModePresentation();
     }
 
-    // TƯ DUY: Tải mức lương tối thiểu và danh sách nhân viên.
     private async Task LoadDataAsync()
     {
-        // Bước 1: Đọc tham số lương trước khi nạp và lọc danh sách.
         try
         {
             _min_base_salary = await _parameter_service.GetDecimalValueAsync("MIN_BASE_SALARY", 4960000m);
@@ -309,13 +515,16 @@ public sealed class EmployeeForm : Form
             if (!_is_edit_mode && string.IsNullOrWhiteSpace(_txt_code.Text))
                 _txt_salary.Text = _min_base_salary.ToString("0.##", CultureInfo.InvariantCulture);
 
-            // Bước 2: Áp dụng điều kiện tìm kiếm trước khi hiển thị.
             List<Employee> list = await _employee_service.GetAllAsync();
             _cached_items = new ArrayList(list);
-            ArrayList visible = _advanced_conditions.Count > 0
-                ? _employee_service.SearchAdvanced(_cached_items, _advanced_conditions)
-                : _employee_service.Search(_cached_items, _txt_quick_search.Text);
-            RenderEmployees(visible);
+            var departments = await _department_service.GetAllAsync();
+            var positions = await _position_service.GetAllAsync();
+            BindSearchOptions(_search_department, departments.Select(item => new SearchOption(item.Id, item.Name)));
+            BindSearchOptions(_search_position, positions.Select(item => new SearchOption(item.Id, item.Name)));
+            BindSearchOptions(_search_status, list.Select(item => item.Status).Where(status => !string.IsNullOrWhiteSpace(status))
+                .Distinct().OrderBy(status => status).Select(status => new SearchOption(status, status)));
+            RenderEmployees(FilterCachedEmployees());
+            if (_current_action == EmployeeAction.Add) await RefreshNextEmployeeIdAsync();
         }
         catch (Exception ex)
         {
@@ -323,19 +532,38 @@ public sealed class EmployeeForm : Form
         }
     }
 
-    // TƯ DUY: Nhận chế độ thêm hoặc sửa rồi gửi hồ sơ cho service.
     private async Task SaveEmployeeAsync(bool is_edit_mode)
     {
-        // Bước 1: Kiểm tra lương và lấy dữ liệu trước khi gọi service.
         try
         {
-            decimal salary = ReadSalary();
-            Employee employee = ReadEmployeeInput(is_edit_mode, salary);
-            await _employee_service.SaveAsync(employee, is_edit_mode);
-            // Bước 2: Đặt lại form và tải danh sách sau khi lưu thành công.
-            SwitchToAddMode();
+            string raw_salary = string.IsNullOrWhiteSpace(_txt_salary.Text) ? "0" : _txt_salary.Text.Trim();
+            if (!decimal.TryParse(raw_salary, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal salary)
+                && !decimal.TryParse(raw_salary, NumberStyles.Number, CultureInfo.CurrentCulture, out salary))
+            {
+                throw new ArgumentException("Lương cơ bản hiện hành phải là số hợp lệ.");
+            }
+
+            var dto = new Employee
+            {
+                Id = is_edit_mode ? _selected_id : string.Empty,
+                LastName = _txt_last_name.Text,
+                FirstName = _txt_first_name.Text,
+                DateOfBirth = _dtp_dob.Value.Date,
+                Gender = _cmb_gender.SelectedItem?.ToString() ?? "Nam",
+                PhoneNumber = _txt_phone.Text,
+                Email = _txt_email.Text,
+                DepartmentId = _selected_department_id,
+                PositionId = _selected_position_id,
+                HireDate = _dtp_hire.Value.Date,
+                CurrentBaseSalary = salary,
+                Status = _cmb_status.SelectedItem?.ToString() ?? "Đang làm việc",
+                Degree = _cmb_degree.Text
+            };
+
+            string saved_id = await _employee_service.SaveAsync(dto, is_edit_mode);
+            ResetEmployeeEditor();
             await LoadDataAsync();
-            MessageBox.Show(this, is_edit_mode ? "Đã cập nhật hồ sơ nhân viên." : "Đã thêm hồ sơ nhân viên mới.",
+            MessageBox.Show(this, is_edit_mode ? $"Đã cập nhật hồ sơ nhân viên {saved_id}." : $"Đã thêm nhân viên {saved_id}.",
                 "Thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
@@ -344,10 +572,30 @@ public sealed class EmployeeForm : Form
         }
     }
 
-    // TƯ DUY: Xác nhận và xóa hồ sơ đang chọn.
+    private async Task RefreshNextEmployeeIdAsync()
+    {
+        int request_version = ++_code_preview_version;
+        if (_current_action == EmployeeAction.Add) _txt_code.PlaceholderText = "Đang lấy mã...";
+        try
+        {
+            string next_id = await _employee_service.GetNextIdPreviewAsync();
+            if (IsDisposed || request_version != _code_preview_version) return;
+            _next_employee_id = next_id;
+            if (_current_action == EmployeeAction.Add && !_is_edit_mode) _txt_code.Text = next_id;
+        }
+        catch (Exception ex)
+        {
+            if (IsDisposed || request_version != _code_preview_version) return;
+            _next_employee_id = string.Empty;
+            if (_current_action != EmployeeAction.Add) return;
+            _txt_code.Clear();
+            _txt_code.PlaceholderText = "Chưa lấy được mã";
+            MessageBox.Show(this, ex.Message, "Mã nhân viên tự động", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
     private async Task DeleteSelectedAsync()
     {
-        // Bước 1: Kiểm tra chế độ sửa và hỏi xác nhận trước khi gọi service.
         if (!_is_edit_mode || string.IsNullOrWhiteSpace(_txt_code.Text))
             return;
 
@@ -355,11 +603,10 @@ public sealed class EmployeeForm : Form
             MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
             return;
 
-        // Bước 2: Xóa hồ sơ rồi tải lại danh sách.
         try
         {
             await _employee_service.DeleteAsync(_txt_code.Text);
-            SwitchToAddMode();
+            ResetEmployeeEditor();
             await LoadDataAsync();
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
@@ -368,10 +615,8 @@ public sealed class EmployeeForm : Form
         }
     }
 
-    // TƯ DUY: Mở danh sách phòng ban và nhận mục người dùng chọn.
     private async Task PickDepartmentAsync()
     {
-        // Bước 1: Tải các phòng ban để hiện trong form tra cứu.
         try
         {
             List<Department> departments = await _department_service.GetAllAsync();
@@ -384,8 +629,7 @@ public sealed class EmployeeForm : Form
                 return;
 
             _selected_department_id = chosen.Id;
-            _selected_department_code = chosen.Code;
-            _txt_dept_display.Text = $"{chosen.Code} - {chosen.Name}";
+            _txt_dept_display.Text = $"{chosen.Id} - {chosen.Name}";
         }
         catch (Exception ex)
         {
@@ -393,10 +637,8 @@ public sealed class EmployeeForm : Form
         }
     }
 
-    // TƯ DUY: Mở danh sách chức vụ và nhận mục người dùng chọn.
     private async Task PickPositionAsync()
     {
-        // Bước 1: Tải các chức vụ để hiện trong form tra cứu.
         try
         {
             List<Position> positions = await _position_service.GetAllAsync();
@@ -409,8 +651,7 @@ public sealed class EmployeeForm : Form
                 return;
 
             _selected_position_id = chosen.Id;
-            _selected_position_code = chosen.Code;
-            _txt_pos_display.Text = $"{chosen.Code} - {chosen.Name}";
+            _txt_pos_display.Text = $"{chosen.Id} - {chosen.Name}";
         }
         catch (Exception ex)
         {
@@ -418,106 +659,80 @@ public sealed class EmployeeForm : Form
         }
     }
 
-    // TƯ DUY: Xóa thông tin phòng ban đang chọn.
     private void ClearDepartment()
     {
-        // Bước 1: Xóa khóa, mã và nội dung hiển thị cùng lúc.
         _selected_department_id = null;
-        _selected_department_code = string.Empty;
         _txt_dept_display.Clear();
     }
 
-    // TƯ DUY: Xóa thông tin chức vụ đang chọn.
     private void ClearPosition()
     {
-        // Bước 1: Xóa khóa, mã và nội dung hiển thị cùng lúc.
         _selected_position_id = null;
-        _selected_position_code = string.Empty;
         _txt_pos_display.Clear();
     }
 
-    // TƯ DUY: Đọc điều kiện nhập và thêm vào bộ lọc nếu hợp lệ.
-    private void AddSearchCondition()
-    {
-        // Bước 1: Đọc trường, toán tử và giá trị trên form.
-        string fieldName = _cmb_adv_field.SelectedValue?.ToString() ?? nameof(Employee.FullName);
-        string fieldLabel = _cmb_adv_field.Text;
-        string logic = _cmb_logic.SelectedItem?.ToString() ?? "AND";
-        string comparisonOperator = _cmb_adv_op.SelectedItem?.ToString() ?? "LIKE";
-        string searchValue = _txt_adv_value.Text.Trim();
-
-        if (string.IsNullOrWhiteSpace(searchValue))
-        {
-            MessageBox.Show(this, "Vui lòng nhập giá trị cho điều kiện tìm kiếm.", "Tìm kiếm nâng cao",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-
-        EmployeeSearchCondition condition = CreateSearchCondition(fieldName, logic, comparisonOperator, searchValue);
-
-        // Bước 2: Chỉ lưu điều kiện nếu service xác nhận hợp lệ.
-        if (!CheckSearchCondition(condition))
-        {
-            return;
-        }
-
-        _advanced_conditions.Add(condition);
-        _lst_conditions.Items.Add($"[{logic}] {fieldLabel} {comparisonOperator} \"{searchValue}\"");
-        _txt_adv_value.Clear();
-    }
-
-    // TƯ DUY: Xóa điều kiện được chọn khỏi bộ lọc.
-    private void RemoveSelectedCondition()
-    {
-        // Bước 1: Đối chiếu vị trí trước khi xóa dữ liệu và mục hiển thị.
-        int index = _lst_conditions.SelectedIndex;
-        if (index < 0 || index >= _advanced_conditions.Count)
-            return;
-
-        _advanced_conditions.RemoveAt(index);
-        _lst_conditions.Items.RemoveAt(index);
-    }
-
-    // TƯ DUY: Áp dụng bộ lọc hiện tại và hiển thị danh sách khớp.
     private void ApplyAdvancedSearch()
     {
-        // Bước 1: Lấy thêm điều kiện đang nhập khi cần rồi gọi service.
         try
         {
-            if (_advanced_conditions.Count == 0 && !string.IsNullOrWhiteSpace(_txt_adv_value.Text))
-                AddSearchCondition();
-
-            if (_advanced_conditions.Count == 0)
+            var filter = new EmployeeSearchFilter
             {
-                MessageBox.Show(this, "Hãy thêm ít nhất một điều kiện để lọc nâng cao.", "Tìm kiếm nâng cao",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-
-            ArrayList result = _employee_service.SearchAdvanced(_cached_items, _advanced_conditions);
+                Name = _search_name.Text.Trim(), EmployeeId = _search_code.Text.Trim(),
+                DepartmentId = _search_department.SelectedValue?.ToString() ?? "",
+                PositionId = _search_position.SelectedValue?.ToString() ?? "",
+                Status = _search_status.SelectedValue?.ToString() ?? "",
+                SalaryFrom = ReadSearchSalary(_search_salary_from, "Lương từ"),
+                SalaryTo = ReadSearchSalary(_search_salary_to, "Lương đến"),
+                HiredFrom = _search_hired_from.Checked ? _search_hired_from.Value.Date : null,
+                HiredTo = _search_hired_to.Checked ? _search_hired_to.Value.Date : null,
+                MatchAny = _search_match.SelectedIndex == 1, ExcludeMatches = _search_exclude.Checked
+            };
+            // Chỉ thay bộ lọc đang áp dụng sau khi BUS kiểm tra hợp lệ.
+            var result = _employee_service.SearchFiltered(_cached_items, filter);
+            _applied_search_filter = filter;
+            _txt_quick_search.Clear();
             RenderEmployees(result);
+            _search_summary.Text = $"Tìm thấy {result.Count} nhân viên. Có thể sửa các ô phía trên rồi bấm Tìm kiếm lại.";
         }
         catch (ArgumentException ex)
         {
-            MessageBox.Show(this, ex.Message, "Điều kiện tìm kiếm không hợp lệ", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, ex.Message, "Kiểm tra bộ lọc", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
-    // TƯ DUY: Xóa bộ lọc và hiển thị lại danh sách đã tải.
-    private void ClearAdvancedSearch()
+    private ArrayList FilterCachedEmployees()
     {
-        // Bước 1: Dọn các điều kiện và ô nhập tìm kiếm.
-        _advanced_conditions.Clear();
-        _lst_conditions.Items.Clear();
-        _txt_adv_value.Clear();
-        _txt_quick_search.Clear();
-        RenderEmployees(_cached_items);
+        var source = _applied_search_filter is null ? _cached_items : _employee_service.SearchFiltered(_cached_items, _applied_search_filter);
+        return _employee_service.Search(source, _txt_quick_search.Text);
     }
 
-    // TƯ DUY: Xuất danh sách đang hiển thị ra file người dùng chọn.
+    private static decimal? ReadSearchSalary(TextBox input, string label)
+    {
+        if (string.IsNullOrWhiteSpace(input.Text)) return null;
+        if (decimal.TryParse(input.Text.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out decimal value)
+            || decimal.TryParse(input.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out value)) return value;
+        input.Focus();
+        throw new ArgumentException($"{label} phải là số tiền hợp lệ, ví dụ 10000000.");
+    }
+
+    private void ClearAdvancedSearch()
+    {
+        _applied_search_filter = null;
+        _search_name.Clear();
+        _search_code.Clear();
+        _search_salary_from.Clear();
+        _search_salary_to.Clear();
+        _search_department.SelectedIndex = _search_position.SelectedIndex = _search_status.SelectedIndex = 0;
+        _search_hired_from.Checked = _search_hired_to.Checked = false;
+        _search_match.SelectedIndex = 0;
+        _search_exclude.Checked = false;
+        _txt_quick_search.Clear();
+        RenderEmployees(_cached_items);
+        _search_summary.Text = "Đã xóa bộ lọc, đang hiển thị toàn bộ nhân viên.";
+    }
+
     private void ExportExcel()
     {
-        // Bước 1: Mở hộp thoại lưu rồi gửi đường dẫn và dữ liệu cho service.
         try
         {
             using var dialog = new SaveFileDialog
@@ -539,10 +754,8 @@ public sealed class EmployeeForm : Form
         }
     }
 
-    // TƯ DUY: Nhập file Excel do người dùng chọn và báo kết quả.
     private async Task ImportExcelAsync()
     {
-        // Bước 1: Mở hộp thoại chọn file trước khi gọi service.
         try
         {
             using var dialog = new OpenFileDialog
@@ -556,11 +769,16 @@ public sealed class EmployeeForm : Form
             EmployeeImportResult result = await _excel_service.ImportFromXlsAsync(dialog.FileName);
             if (result.HasErrors)
             {
-                ShowImportErrors(result);
+                string preview = string.Join(Environment.NewLine, result.Errors.Take(15));
+                if (result.Errors.Count > 15)
+                    preview += $"{Environment.NewLine}... và {result.Errors.Count - 15} lỗi khác.";
+
+                MessageBox.Show(this,
+                    $"Không thể nhập dữ liệu vì phát hiện {result.Errors.Count} lỗi:\n\n{preview}",
+                    "Lỗi dữ liệu nhập Excel", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            // Bước 2: Tải lại danh sách sau khi nhập thành công.
             await LoadDataAsync();
             MessageBox.Show(this, $"Đã nhập thành công {result.ImportedCount} nhân viên từ tệp Excel.",
                 "Nhập Excel thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -571,222 +789,55 @@ public sealed class EmployeeForm : Form
         }
     }
 
-    // TƯ DUY: Mở form hợp đồng và tải lại hồ sơ khi form đóng.
-    private void OpenContractsMainSub()
-    {
-        // Bước 1: Chuyển mã nhân viên đang chọn sang form hợp đồng.
-        using var contract_form = new ContractForm(_connection_string, _txt_code.Text);
-        contract_form.ShowDialog(this);
-        _ = LoadDataAsync();
-    }
-
-    // TƯ DUY: Nhận danh sách và cập nhật bảng đang hiển thị.
     private void RenderEmployees(ArrayList source)
     {
-        // Bước 1: Giữ bản sao cho chức năng xuất rồi tạm dừng vẽ khi nạp lại.
         _displayed_items = new ArrayList(source);
+        _updating_inputs = true;
         _employee_list.BeginUpdate();
         try
         {
             _employee_list.Items.Clear();
-            // Bước 2: Chuyển từng hồ sơ thành một dòng hiển thị.
             foreach (object? obj in source)
             {
-                if (obj is not Employee employee)
+                if (obj is not Employee emp)
                     continue;
 
-                _employee_list.Items.Add(CreateEmployeeListItem(employee));
+                emp.SynchronizeNameFields();
+                _employee_list.Items.Add(new ListViewItem([
+                    emp.Id,
+                    emp.LastName,
+                    emp.FirstName,
+                    emp.DateOfBirth.ToString("dd/MM/yyyy"),
+                    emp.Gender,
+                    emp.PhoneNumber,
+                    emp.Email ?? string.Empty,
+                    string.IsNullOrEmpty(emp.DepartmentId) ? string.Empty : $"{emp.DepartmentId} - {emp.DepartmentName}",
+                    string.IsNullOrEmpty(emp.PositionId) ? string.Empty : $"{emp.PositionId} - {emp.PositionName}",
+                    emp.HireDate.ToString("dd/MM/yyyy"),
+                    emp.CurrentBaseSalary.ToString("N0"),
+                    emp.Status,
+                    emp.Degree ?? string.Empty
+                ])
+                {
+                    Tag = emp
+                });
             }
         }
         finally
         {
             _employee_list.EndUpdate();
+            _updating_inputs = false;
         }
+        ResetEmployeeEditor();
+        _record_label.Text = $"Đang hiển thị {_displayed_items.Count} / {_cached_items.Count} nhân viên.";
     }
 
-    // TƯ DUY: Thiết lập các trường và toán tử cho tìm kiếm nâng cao.
-    private void InitializeSearchDropdowns()
+    protected override void Dispose(bool disposing)
     {
-        // Bước 1: Nạp phép ghép, trường dữ liệu và phép so sánh.
-        _cmb_logic.Items.AddRange(["AND", "OR", "NOT"]);
-        _cmb_logic.SelectedIndex = 0;
-
-        var fields = new List<KeyValuePair<string, string>>
-        {
-            new(nameof(Employee.FullName), "Họ và tên"),
-            new(nameof(Employee.EmployeeCode), "Mã nhân viên"),
-            new(nameof(Employee.DepartmentCode), "Mã phòng ban"),
-            new(nameof(Employee.DepartmentName), "Tên phòng ban"),
-            new(nameof(Employee.PositionCode), "Mã chức vụ"),
-            new(nameof(Employee.PositionName), "Tên chức vụ"),
-            new(nameof(Employee.Gender), "Giới tính"),
-            new(nameof(Employee.HireDate), "Ngày vào làm"),
-            new(nameof(Employee.DateOfBirth), "Ngày sinh"),
-            new(nameof(Employee.CurrentBaseSalary), "Lương CB hiện hành"),
-            new(nameof(Employee.Status), "Trạng thái"),
-            new(nameof(Employee.Degree), "Bằng cấp"),
-            new(nameof(Employee.PhoneNumber), "Số điện thoại"),
-            new(nameof(Employee.Email), "Email")
-        };
-        _cmb_adv_field.DisplayMember = "Value";
-        _cmb_adv_field.ValueMember = "Key";
-        _cmb_adv_field.DataSource = fields;
-
-        _cmb_adv_op.Items.AddRange(["LIKE", "=", "<>", ">", ">=", "<", "<="]);
-        _cmb_adv_op.SelectedIndex = 0;
+        if (disposing) _advanced_search_panel.Dispose();
+        base.Dispose(disposing);
     }
 
-    // TƯ DUY: Nhận hồ sơ và điền thông tin công việc vào form.
-    private void ShowEmploymentDetails(Employee employee)
-    {
-        // Bước 1: Hiện phòng ban, chức vụ, ngày vào làm, lương và trạng thái.
-        _selected_department_id = employee.DepartmentId;
-        _selected_department_code = employee.DepartmentCode;
-        _txt_dept_display.Text = string.IsNullOrEmpty(employee.DepartmentCode)
-            ? string.Empty
-            : $"{employee.DepartmentCode} - {employee.DepartmentName}";
-
-        _selected_position_id = employee.PositionId;
-        _selected_position_code = employee.PositionCode;
-        _txt_pos_display.Text = string.IsNullOrEmpty(employee.PositionCode)
-            ? string.Empty
-            : $"{employee.PositionCode} - {employee.PositionName}";
-
-        _dtp_hire.Value = employee.HireDate < _dtp_hire.MinDate ? DateTime.Today : employee.HireDate;
-        _txt_salary.Text = employee.CurrentBaseSalary.ToString("0.##", CultureInfo.InvariantCulture);
-        _cmb_status.SelectedItem = employee.Status;
-        _cmb_degree.Text = employee.Degree ?? string.Empty;
-    }
-
-    // TƯ DUY: Đọc ô lương và trả về số đã kiểm tra.
-    private decimal ReadSalary()
-    {
-        // Bước 1: Dùng 0 cho ô trống và thử các định dạng số đang hỗ trợ.
-        string salaryText = string.IsNullOrWhiteSpace(_txt_salary.Text) ? "0" : _txt_salary.Text.Trim();
-        if (!decimal.TryParse(salaryText, NumberStyles.Number, CultureInfo.InvariantCulture, out decimal salary)
-            && !decimal.TryParse(salaryText, NumberStyles.Number, CultureInfo.CurrentCulture, out salary))
-        {
-            throw new ArgumentException("Lương cơ bản hiện hành phải là số hợp lệ.");
-        }
-
-        return salary;
-    }
-
-    // TƯ DUY: Nhận chế độ lưu và lương, trả về hồ sơ lấy từ form.
-    private Employee ReadEmployeeInput(bool isEditMode, decimal salary)
-    {
-        // Bước 1: Gắn Id khi sửa và gom các giá trị từ control.
-        return new Employee
-        {
-            Id = isEditMode ? _selected_id : 0,
-            EmployeeCode = _txt_code.Text,
-            LastName = _txt_last_name.Text,
-            FirstName = _txt_first_name.Text,
-            DateOfBirth = _dtp_dob.Value.Date,
-            Gender = _cmb_gender.SelectedItem?.ToString() ?? "Nam",
-            PhoneNumber = _txt_phone.Text,
-            Email = _txt_email.Text,
-            DepartmentId = _selected_department_id,
-            DepartmentCode = _selected_department_code,
-            PositionId = _selected_position_id,
-            PositionCode = _selected_position_code,
-            HireDate = _dtp_hire.Value.Date,
-            CurrentBaseSalary = salary,
-            Status = _cmb_status.SelectedItem?.ToString() ?? "Đang làm việc",
-            Degree = _cmb_degree.Text
-        };
-    }
-
-    // TƯ DUY: Nhận điều kiện lọc, trả về true nếu service chấp nhận.
-    private bool CheckSearchCondition(EmployeeSearchCondition condition)
-    {
-        // Bước 1: Kiểm tra cú pháp trên danh sách trống trước khi lọc thật.
-        // Kiểm tra thử điều kiện qua BUS ngay khi thêm để báo lỗi kiểu dữ liệu sớm.
-        try
-        {
-            _employee_service.SearchAdvanced(new ArrayList(), new[] { condition });
-        }
-        catch (ArgumentException ex)
-        {
-            MessageBox.Show(this, ex.Message, "Kiểm tra điều kiện lọc", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return false;
-        }
-
-        return true;
-    }
-
-    // TƯ DUY: Nhận kết quả nhập và hiển thị tối đa 15 lỗi đầu.
-    private void ShowImportErrors(EmployeeImportResult result)
-    {
-        // Bước 1: Lấy lỗi theo đúng thứ tự dịch vụ ghi nhận.
-        List<string> firstErrors = new List<string>();
-        int visibleErrorCount = Math.Min(15, result.Errors.Count);
-        for (int errorIndex = 0; errorIndex < visibleErrorCount; errorIndex++)
-        {
-            firstErrors.Add(result.Errors[errorIndex]);
-        }
-        string preview = string.Join(Environment.NewLine, firstErrors);
-        if (result.Errors.Count > 15)
-            preview += $"{Environment.NewLine}... và {result.Errors.Count - 15} lỗi khác.";
-
-        MessageBox.Show(this,
-            $"Không thể nhập dữ liệu vì phát hiện {result.Errors.Count} lỗi:\n\n{preview}",
-            "Lỗi dữ liệu nhập Excel", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-    }
-
-    // TƯ DUY: Nhận hồ sơ, trả về một dòng dùng trong danh sách.
-    private static ListViewItem CreateEmployeeListItem(Employee employee)
-    {
-        // Bước 1: Đồng bộ họ tên rồi định dạng nội dung cho từng cột.
-        employee.SynchronizeNameFields();
-        return new ListViewItem(new string[]
-        {
-            employee.EmployeeCode,
-            employee.LastName,
-            employee.FirstName,
-            employee.DateOfBirth.ToString("dd/MM/yyyy"),
-            employee.Gender,
-            employee.PhoneNumber,
-            employee.Email ?? string.Empty,
-            string.IsNullOrEmpty(employee.DepartmentCode) ? string.Empty : $"{employee.DepartmentCode} - {employee.DepartmentName}",
-            string.IsNullOrEmpty(employee.PositionCode) ? string.Empty : $"{employee.PositionCode} - {employee.PositionName}",
-            employee.HireDate.ToString("dd/MM/yyyy"),
-            employee.CurrentBaseSalary.ToString("N0"),
-            employee.Status,
-            employee.Degree ?? string.Empty
-        })
-        {
-            Tag = employee
-        };
-    }
-
-    // TƯ DUY: Nối các control tìm nhanh và lọc nâng cao với hàm xử lý.
-    private void WireSearchEvents()
-    {
-        // Bước 1: Tìm lại theo từ khóa hoặc cập nhật điều kiện khi người dùng thao tác.
-        _txt_quick_search.TextChanged += (_, _) =>
-        {
-            ArrayList filtered = _employee_service.Search(_cached_items, _txt_quick_search.Text);
-            RenderEmployees(filtered);
-        };
-
-        _btn_add_cond.Click += (_, _) => AddSearchCondition();
-        _btn_remove_cond.Click += (_, _) => RemoveSelectedCondition();
-        _btn_apply_adv.Click += (_, _) => ApplyAdvancedSearch();
-        _btn_clear_adv.Click += (_, _) => ClearAdvancedSearch();
-    }
-
-    // TƯ DUY: Nhận trường và phép lọc đã nhập, trả về điều kiện gửi cho service.
-    private static EmployeeSearchCondition CreateSearchCondition(string fieldName, string logic,
-        string comparisonOperator, string searchValue)
-    {
-        // Bước 1: Giữ từng giá trị từ form để service kiểm tra và áp dụng.
-        return new EmployeeSearchCondition
-        {
-            LogicalOperator = logic,
-            FieldName = fieldName,
-            ComparisonOperator = comparisonOperator,
-            Value = searchValue
-        };
-    }
+    private enum EmployeeAction { Add, Edit, Delete, Search }
+    private sealed record SearchOption(string Id, string Label);
 }

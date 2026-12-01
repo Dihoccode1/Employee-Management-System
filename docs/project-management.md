@@ -20,7 +20,7 @@ Các khóa ngoại ngược trong ERD gốc được bỏ: Projects không giữ
 3. Cấu hình HRM_CONNECTION_STRING như README, rồi chạy GUI.
 4. Tạo dự án trước; tiếp theo tạo chi tiết, công việc và phân công. Cần có sẵn phòng ban và nhân viên để chọn.
 
-Mỗi màn hình có Tải lại, Thêm mới, Lưu, Xóa và ô tìm kiếm. Tìm trên danh sách đang tải, không truy vấn SQL theo từng ký tự. Chọn dòng trong bảng để sửa; bấm Thêm mới để bỏ lựa chọn và nhập bản ghi mới. Sau khi lưu/xóa, dữ liệu được tải lại.
+Quản lý dự án có bốn nút Thêm/Sửa/Xóa/Tìm kiếm nâng cao để chuyển chế độ, nút đang chọn màu xanh lá. Mã DA tự hiện và chỉ đọc; SQL Server tạo mã chính thức khi lưu. Sửa/Xóa cần chọn dòng rồi bấm Lưu thay đổi/Xác nhận xóa. Tìm nâng cao dùng các ô có nhãn; khoảng ngân sách và khoảng ngày được xét cùng nhau khi ghép AND/OR/NOT trong BUS. Chi tiết dự án giữ hai bảng Main–Sub, có bốn chế độ Thêm/Sửa/Xóa/Tìm kiếm nâng cao với nút Lưu chi tiết mới/Lưu thay đổi/Xác nhận xóa riêng và mã CTDA tự tạo chỉ đọc. Công việc và Phân công dùng ActionManagementFormBase, có bốn chế độ Thêm/Sửa/Xóa/Tìm kiếm nâng cao cùng nút lưu/xác nhận riêng bên dưới; mã CVIEC/PC tự hiện và chỉ đọc. Bấm Sửa/Xóa rồi chọn dòng để nạp thông tin. Chế độ Thêm giữ mã lưu rỗng để SQL tự sinh. Bộ lọc nâng cao xử lý ArrayList tại BUS, ghép AND/OR/NOT và xét cả hai cận của từng khoảng số/ngày. Chi tiết dự án luôn lọc trong dự án đang chọn. Ô trống được bỏ qua; ngày chỉ được xét khi tích chọn. Tìm trên danh sách đang tải, không truy vấn SQL theo từng ký tự. Sau khi lưu/xóa, dữ liệu được tải lại.
 
 Ngày kết thúc thực tế của dự án và ngày hoàn thành của công việc/phân công được bỏ trống bằng cách bỏ dấu chọn ở ô ngày. Hạn hoàn thành phải từ ngày bắt đầu trở đi. Ngày hoàn thành thực tế có thể sau hạn để ghi nhận trễ hạn. Không tự thay đổi trạng thái khi nhập ngày hoặc tiến độ.
 
@@ -32,7 +32,7 @@ Ví dụ với Chi tiết dự án:
 
 1. DAO/ProjectDetail.cs: các thuộc tính chứa dữ liệu. Allowance là phụ cấp, Bonus là thưởng, CompletionPercentage là tiến độ.
 2. DAO/ProjectDetailDao.cs: đọc/ghi bảng ProjectDetails bằng SQL có tham số. IProjectDetailDao mô tả các hàm DAO phải có.
-3. BUS/ProjectDetailService.cs: kiểm tra dữ liệu rồi gọi DAO. SaveAsync thêm mới khi Id = 0, cập nhật khi Id > 0.
+3. BUS/ProjectDetailService.cs: kiểm tra dữ liệu rồi gọi DAO. SaveAsync thêm mới khi Id rỗng; mã như CTDA001 xác định bản ghi cần cập nhật.
 4. GUI/ProjectDetailForm.cs: tạo ô nhập, lấy dữ liệu từ các ô và gọi BUS.
 
 Luồng khi bấm Lưu:
@@ -77,6 +77,15 @@ dotnet run --project tests/ProjectManagement.Tests -- --sql
 ```
 
 Nếu instance đã có, dùng SqlLocalDB start CodexEMSProjectTests. Bộ test tạo database với tên EMS_ProjectTests_ kèm GUID và tự xóa khi xong; không đọc HRM_CONNECTION_STRING của ứng dụng.
+
+Nếu máy dùng SQL Server thay cho LocalDB, chọn instance kiểm thử bằng biến riêng:
+
+```powershell
+$env:HRM_TEST_SQL_SERVER = '.\SQL0405'
+dotnet run --project tests/ProjectManagement.Tests -- --sql
+```
+
+Bộ test tạo database riêng trên instance này, chạy các script đến migration 09 và kiểm tra CRUD/khóa ngoại trước khi tự dọn database thử.
 
 Test SQL chạy cả bốn script, kiểm tra khả năng chạy lại script 03/04, thêm/sửa/xóa cả bốn bảng, dữ liệu tiếng Việt có dấu nháy, ngày có thể trống, tiền có phần lẻ, khóa ngoại, chặn xóa cha, bản ghi đã bị xóa, ràng buộc SQL và việc không tự tính lại giá trị ở cấp cha.
 
