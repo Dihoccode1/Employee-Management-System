@@ -8,10 +8,10 @@ public sealed class StatisticsDao(MyConnection connection_factory)
         cancellation_token.ThrowIfCancellationRequested();
         StatisticsSourceData source = report_type switch
         {
-            "PAYROLL" => new() { Payroll = await new PayrollDao(connection_factory).GetAllAsync() },
+            "PAYROLL" => new() { Payroll = await new BangLuongDAO(connection_factory).DocDanhSachAsync() },
             "PAYROLL_DEPARTMENT" => new()
             {
-                Payroll = await new PayrollDao(connection_factory).GetAllAsync(),
+                Payroll = await new BangLuongDAO(connection_factory).DocDanhSachAsync(),
                 Employees = await new EmployeeDao(connection_factory).GetAllAsync(cancellation_token)
             },
             "EMPLOYEES" => new() { Employees = await new EmployeeDao(connection_factory).GetAllAsync(cancellation_token) },

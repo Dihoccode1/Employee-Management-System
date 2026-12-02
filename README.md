@@ -21,7 +21,7 @@ GUI/
 BUS/
   BUS.csproj
   EmployeeService.cs
-  PayrollService.cs
+  BangLuongBUS.cs
   ServiceFactory.cs
   SalaryValidation.cs
   EmployeeExcelService.cs
@@ -31,7 +31,7 @@ DAO/
   Employee.cs                      # Model: dữ liệu của nhân viên
   EmployeeDao.cs                   # Truy vấn nhân viên
   Payroll.cs
-  PayrollDao.cs
+  BangLuongDAO.cs
   MyConnection.cs
   SqlParameterHelper.cs
   ...                              # Model, DAO, interface và helper

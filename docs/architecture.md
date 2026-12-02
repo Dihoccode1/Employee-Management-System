@@ -50,11 +50,11 @@ Mỗi thực thể có ba file xử lý chính và một model. Các đường d
 | SalaryInformation/AttendanceStatuses | GUI/AttendanceStatusForm.cs | BUS/AttendanceStatusService.cs | DAO/AttendanceStatusDao.cs | DAO/AttendanceStatusInfo.cs |
 | SalaryInformation/Attendance | GUI/AttendanceForm.cs | BUS/AttendanceService.cs | DAO/AttendanceDao.cs | DAO/Attendance.cs |
 | SalaryInformation/MonthlyAttendance | GUI/MonthlyAttendanceForm.cs | BUS/MonthlyAttendanceService.cs | DAO/MonthlyAttendanceDao.cs | DAO/MonthlyAttendance.cs |
-| SalaryInformation/Payroll | GUI/PayrollForm.cs | BUS/PayrollService.cs | DAO/PayrollDao.cs | DAO/Payroll.cs |
+| SalaryInformation/Payroll | GUI/PayrollForm.cs | BUS/BangLuongBUS.cs | DAO/BangLuongDAO.cs | DAO/Payroll.cs |
 | SalaryInformation/SeniorityAllowanceRules | GUI/SeniorityAllowanceRuleForm.cs | BUS/SeniorityAllowanceRuleService.cs | DAO/SeniorityAllowanceRuleDao.cs | DAO/SeniorityAllowanceRule.cs |
-| SalaryInformation/EmployeeSeniorityAllowances | GUI/EmployeeSeniorityAllowanceForm.cs | BUS/EmployeeSeniorityAllowanceService.cs | DAO/EmployeeSeniorityAllowanceDao.cs | DAO/EmployeeSeniorityAllowance.cs |
+| SalaryInformation/EmployeeSeniorityAllowances | GUI/EmployeeSeniorityAllowanceForm.cs | BUS/PhuCapNhanVienBUS.cs | DAO/PhuCapNhanVienDAO.cs | DAO/EmployeeSeniorityAllowance.cs |
 | SalaryInformation/RewardRules | GUI/RewardRuleForm.cs | BUS/RewardRuleService.cs | DAO/RewardRuleDao.cs | DAO/RewardRule.cs |
-| SalaryInformation/EmployeeRewards | GUI/EmployeeRewardForm.cs | BUS/EmployeeRewardService.cs | DAO/EmployeeRewardDao.cs | DAO/EmployeeReward.cs |
+| SalaryInformation/EmployeeRewards | GUI/EmployeeRewardForm.cs | BUS/KhenThuongNhanVienBUS.cs | DAO/KhenThuongNhanVienDAO.cs | DAO/EmployeeReward.cs |
 | Settings | GUI/SystemParameterForm.cs | BUS/SystemParameterService.cs | DAO/SystemParameterDao.cs | DAO/SystemParameter.cs |
 
 ## Trách nhiệm
@@ -62,7 +62,7 @@ Mỗi thực thể có ba file xử lý chính và một model. Các đường d
 - GUI: các form thực thể, MainForm, form tra cứu, control dùng chung và Program.cs.
 - BUS: kiểm tra dữ liệu, xử lý nghiệp vụ, tìm kiếm trên ArrayList, tính công/lương, Excel/PDF và thống kê. ServiceFactory tạo các service và DAO bằng cùng cấu hình kết nối.
 - DAO: các model dữ liệu, lớp truy cập SQL, interface DAO, truy vấn hỗ trợ và MyConnection.cs. Mỗi truy vấn mở và giải phóng kết nối, truyền dữ liệu đầu vào qua tham số SQL.
-- Web: một trang bảng lương tại Pages/Payroll.cshtml; PayrollModel xử lý GET/POST trong Payroll.cshtml.cs và gọi cùng PayrollService với WinForms. Pages/Shared chứa layout và partial, wwwroot chỉ chứa CSS/JS hỗ trợ giao diện.
+- Web: một trang bảng lương tại Pages/Payroll.cshtml; PayrollModel xử lý GET/POST trong Payroll.cshtml.cs và gọi cùng BangLuongBUS với WinForms. Pages/Shared chứa layout và partial, wwwroot chỉ chứa CSS/JS hỗ trợ giao diện.
 
 Namespace chính là GUI, BUS, DAO. Web dùng các namespace Web.Pages, Web.Controllers, Web.Configuration, Web.Extensions và Web.Models.
 

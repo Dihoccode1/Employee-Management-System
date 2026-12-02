@@ -5,7 +5,7 @@ namespace GUI;
 
 internal sealed class PayrollForm : SalaryFormBase<Payroll>
 {
-    private readonly PayrollService _service;
+    private readonly BangLuongBUS _service;
     private readonly ComboBox _monthly_attendance = ChoiceBox();
     private readonly NumericUpDown _position_allowance = NumberBox(MaximumMoney);
     private readonly NumericUpDown _penalty = NumberBox(MaximumMoney);
@@ -22,7 +22,7 @@ internal sealed class PayrollForm : SalaryFormBase<Payroll>
     private readonly TextBox _project_allowance = OutputBox();
     private readonly TextBox _net_salary = OutputBox();
 
-    public PayrollForm(PayrollService service)
+    public PayrollForm(BangLuongBUS service)
         : base("Bảng lương", "Lương thực nhận",
             item => $"{item.Id} {item.EmployeeName} {item.SalaryMonth:00}/{item.SalaryYear} {item.Status}", item => item.NetSalary)
     {
@@ -128,8 +128,9 @@ internal sealed class PayrollForm : SalaryFormBase<Payroll>
         _net_salary.Text = item.NetSalary.ToString("N2");
     }
 
-    protected override Task<string> SaveRecordAsync() => _service.LuuAsync(
-        _selected_id, ChoiceId(_monthly_attendance), _position_allowance.Value, _penalty.Value, _status.Text);
+    protected override Task<string> SaveRecordAsync() => string.IsNullOrEmpty(_selected_id)
+        ? _service.ThemAsync(ChoiceId(_monthly_attendance), _position_allowance.Value, _penalty.Value, _status.Text)
+        : _service.SuaAsync(_selected_id, ChoiceId(_monthly_attendance), _position_allowance.Value, _penalty.Value, _status.Text);
 
     protected override Task DeleteRecordAsync() => _service.XoaAsync(_selected_id);
 }

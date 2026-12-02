@@ -11,7 +11,7 @@ builder.Services.AddControllers();
 builder.Services.AddRazorPages();
 // Đăng ký dịch vụ tạo phản hồi lỗi Problem Details theo dạng JSON chuẩn để middleware xử lý lỗi có thể sử dụng.
 builder.Services.AddProblemDetails();
-// Gọi hàm mở rộng của dự án để đọc cấu hình kết nối và đăng ký EmployeeService, PayrollService cùng DatabaseSettings.
+// Gọi hàm mở rộng của dự án để đọc cấu hình kết nối và đăng ký EmployeeService, BangLuongBUS cùng DatabaseSettings.
 builder.Services.AddBusinessServices(builder.Configuration);
 
 // Hoàn tất cấu hình DI và tạo đối tượng ứng dụng để sắp xếp middleware xử lý các yêu cầu HTTP.

@@ -21,12 +21,12 @@ public sealed class PayrollController : ControllerBase
 // Mở khối lệnh cho phần vừa khai báo: Định nghĩa controller không cho kế thừa thêm; ControllerBase cung cấp Ok, Problem, NoContent và các kết quả HTTP.
 {
     // Giữ tham chiếu service bảng lương được DI cấp; readonly ngăn gán lại tham chiếu sau khi khởi tạo controller.
-    private readonly PayrollService _payroll_service;
+    private readonly BangLuongBUS _payroll_service;
     // Giữ cấu hình kết nối dùng để trả lỗi 503 khi máy chạy API chưa được thiết lập chuỗi kết nối.
     private readonly DatabaseSettings _database;
 
     // Constructor nhận các phụ thuộc từ DI; không tạo service hoặc chuỗi kết nối thủ công cho từng action.
-    public PayrollController(PayrollService payroll_service, DatabaseSettings database)
+    public PayrollController(BangLuongBUS payroll_service, DatabaseSettings database)
     // Mở khối lệnh cho phần vừa khai báo: Constructor nhận các phụ thuộc từ DI; không tạo service hoặc chuỗi kết nối thủ công cho từng action.
     {
         // Gán service được DI truyền vào để các action dùng chung trong vòng đời controller của yêu cầu hiện tại.
@@ -84,8 +84,8 @@ public sealed class PayrollController : ControllerBase
         return ExecuteAsync(async () =>
         // Mở khối lệnh cho phần vừa khai báo: Truyền một hàm bất đồng bộ cho ExecuteAsync để kiểm tra cấu hình và chuyển lỗi nghiệp vụ thành phản hồi HTTP.
         {
-            // Gửi mã rỗng để BUS hiểu là thêm mới; chờ DAO INSERT và trả lại mã BL... thực tế do SQL Server sinh.
-            string saved_id = await _payroll_service.LuuAsync(string.Empty, request.MonthlyAttendanceId,
+            // Gọi hàm Thêm của BUS; chờ DAO INSERT và trả mã BL... do SQL Server sinh.
+            string saved_id = await _payroll_service.ThemAsync(request.MonthlyAttendanceId,
                 // Hoàn tất đối số lưu gồm phụ cấp chức vụ, tiền phạt và trạng thái; BUS tính lại tiền trước khi ghi.
                 request.PositionAllowance, request.Penalty, request.Status);
             // Trả HTTP 201 và JSON chứa id vừa tạo; action này không tạo thêm header Location.
@@ -105,8 +105,8 @@ public sealed class PayrollController : ControllerBase
         return ExecuteAsync(async () =>
         // Mở khối lệnh cho phần vừa khai báo: Truyền một hàm bất đồng bộ cho ExecuteAsync để kiểm tra cấu hình và chuyển lỗi nghiệp vụ thành phản hồi HTTP.
         {
-            // Giữ mã hiện có khi gọi SaveAsync để BUS cập nhật bảng lương, thay vì tạo một mã mới.
-            string saved_id = await _payroll_service.LuuAsync(id, request.MonthlyAttendanceId,
+            // Gọi hàm Sửa với mã hiện có để BUS cập nhật đúng bảng lương.
+            string saved_id = await _payroll_service.SuaAsync(id, request.MonthlyAttendanceId,
                 // Hoàn tất đối số lưu gồm phụ cấp chức vụ, tiền phạt và trạng thái; BUS tính lại tiền trước khi ghi.
                 request.PositionAllowance, request.Penalty, request.Status);
             // Trả HTTP 200 cùng mã bản ghi đã lưu để trình duyệt giữ đúng trạng thái chỉnh sửa.

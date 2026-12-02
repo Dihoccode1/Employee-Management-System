@@ -63,10 +63,10 @@ public static class ServiceFactory
     }
 
     // Khởi tạo BUS Payroll và các DAO bằng MyConnection.
-    public static PayrollService CreatePayrollService(string connection_string)
+    public static BangLuongBUS CreatePayrollService(string connection_string)
     {
         var connection_factory = new MyConnection(connection_string);
-        return new(new PayrollDao(connection_factory), new MonthlyAttendanceDao(connection_factory), new PayrollInputsDao(connection_factory));
+        return new(new BangLuongDAO(connection_factory), new MonthlyAttendanceDao(connection_factory), new PayrollInputsDao(connection_factory));
     }
 
     // Khởi tạo BUS SeniorityAllowanceRule và các DAO bằng MyConnection.
@@ -77,10 +77,10 @@ public static class ServiceFactory
     }
 
     // Khởi tạo BUS EmployeeSeniorityAllowance và các DAO bằng MyConnection.
-    public static EmployeeSeniorityAllowanceService CreateEmployeeSeniorityAllowanceService(string connection_string)
+    public static PhuCapNhanVienBUS CreateEmployeeSeniorityAllowanceService(string connection_string)
     {
         var connection_factory = new MyConnection(connection_string);
-        return new(new EmployeeSeniorityAllowanceDao(connection_factory), new SeniorityAllowanceRuleDao(connection_factory), new PayrollInputsDao(connection_factory));
+        return new(new PhuCapNhanVienDAO(connection_factory), new SeniorityAllowanceRuleDao(connection_factory), new PayrollInputsDao(connection_factory));
     }
 
     // Khởi tạo BUS RewardRule và các DAO bằng MyConnection.
@@ -91,10 +91,10 @@ public static class ServiceFactory
     }
 
     // Khởi tạo BUS EmployeeReward và các DAO bằng MyConnection.
-    public static EmployeeRewardService CreateEmployeeRewardService(string connection_string)
+    public static KhenThuongNhanVienBUS CreateEmployeeRewardService(string connection_string)
     {
         var connection_factory = new MyConnection(connection_string);
-        return new(new EmployeeRewardDao(connection_factory), new RewardRuleDao(connection_factory), new PayrollInputsDao(connection_factory));
+        return new(new KhenThuongNhanVienDAO(connection_factory), new RewardRuleDao(connection_factory), new PayrollInputsDao(connection_factory));
     }
 
     // GUI chỉ gọi factory; việc tạo DAO được giữ trong BUS.
