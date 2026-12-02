@@ -28,7 +28,7 @@ public static class ServiceCollectionExtensions
         services.AddSingleton(settings);
         // Đăng ký EmployeeService theo mỗi scope HTTP; ServiceFactory nối BUS với DAO/MyConnection bằng chuỗi kết nối đã chọn.
         services.AddScoped(_ => ServiceFactory.CreateEmployeeService(settings.ConnectionString ?? string.Empty));
-        // Đăng ký PayrollService theo scope; các DAO của nghiệp vụ lương dùng cùng cấu hình SQL Server.
+        // Đăng ký BangLuongBUS theo scope; các DAO của nghiệp vụ lương dùng cùng cấu hình SQL Server.
         services.AddScoped(_ => ServiceFactory.CreatePayrollService(settings.ConnectionString ?? string.Empty));
         // Trả lại bộ đăng ký phụ thuộc sau khi thêm các service; không trả về dữ liệu nghiệp vụ.
         return services;

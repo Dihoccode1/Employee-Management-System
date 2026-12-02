@@ -12,7 +12,7 @@ namespace Web.Pages;
 
 // Lớp giao diện Web: nhận GET/POST rồi gọi BUS; không viết SQL hoặc công thức lương ở đây.
 public sealed class PayrollModel(
-    PayrollService payroll_service,
+    BangLuongBUS payroll_service,
     DatabaseSettings database,
     ILogger<PayrollModel> logger) : PageModel
 {
@@ -72,7 +72,7 @@ public sealed class PayrollModel(
             ShowSelectedRecord();
     }
 
-    // Tính thử bằng đúng PayrollService mà WinForms đang sử dụng; chưa lưu vào SQL Server.
+    // Tính thử bằng đúng BangLuongBUS mà WinForms đang sử dụng; chưa lưu vào SQL Server.
     public async Task<IActionResult> OnPostPreviewAsync()
     {
         if (!await LoadPageDataAsync() || !ModelState.IsValid || !ValidateEditorMode())
@@ -99,8 +99,10 @@ public sealed class PayrollModel(
 
         try
         {
-            string saved_id = await payroll_service.LuuAsync(selected_id ?? string.Empty,
-                input.MonthlyAttendanceId, input.PositionAllowance, input.Penalty, input.Status);
+            string saved_id = mode == "add"
+                ? await payroll_service.ThemAsync(input.MonthlyAttendanceId, input.PositionAllowance, input.Penalty, input.Status)
+                : await payroll_service.SuaAsync(selected_id ?? string.Empty,
+                    input.MonthlyAttendanceId, input.PositionAllowance, input.Penalty, input.Status);
             TempData["SuccessMessage"] = $"Đã lưu bảng lương mã {saved_id}.";
             // POST/Redirect/GET: F5 sau khi lưu chỉ tải lại GET, tránh gửi lại lệnh thêm.
             return RedirectToPage("/Payroll", mode == "add" ? GetRouteValues() : GetRouteValues(saved_id));

@@ -314,11 +314,11 @@ internal static class SqlIntegration
                 MinimumWorkDays = 10.25m, RewardConditions = "Điều kiện", RewardAmount = 500000.25m, EffectiveDate = new DateTime(2031, 1, 1) }));
         var allowances = ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection_string);
         string allowance_id = await SaveWithPreviewAsync("PCNV", allowances.XemMaTiepTheoAsync,
-            () => allowances.LuuAsync(new EmployeeSeniorityAllowance { EmployeeId = employee_id, AllowanceRuleId = allowance_rule_id,
+            () => allowances.ThemAsync(new EmployeeSeniorityAllowance { EmployeeId = employee_id, AllowanceRuleId = allowance_rule_id,
                 AllowanceAmount = 200000.25m, StartDate = new DateTime(2031, 1, 1), EndDate = new DateTime(2031, 1, 31), Reason = "Kiểm thử", PaymentStatus = "Chờ chi trả" }));
         var rewards = ServiceFactory.CreateEmployeeRewardService(connection_string);
         string reward_id = await SaveWithPreviewAsync("KT", rewards.XemMaTiepTheoAsync,
-            () => rewards.LuuAsync(new EmployeeReward { EmployeeId = employee_id, RewardRuleId = reward_rule_id,
+            () => rewards.ThemAsync(new EmployeeReward { EmployeeId = employee_id, RewardRuleId = reward_rule_id,
                 RewardAmount = 500000.25m, RewardDate = new DateTime(2031, 1, 14), Reason = "Kiểm thử", PaymentStatus = "Chờ chi trả" }));
         Program.Assert((await allowances.LayDanhSachAsync()).Single(item => item.Id == allowance_id).AllowanceAmount == 200000.25m
             && (await rewards.LayDanhSachAsync()).Single(item => item.Id == reward_id).RewardAmount == 500000.25m, "Employee allowance/reward preserve decimal amounts.");
@@ -333,7 +333,7 @@ internal static class SqlIntegration
         Program.Assert(calculated.BaseSalary == 6000000 && calculated.NetSalary == 3400000,
             "Payroll uses the employee's current salary without requiring a contract.");
         string payroll_id = await SaveWithPreviewAsync("BL", payrolls.XemMaTiepTheoAsync,
-            () => payrolls.LuuAsync("", monthly_id, 500000, 100000, "Chờ chi trả"));
+            () => payrolls.ThemAsync(monthly_id, 500000, 100000, "Chờ chi trả"));
         Program.Assert((await payrolls.LayDanhSachAsync()).Single(item => item.Id == payroll_id).NetSalary == 3400000,
             "Payroll without a contract can be saved and reloaded.");
         await payrolls.XoaAsync(payroll_id);

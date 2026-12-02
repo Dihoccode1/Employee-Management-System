@@ -5,7 +5,7 @@ namespace GUI;
 
 internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSeniorityAllowance>
 {
-    private readonly EmployeeSeniorityAllowanceService _service;
+    private readonly PhuCapNhanVienBUS _service;
     private readonly TextBox _employee_name = OutputBox();
     private readonly ComboBox _rule = ChoiceBox();
     private readonly ComboBox _project = ChoiceBox();
@@ -16,7 +16,7 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
     private readonly TextBox _payment_status = TextBoxFor(50);
     private string _employee_id = string.Empty;
 
-    public EmployeeSeniorityAllowanceForm(EmployeeSeniorityAllowanceService service, EmployeeService employee_service)
+    public EmployeeSeniorityAllowanceForm(PhuCapNhanVienBUS service, EmployeeService employee_service)
         : base("Phụ cấp thâm niên nhân viên", "Số tiền phụ cấp",
             item => $"{item.Id} {item.EmployeeName} {item.RuleName} {item.ProjectName} {item.PaymentStatus}", item => item.AllowanceAmount)
     {
@@ -84,7 +84,7 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
     protected override Task<string> SaveRecordAsync()
     {
         string project_id = ChoiceId(_project);
-        return _service.LuuAsync(new EmployeeSeniorityAllowance
+        var phu_cap = new EmployeeSeniorityAllowance
         {
             Id = _selected_id,
             EmployeeId = _employee_id,
@@ -95,7 +95,8 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
             EndDate = OptionalDate(_end_date),
             Reason = _reason.Text,
             PaymentStatus = _payment_status.Text
-        });
+        };
+        return string.IsNullOrEmpty(_selected_id) ? _service.ThemAsync(phu_cap) : _service.SuaAsync(phu_cap);
     }
 
     protected override Task DeleteRecordAsync() => _service.XoaAsync(_selected_id);

@@ -9,7 +9,7 @@
 | 3. Form main–sub, hai ListView, quan hệ 1–n | GUI/ProjectDetailForm.cs, GUI/AttendanceForm.cs | Dùng quan hệ dự án → chi tiết dự án và trạng thái → chấm công; chức năng hợp đồng đã bỏ theo yêu cầu |
 | 4. Nút ... tìm kiếm, chọn dữ liệu điền form qua static | Các file LookupForm.cs và LookupSelectionStore.cs trong GUI | Đã có thư mục; chưa có form/lớp chọn dữ liệu |
 | 5. Tính duy nhất của dữ liệu | BUS và ràng buộc SQL Server | Đã có UNIQUE cho một số mã; cần bổ sung kiểm tra và thông báo nghiệp vụ |
-| 6. Dữ liệu thay đổi khi phát sinh nghiệp vụ | BUS/AttendanceService.cs, BUS/PayrollService.cs; DAO tương ứng | Cần thống nhất nghiệp vụ và transaction cho các thao tác liên quan nhiều bảng |
+| 6. Dữ liệu thay đổi khi phát sinh nghiệp vụ | BUS/AttendanceService.cs, BUS/BangLuongBUS.cs; DAO tương ứng | Cần thống nhất nghiệp vụ và transaction cho các thao tác liên quan nhiều bảng |
 | 7. Trường không cho nhập | GUI và BUS | ProjectManagement không cho nhập mã tự tăng; lương thực nhận thuộc module lương chưa triển khai |
 | 8. Tìm kiếm nâng cao | Form của module và BUS tương ứng | Cần AND, OR, NOT, >, >=, <, <=, <> trên một/nhiều trường; xử lý ArrayList trong BUS |
 | 9. Table tham số | SystemParameterForm, SystemParameterService, SystemParameterDao, model SystemParameter; database | Đã có thư mục; cần thiết kế bảng và quy tắc, ví dụ số giờ làm chuẩn hoặc mức phụ cấp |
