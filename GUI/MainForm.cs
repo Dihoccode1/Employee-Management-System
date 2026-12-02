@@ -77,7 +77,8 @@ public partial class MainForm : Form
             Dock = DockStyle.Fill,
             ColumnCount = 1,
             RowCount = 2,
-            BackColor = Color.FromArgb(36, 54, 71)
+            BackColor = Color.FromArgb(36, 54, 71),
+            Margin = Padding.Empty
         };
         dash_layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 128));
         dash_layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -143,25 +144,27 @@ public partial class MainForm : Form
     // TƯ DUY: Nhận danh sách màn hình, trả về lưới chứa nút mở từng chức năng.
     private TableLayoutPanel BuildDashboardTiles(List<ScreenModule> modules)
     {
-        // Bước 1: Xếp các nút theo hàng và cột, gắn sự kiện mở form tương ứng.
+        // Năm cột chia đều: 10 chức năng thành hai hàng kín, không còn hai ô trống bên phải.
+        const int column_count = 5;
+        int row_count = Math.Max(1, (modules.Count + column_count - 1) / column_count);
         var tiles = new TableLayoutPanel
         {
             Dock = DockStyle.Fill,
-            ColumnCount = 6,
-            RowCount = 2,
+            ColumnCount = column_count,
+            RowCount = row_count,
             Padding = new Padding(22, 24, 22, 24),
             Margin = Padding.Empty
         };
         for (int column = 0; column < tiles.ColumnCount; column++)
             tiles.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / tiles.ColumnCount));
         for (int row = 0; row < tiles.RowCount; row++)
-            tiles.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+            tiles.RowStyles.Add(new RowStyle(SizeType.Percent, 100f / row_count));
 
         for (int i = 0; i < modules.Count; i++)
         {
             ScreenModule mod = modules[i];
-            int col = i % 6;
-            int row = i / 6;
+            int col = i % column_count;
+            int row = i / column_count;
             var tile = new ManagementMenuTile(mod.TileLabel, mod.Glyph, mod.Accent);
             tile.Click += (_, _) => OpenModuleInWorkspace(mod, null);
             tiles.Controls.Add(tile, col, row);

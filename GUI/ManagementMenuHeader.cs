@@ -13,6 +13,8 @@ internal sealed class ManagementMenuHeader : Panel
         Dock = DockStyle.Fill;
         Margin = Padding.Empty;
         DoubleBuffered = true;
+        // Vẽ lại toàn bộ tiêu đề khi đổi kích thước để chữ và đường cong không để lại nét cũ.
+        ResizeRedraw = true;
         AccessibleName = "Hệ thống quản lý nhân sự";
     }
 
