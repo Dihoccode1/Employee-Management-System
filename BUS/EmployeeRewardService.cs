@@ -3,46 +3,74 @@ using static BUS.SalaryValidation;
 
 namespace BUS;
 
-// BUS chỉ xử lý nghiệp vụ của EmployeeReward; DAO chịu trách nhiệm SQL.
+// BUS khen thưởng nhân viên: kiểm tra thông tin thưởng rồi gọi DAO đọc/ghi dữ liệu.
+// Async là hàm bất đồng bộ; await chờ kết quả mà không chặn luồng giao diện.
 public sealed class EmployeeRewardService
 {
-    private readonly EmployeeRewardDao _reward_dao;
-    private readonly RewardRuleDao _reward_rule_dao;
-    private readonly PayrollInputsDao _inputs_dao;
+    private readonly EmployeeRewardDao _dao_khen_thuong;
+    private readonly RewardRuleDao _dao_quy_dinh;
+    private readonly PayrollInputsDao _dao_du_lieu_luong;
 
-    public EmployeeRewardService(EmployeeRewardDao reward_dao, RewardRuleDao reward_rule_dao, PayrollInputsDao inputs_dao)
+    // Nhận DAO từ ServiceFactory; BUS dùng DAO để truy cập dữ liệu, không viết SQL tại đây.
+    public EmployeeRewardService(EmployeeRewardDao dao_khen_thuong,
+        RewardRuleDao dao_quy_dinh, PayrollInputsDao dao_du_lieu_luong)
     {
-        _reward_dao = reward_dao;
-        _reward_rule_dao = reward_rule_dao;
-        _inputs_dao = inputs_dao;
+        _dao_khen_thuong = dao_khen_thuong;
+        _dao_quy_dinh = dao_quy_dinh;
+        _dao_du_lieu_luong = dao_du_lieu_luong;
     }
 
-    public Task<List<EmployeeReward>> GetAllAsync() => _reward_dao.GetAllAsync();
-
-    public Task<string> GetNextIdPreviewAsync() => _reward_dao.GetNextIdPreviewAsync();
-
-    public Task<List<RewardRule>> GetRewardRulesAsync() => _reward_rule_dao.GetAllAsync();
-
-    public Task<List<Lookup>> GetProjectsAsync() => _inputs_dao.GetProjectsAsync();
-
-    public async Task<string> SaveAsync(EmployeeReward item)
+    // HÀM 1 (GetAllAsync): không nhận đầu vào; trả danh sách các khoản thưởng nhân viên.
+    public Task<List<EmployeeReward>> LayDanhSachAsync()
     {
-        RecordId(item.Id);
-        PositiveId(item.EmployeeId, "nhân viên");
-        PositiveId(item.RewardRuleId, "quy định thưởng");
-        Number(item.RewardAmount, "Số tiền thưởng", MaximumMoney);
-        var rules = await _reward_rule_dao.GetAllAsync();
-        var rule = rules.SingleOrDefault(rule => rule.Id == item.RewardRuleId)
+        return _dao_khen_thuong.GetAllAsync();
+    }
+
+    // HÀM 2 (GetNextIdPreviewAsync): xem trước mã KT kế tiếp; SQL Server cấp mã khi lưu.
+    public Task<string> XemMaTiepTheoAsync()
+    {
+        return _dao_khen_thuong.GetNextIdPreviewAsync();
+    }
+
+    // HÀM 3 (GetRewardRulesAsync): lấy danh sách quy định để điền vào ô chọn quy định thưởng.
+    public Task<List<RewardRule>> LayQuyDinhThuongAsync()
+    {
+        return _dao_quy_dinh.GetAllAsync();
+    }
+
+    // HÀM 4 (GetProjectsAsync): lấy mã/tên dự án, dùng khi lập khoản thưởng gắn với dự án.
+    public Task<List<Lookup>> LayDanhSachDuAnAsync()
+    {
+        return _dao_du_lieu_luong.GetProjectsAsync();
+    }
+
+    // Hàm nghiệp vụ bổ sung: nhận khoản thưởng; kiểm tra, lưu và trả mã bản ghi.
+    public async Task<string> LuuAsync(EmployeeReward khen_thuong)
+    {
+        // Mã bản ghi có thể rỗng khi thêm; nhân viên, quy định và số tiền phải hợp lệ.
+        RecordId(khen_thuong.Id);
+        PositiveId(khen_thuong.EmployeeId, "nhân viên");
+        PositiveId(khen_thuong.RewardRuleId, "quy định thưởng");
+        Number(khen_thuong.RewardAmount, "Số tiền thưởng", MaximumMoney);
+        // Tìm quy định có mã đang chọn; nếu đã bị xóa thì dừng và báo lỗi.
+        var danh_sach_quy_dinh = await _dao_quy_dinh.GetAllAsync();
+        var quy_dinh = danh_sach_quy_dinh.SingleOrDefault(quy_dinh => quy_dinh.Id == khen_thuong.RewardRuleId)
             ?? throw new InvalidOperationException("Quy định thưởng không còn tồn tại.");
-        if (item.RewardDate.Date < rule.EffectiveDate.Date)
+        // Không cho thưởng trước ngày quy định bắt đầu có hiệu lực.
+        if (khen_thuong.RewardDate.Date < quy_dinh.EffectiveDate.Date)
             throw new ArgumentException("Ngày thưởng phải từ ngày áp dụng quy định trở đi.");
 
-        return await _reward_dao.SaveAsync(item with
+        // Làm sạch lý do, trạng thái rồi gửi bản sao cho DAO lưu vào SQL Server.
+        return await _dao_khen_thuong.SaveAsync(khen_thuong with
         {
-            Reason = CleanText(item.Reason, "Lý do", 500),
-            PaymentStatus = CleanText(item.PaymentStatus, "Trạng thái chi trả", 50, true)
+            Reason = CleanText(khen_thuong.Reason, "Lý do", 500),
+            PaymentStatus = CleanText(khen_thuong.PaymentStatus, "Trạng thái chi trả", 50, true)
         });
     }
 
-    public Task DeleteAsync(string id) => _reward_dao.DeleteAsync(PositiveId(id, "khoản thưởng"));
+    // HÀM 5 (DeleteAsync): kiểm tra mã khoản thưởng không trống rồi gọi DAO xóa.
+    public Task XoaAsync(string ma_khen_thuong)
+    {
+        return _dao_khen_thuong.DeleteAsync(PositiveId(ma_khen_thuong, "khoản thưởng"));
+    }
 }

@@ -1,0 +1,53 @@
+GHI CHÚ TỪNG DÒNG CẤU HÌNH WEB
+
+Các file .json chạy ứng dụng được giữ đúng JSON chuẩn. Phần giải thích được đặt
+ở tài liệu này để không đưa cú pháp ghi chú vào dữ liệu cấu hình.
+
+1. Web/appsettings.json
+01  {                                     Mở đối tượng cấu hình gốc.
+02    "ConnectionStrings": {               Mở nhóm các chuỗi kết nối; .NET đọc được bằng GetConnectionString.
+03      "HumanResourceManagement": ""      Tên kết nối mà AddBusinessServices tìm; giá trị rỗng chưa cung cấp kết nối SQL.
+04    },                                  Đóng nhóm ConnectionStrings, dấu phẩy chuyển sang cấu hình kế tiếp.
+05    "Logging": {                         Mở nhóm cấu hình ghi log của ứng dụng.
+06      "LogLevel": {                     Đặt mức log tối thiểu theo từng nhóm nguồn phát log.
+07        "Default": "Information",       Nhóm không có cấu hình riêng ghi từ Information trở lên.
+08        "Microsoft.AspNetCore": "Warning" Các nhóm ASP.NET Core chỉ ghi Warning, Error, Critical.
+09      }                                 Đóng nhóm LogLevel.
+10    },                                  Đóng Logging; dấu phẩy cho biết vẫn còn cấu hình ở đối tượng gốc.
+11    "AllowedHosts": "*"                 Cho phép mọi Host header theo host filtering; địa chỉ/cổng lắng nghe được cấu hình riêng.
+12  }                                     Đóng đối tượng cấu hình gốc.
+
+Luồng lấy kết nối trong Web/Extensions/ServiceCollectionExtensions.cs:
+- Đọc khóa HRM_CONNECTION_STRING trước (thường được cung cấp bằng biến môi trường).
+- Nếu giá trị đó là null, đọc ConnectionStrings:HumanResourceManagement.
+- Biến môi trường ConnectionStrings__HumanResourceManagement ánh xạ tới khóa có dấu :.
+- Toán tử ?? chỉ thay thế null; một HRM_CONNECTION_STRING đã đặt thành chuỗi rỗng
+  không tự chuyển sang chuỗi kết nối dự phòng.
+- IsConfigured chỉ kiểm tra chuỗi có nội dung, không thử đăng nhập SQL Server.
+- ServiceFactory tạo BUS/DAO; MyConnection trong DAO mới tạo các SqlConnection
+  khi xử lý nghiệp vụ. Trình duyệt gửi GET/POST đến Razor Pages; PageModel gọi BUS.
+  Các Controller API vẫn phục vụ request JSON riêng, dùng chung BUS/DAO.
+
+2. Web/Properties/launchSettings.json
+01  {                                     Mở đối tượng chứa cấu hình khởi chạy local.
+02    "$schema": "http://json.schemastore.org/launchsettings.json",
+                                          Gợi ý schema cho trình soạn thảo kiểm tra cấu trúc file.
+03    "profiles": {                       Mở danh sách các profile có thể chọn khi chạy dự án.
+04      "Web": {                          Tên profile Web, dùng với --launch-profile Web.
+05        "commandName": "Project",       Chạy chính project ASP.NET Core thay vì IIS Express.
+06        "dotnetRunMessages": true,      Cho dotnet run in các thông tin khởi chạy liên quan.
+07        "launchBrowser": false,         Profile không tự mở trình duyệt khi ứng dụng bắt đầu.
+08        "applicationUrl": "http://localhost:5080",
+                                          Địa chỉ/cổng local mặc định của profile.
+09        "environmentVariables": {       Mở nhóm biến môi trường áp dụng cho tiến trình khi dùng profile này.
+10          "ASPNETCORE_ENVIRONMENT": "Development"
+                                          Chọn môi trường Development cho cấu hình và hành vi phát triển của ASP.NET Core.
+11        }                               Đóng environmentVariables.
+12      }                                 Đóng profile Web.
+13    }                                   Đóng danh sách profiles.
+14  }                                     Đóng đối tượng cấu hình khởi chạy.
+
+Lệnh chạy theo profile đã khai báo:
+dotnet run --project Web --launch-profile Web
+
+Truy cập http://localhost:5080/ để xem trang bảng lương; /health để kiểm tra tiến trình.

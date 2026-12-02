@@ -1,3 +1,6 @@
+<!-- SDK ASP.NET Core biên dịch Razor Pages, API và phục vụ CSS/JS trong wwwroot; net10.0, implicit usings và nullable kế thừa Directory.Build.props. -->
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- Tham chiếu project BUS để Web gọi nghiệp vụ C#; BUS tiếp tục tham chiếu DAO, nên controller không cần chứa SQL hoặc phụ thuộc GUI WinForms. -->
   <ItemGroup><ProjectReference Include="../BUS/BUS.csproj" /></ItemGroup>
+<!-- Đóng cấu hình project; các file .cs được SDK đưa vào biên dịch theo quy ước mặc định. -->
 </Project>

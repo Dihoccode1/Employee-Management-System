@@ -41,14 +41,14 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
         AddColumn(nameof(EmployeeSeniorityAllowance.Reason), "Lý do");
     }
 
-    protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();
+    protected override Task<string> GetNextIdPreviewAsync() => _service.XemMaTiepTheoAsync();
 
     protected override async Task LoadRecordsAsync()
     {
-        var rules = await _service.GetAllowanceRulesAsync();
+        var rules = await _service.LayQuyDinhPhuCapAsync();
         BindChoices(_rule, rules.Select(item => new Lookup { Id = item.Id, Name = item.Name }).ToList());
-        BindOptionalProjects(_project, await _service.GetProjectsAsync());
-        SetRecords(await _service.GetAllAsync());
+        BindOptionalProjects(_project, await _service.LayDanhSachDuAnAsync());
+        SetRecords(await _service.LayDanhSachAsync());
     }
 
     protected override void FillInputs()
@@ -84,7 +84,7 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
     protected override Task<string> SaveRecordAsync()
     {
         string project_id = ChoiceId(_project);
-        return _service.SaveAsync(new EmployeeSeniorityAllowance
+        return _service.LuuAsync(new EmployeeSeniorityAllowance
         {
             Id = _selected_id,
             EmployeeId = _employee_id,
@@ -98,5 +98,5 @@ internal sealed class EmployeeSeniorityAllowanceForm : SalaryFormBase<EmployeeSe
         });
     }
 
-    protected override Task DeleteRecordAsync() => _service.DeleteAsync(_selected_id);
+    protected override Task DeleteRecordAsync() => _service.XoaAsync(_selected_id);
 }

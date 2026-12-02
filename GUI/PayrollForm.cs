@@ -61,17 +61,17 @@ internal sealed class PayrollForm : SalaryFormBase<Payroll>
         AddColumn(nameof(Payroll.Status), "Trạng thái");
     }
 
-    protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();
+    protected override Task<string> GetNextIdPreviewAsync() => _service.XemMaTiepTheoAsync();
 
     protected override async Task LoadRecordsAsync()
     {
-        var records = await _service.GetMonthlyAttendanceAsync();
+        var records = await _service.LayChamCongThangAsync();
         BindChoices(_monthly_attendance, records.Select(item => new Lookup
         {
             Id = item.Id,
             Name = $"{item.EmployeeName} · {item.Month:00}/{item.Year}"
         }).ToList());
-        SetRecords(await _service.GetAllAsync());
+        SetRecords(await _service.LayDanhSachAsync());
     }
 
     protected override void FillInputs()
@@ -108,7 +108,7 @@ internal sealed class PayrollForm : SalaryFormBase<Payroll>
 
     private async Task PreviewAsync()
     {
-        var result = await _service.CalculateAsync(
+        var result = await _service.TinhLuongAsync(
             ChoiceId(_monthly_attendance), _position_allowance.Value, _penalty.Value, _status.Text);
         ShowResult(result);
     }
@@ -128,8 +128,8 @@ internal sealed class PayrollForm : SalaryFormBase<Payroll>
         _net_salary.Text = item.NetSalary.ToString("N2");
     }
 
-    protected override Task<string> SaveRecordAsync() => _service.SaveAsync(
+    protected override Task<string> SaveRecordAsync() => _service.LuuAsync(
         _selected_id, ChoiceId(_monthly_attendance), _position_allowance.Value, _penalty.Value, _status.Text);
 
-    protected override Task DeleteRecordAsync() => _service.DeleteAsync(_selected_id);
+    protected override Task DeleteRecordAsync() => _service.XoaAsync(_selected_id);
 }

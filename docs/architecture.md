@@ -4,7 +4,7 @@
 
 Luồng WinForms: GUI → BUS → DAO → MyConnection → SQL Server.
 
-Luồng web: trình duyệt → ASP.NET Core Web API → BUS → DAO → MyConnection → SQL Server.
+Luồng giao diện web: trình duyệt → Razor Pages (`Payroll.cshtml` + `Payroll.cshtml.cs`) → BUS → DAO → MyConnection → SQL Server. Các Web API Controller tiếp tục dùng chung BUS/DAO cho những request JSON.
 
 ProjectReference: GUI → BUS, Web → BUS, BUS → DAO. DAO dùng Microsoft.Data.SqlClient; model trong DAO không chứa giao diện. GUI và Web trao đổi model qua các service BUS, không viết SQL trong form hoặc controller.
 
@@ -62,9 +62,9 @@ Mỗi thực thể có ba file xử lý chính và một model. Các đường d
 - GUI: các form thực thể, MainForm, form tra cứu, control dùng chung và Program.cs.
 - BUS: kiểm tra dữ liệu, xử lý nghiệp vụ, tìm kiếm trên ArrayList, tính công/lương, Excel/PDF và thống kê. ServiceFactory tạo các service và DAO bằng cùng cấu hình kết nối.
 - DAO: các model dữ liệu, lớp truy cập SQL, interface DAO, truy vấn hỗ trợ và MyConnection.cs. Mỗi truy vấn mở và giải phóng kết nối, truyền dữ liệu đầu vào qua tham số SQL.
-- Web: một trang bảng lương tại wwwroot/index.html; PayrollController gọi cùng PayrollService với WinForms.
+- Web: một trang bảng lương tại Pages/Payroll.cshtml; PayrollModel xử lý GET/POST trong Payroll.cshtml.cs và gọi cùng PayrollService với WinForms. Pages/Shared chứa layout và partial, wwwroot chỉ chứa CSS/JS hỗ trợ giao diện.
 
-Namespace chính là GUI, BUS, DAO. Web dùng các namespace Web.Controllers, Web.Configuration, Web.Extensions và Web.Models.
+Namespace chính là GUI, BUS, DAO. Web dùng các namespace Web.Pages, Web.Controllers, Web.Configuration, Web.Extensions và Web.Models.
 
 AttendanceForm giữ hai ListView liên kết theo trạng thái. AttendanceStatusForm quản lý riêng thêm/sửa/xóa trạng thái. Các lớp nền, helper và interface vẫn là file hỗ trợ trong ba lớp.
 

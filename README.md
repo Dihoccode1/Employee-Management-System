@@ -46,8 +46,11 @@ Web/
   Extensions/
   Models/
   Properties/
+  Pages/
+    Payroll.cshtml                 # Giao diện bảng lương bằng Razor
+    Payroll.cshtml.cs              # Handler GET/POST bằng C#
+    Shared/
   wwwroot/
-    index.html
     css/
     js/
 database/                          # Script SQL Server
@@ -100,6 +103,21 @@ dotnet run --project tests/ProjectManagement.Tests
 
 Hướng dẫn đọc code và kiểm thử SQL nằm trong [docs/project-management.md](docs/project-management.md).
 
+Kiểm tra mở rộng trước demo (tự tạo và dọn database kiểm thử riêng, không ghi vào dữ liệu demo):
+
+```powershell
+$env:HRM_TEST_SQL_SERVER = '.\SQL0405'
+dotnet run --project tests/ProjectManagement.Tests -- --demo-audit
+```
+
+Đối chiếu chỉ đọc các service với database đang cấu hình trong `HRM_CONNECTION_STRING`, tính thử công/lương và xuất kiểm tra Excel/PDF:
+
+```powershell
+dotnet run --project tests/ProjectManagement.Tests -- --live-read
+```
+
+Các tệp kiểm tra được lưu trong `tests/ProjectManagement.Tests/bin/Debug/net10.0/DemoAuditFiles` và không đưa lên Git. Nhập nhân viên từ Excel kiểm tra toàn bộ lô ở BUS rồi dùng một transaction trong DAO; lỗi kiểm tra hoặc SQL không để lại các dòng đã nhập dở dang. Tổng hợp chấm công tháng đọc `STANDARD_WORK_HOURS` từ tham số SQL Server. Khi sửa dữ liệu nguồn, thực hiện tổng hợp công tháng và lưu, sau đó tính lại bảng lương và lưu để cập nhật kết quả đã ghi trước đó.
+
 Ô **Họ và tên** khớp nguyên từ hoặc cụm từ liên tiếp, không phân biệt hoa/thường: tìm `An` không trả về `Anh`, `Khang`, `Trang` hay phần họ `Thanh`. Có thể nhập `Văn An` để tìm cả cụm; tìm kiếm giữ phân biệt dấu tiếng Việt.
 
 Khi chọn **Thêm**, ô **Mã NV** tự hiện mã kế tiếp như `NV056` và chỉ cho xem. Mở lại chế độ Thêm hoặc bấm Làm mới không tiêu thụ mã; SQL Server sinh mã chính thức khi lưu để các lần thêm đồng thời không trùng nhau. Sau khi lưu, app thông báo mã đã tạo và cập nhật mã kế tiếp.
@@ -131,6 +149,10 @@ Quy tắc demo trong BUS:
 
 Với database mới, có thể nạp `database/06_DemoSeed.sql` sau script `03` và trước script `09`. Database local đã có dữ liệu thì dùng trực tiếp các bản ghi hiện tại.
 
+Để mở rộng bộ dữ liệu đã chuyển sang khóa chuỗi, sao lưu database rồi chạy [database/10_ExpandedDemoSeed.sql](database/10_ExpandedDemoSeed.sql). Script bổ sung lên **165 nhân viên, 165 hợp đồng, 20 phòng ban, 8 chức vụ và 40 dự án**; mỗi dự án có 3 chi tiết, mỗi chi tiết có 2 công việc, mỗi công việc có 3 người được phân công. Dữ liệu là giả lập, email dùng miền `.example`. Script giữ bản ghi hiện có, bổ sung các ngày còn thiếu theo lịch thứ Hai–thứ Bảy trong **09–11/2026**, tổng hợp lại công tháng và tính lại bảng lương theo công thức BUS hiện tại (lương cơ bản từ hồ sơ nhân viên, tăng ca chỉ thống kê giờ). Phụ cấp chức vụ, tiền phạt và trạng thái đã nhập trong bảng lương cũ được giữ; số tiền thực nhận được cập nhật theo dữ liệu công, thưởng và phụ cấp mới. Chạy lại không sinh trùng. Các danh mục quy định và tham số hệ thống giữ nguyên.
+
+Để nâng tiếp từ bộ 165 nhân viên lên **500 nhân viên, 500 hợp đồng, 55 phòng ban và 90 dự án**, sao lưu database rồi chạy [database/11_Expanded500DemoSeed.sql](database/11_Expanded500DemoSeed.sql) sau script 10. Bộ mới giữ 8 chức vụ, có 270 chi tiết dự án, 540 công việc, 4 người/công việc (2.160 phân công). Cả 55 phòng đều có nhân viên và ít nhất một dự án. Công ngày, công tháng, phụ cấp, thưởng và bảng lương kỳ 09–11/2026 được bổ sung, tính lại theo cùng quy tắc trên. Script chạy lại không sinh trùng; sau khi mở rộng lên 500 người, không chạy lại script 10 vì mục tiêu của script 10 là bộ 165 người.
+
 ## Màn hình thống kê tổng hợp
 
 Trong app, mở **Thống kê tổng hợp** để xem bộ lọc, số tổng, bảng, biểu đồ cột và biểu đồ tròn. Chọn loại thống kê, kỳ và khoảng ngày rồi bấm **Cập nhật bảng**; khi đổi loại thống kê, app tự nạp loại vừa chọn. Bảng, biểu đồ và Excel/PDF dùng cùng dữ liệu đã tải.
@@ -153,14 +175,14 @@ Sau khi tạo database và đặt `HRM_CONNECTION_STRING` như trên:
 dotnet run --project Web
 ```
 
-Mở `http://localhost:5080` để vào thẳng bảng lương nhân viên. Web chỉ có trang bảng lương, bố cục và thao tác theo form WinForms. `GET /health` kiểm tra API đang chạy, không kiểm tra database. Có thể dùng file `Web/Web.http` để gửi request.
+Mở `http://localhost:5080` để vào thẳng bảng lương nhân viên. Web dùng **ASP.NET Core Razor Pages**: `Pages/Payroll.cshtml` dựng giao diện và `Pages/Payroll.cshtml.cs` xử lý GET/POST bằng C#, theo cách tổ chức của mẫu Web_CSharp. Trang giữ bố cục bảng lương WinForms, dùng chung BUS → DAO → MyConnection. Các API vẫn có thể gọi riêng bằng `Web/Web.http`; `GET /health` kiểm tra tiến trình, không kiểm tra database.
 
-Web vẫn mở được khi chưa cấu hình database; API bảng lương trả HTTP 503 kèm thông báo cấu hình. Xem [hướng dẫn web/API](docs/web-api.md) để cấu hình và sử dụng trang bảng lương.
+Web vẫn mở được khi chưa cấu hình database và hiển thị thông báo ngay trên trang; API bảng lương trả HTTP 503. Xem [hướng dẫn web/API](docs/web-api.md) để cấu hình và sử dụng trang bảng lương.
 
 ## Quy ước
 
 - GUI gọi BUS, không viết SQL trong Form.
-- JavaScript gọi API qua HTTP; controller gọi BUS. API và GUI là hai phần giao diện của cùng hệ thống, không tham chiếu nhau.
+- Razor PageModel nhận GET/POST rồi gọi BUS; JavaScript hỗ trợ chọn dòng và tự gửi tìm nhanh. API Controller cũng gọi BUS. Web và GUI không tham chiếu nhau.
 - BUS kiểm tra dữ liệu và áp dụng quy tắc nghiệp vụ.
 - DAO truy cập SQL Server; dùng tham số SQL khi thêm dữ liệu đầu vào.
 - Model trong DAO chứa dữ liệu truyền giữa các lớp; truy vấn SQL nằm trong các file Dao.cs.

@@ -222,10 +222,15 @@ public sealed class EmployeeExcelService(
         if (result.HasErrors)
             return result;
 
-        foreach (Employee item in valid_items)
+        try
         {
-            await employee_service.AddAsync(item, cancellation_token);
-            result.ImportedCount++;
+            // BUS kiểm tra tất cả dòng; DAO dùng một transaction cho cả file để không nhập dở dang.
+            await employee_service.AddBatchAsync(valid_items, cancellation_token);
+            result.ImportedCount = valid_items.Count;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            result.Errors.Add(exception.Message);
         }
 
         return result;

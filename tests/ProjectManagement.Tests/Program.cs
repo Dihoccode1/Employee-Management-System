@@ -10,6 +10,14 @@ internal static class Program
 
     private static async Task Main(string[] args)
     {
+        // Chế độ này chỉ đọc database đang cấu hình và xuất tệp kiểm tra vào bin/DemoAuditFiles.
+        if (args.Contains("--live-read"))
+        {
+            string connection_string = Environment.GetEnvironmentVariable("HRM_CONNECTION_STRING")
+                ?? throw new InvalidOperationException("Cần HRM_CONNECTION_STRING cho kiểm tra chỉ đọc.");
+            await DemoReadinessCases.ReadLiveAsync(connection_string);
+            return;
+        }
         await Check("Project: validation, insert and update", TestProjectsAsync);
         await Check("Detail: manual money and progress", TestDetailsAsync);
         await Check("Task: date, hours and percentage validation", TestTasksAsync);
@@ -27,8 +35,9 @@ internal static class Program
         await Check("Attendance status filters: code, name and description", SalaryModesCases.StatusSearchAsync);
         await Check("Statistics: periods, date boundaries, totals and Excel", StatisticsCases.RunAsync);
         await Check("HR statistics: payroll, departments, hires and attendance", HrStatisticsCases.RunAsync);
-        if (args.Contains("--sql"))
-            await Check("SQL: scripts, CRUD, foreign keys and manual values", SqlIntegration.RunAsync);
+        if (args.Contains("--sql") || args.Contains("--demo-audit"))
+            await Check("SQL: scripts, CRUD, foreign keys and manual values",
+                () => SqlIntegration.RunAsync(args.Contains("--demo-audit")));
         Console.WriteLine($"Passed {_passed} test groups.");
     }
 

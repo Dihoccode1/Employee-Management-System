@@ -1,84 +1,92 @@
-# ASP.NET Core Web API và giao diện web
+# ASP.NET Core Razor Pages và Web API
 
-Project `Web` dùng SDK Web và target .NET 10 từ `Directory.Build.props`. Project tham chiếu BUS, tái sử dụng model, DAO và SQL Server thông qua BUS. Không tạo thêm lớp nghiệp vụ hoặc database riêng cho web.
+Project `Web` dùng .NET 10 và cách tổ chức Razor Pages tương tự mẫu `Web_CSharp`: giao diện `.cshtml`, xử lý bằng C# trong `.cshtml.cs`, layout dùng chung trong `Pages/Shared`. Web chỉ có **một trang bảng lương**, dùng cùng BUS, DAO, MyConnection và SQL Server với WinForms.
 
 ## Cấu trúc
 
 ```text
 Web/
   Web.csproj
-  Program.cs
+  Program.cs                         # Đăng ký Razor Pages, API và middleware
   appsettings.json
-  Web.http
+  Web.http                           # Request kiểm tra API riêng
   Properties/launchSettings.json
-  Configuration/DatabaseSettings.cs
+  Configuration/
+    DatabaseSettings.cs
+    ConfigurationNotes.txt
   Extensions/ServiceCollectionExtensions.cs
-  Models/PayrollRequest.cs
+  Models/
+    PayrollFormInput.cs               # Ô nhập và bộ lọc của trang Razor
+    PayrollRequest.cs                 # Dữ liệu JSON dành cho API
+  Pages/
+    _ViewImports.cshtml               # Namespace và Tag Helpers
+    _ViewStart.cshtml                 # Chọn layout dùng chung
+    Payroll.cshtml                    # Bảng, bộ lọc, form nhập và xác nhận xóa
+    Payroll.cshtml.cs                 # PageModel: GET và các handler POST
+    Shared/
+      _Layout.cshtml
+      _PayrollFilterFields.cshtml
   Controllers/
     EmployeesController.cs
     PayrollController.cs
   wwwroot/
-    index.html
     css/payroll.css
-    js/payroll.js
-    js/services/payroll-api.js
+    js/site.js                        # Chọn dòng, tự gửi tìm nhanh bằng GET; không gọi API
 ```
 
-Web chỉ có một trang bảng lương nhân viên tại `wwwroot/index.html`. Mở `/` để vào thẳng bảng lương, không có trang tổng quan hoặc menu chuyển sang chức năng khác.
+## Luồng xử lý bằng C#
 
-## Luồng mẫu đã có
+1. `GET /` → `OnGetAsync()` gọi `PayrollService` nạp bảng lương và chấm công tháng.
+2. Thanh **Thêm / Sửa / Xóa / Tìm kiếm nâng cao** dùng chung màu xanh dương; chế độ đang chọn chuyển xanh lá. Mỗi chế độ thay đổi vùng thao tác bên dưới như app WinForms.
+3. **Thêm** mở form rỗng và mã `BL…` xem trước, chỉ đọc; SQL Server tự sinh mã thực tế khi lưu. **Sửa** yêu cầu chọn dòng rồi bấm **Lưu thay đổi**. Lưu bản ghi mới thành công sẽ làm mới form và lấy mã kế tiếp.
+4. **Tính lương** gửi POST đến `OnPostPreviewAsync`, gọi BUS để tính thử, chưa ghi dữ liệu.
+5. **Xóa** khóa ô nhập, yêu cầu chọn dòng rồi bấm **Xác nhận xóa** để gọi `OnPostConfirmDeleteAsync`. Chỉ **Có, xóa bản ghi** mới gọi `OnPostDeleteAsync`.
+6. Chế độ **Tìm kiếm nâng cao** thay thế vùng nhập và nút lưu bằng từ khóa, so sánh, lương thực nhận, cách khớp và loại trừ như app. Bỏ trống mức lương để không giới hạn. Tìm nhanh tách riêng khỏi bộ lọc nâng cao; C# dùng SalarySearch trong BUS để lọc hai bước trên ArrayList, giống WinForms. Nhấn Enter hoặc ngừng gõ 450ms để gửi GET tìm nhanh.
 
-1. Mở trang `/` để xem bảng lương.
-2. `payroll-api.js` gọi `GET /api/payroll` và `GET /api/payroll/monthly-attendance`.
-3. `PayrollController` gọi `PayrollService` được inject qua constructor.
-4. BUS gọi repository trong DAO, trả model về controller và trình duyệt dưới dạng JSON.
+PageModel xử lý HTTP và dữ liệu hiển thị; công thức lương và quy tắc lưu nằm trong BUS, SQL nằm trong DAO. Các khoản tự tính chỉ đọc; BUS tính lại từ nhân viên, chấm công tháng, phụ cấp và thưởng hiện tại khi lưu. Tiền xử lý bằng `decimal`, hiển thị tiếng Việt. HTML `number` gửi dấu chấm thập phân; server bind theo `en-US` để tránh đọc sai số tiền.
 
-Controller nhận request, mã HTTP và trả dữ liệu; quy tắc nghiệp vụ tiếp tục viết trong BUS, truy vấn SQL trong DAO. JavaScript không kết nối trực tiếp database.
+Razor tự tạo và kiểm tra token chống giả mạo cho form POST. Sau khi lưu/xóa, POST chuyển hướng về GET để F5 không gửi lại lệnh. Lỗi hiển thị trên form; lỗi kỹ thuật ghi log server. Server kiểm tra chế độ để không lưu ở chế độ Xóa hoặc Tìm kiếm. Thêm/sửa/xóa, tính lương và tìm kiếm vẫn hoạt động khi tắt JavaScript; `site.js` bổ sung bấm dòng để chọn trong Sửa/Xóa và tự gửi GET tìm nhanh.
 
 ## Cấu hình và chạy
 
-Chạy script SQL của dự án trước khi tải bảng lương. Tại thư mục solution:
+Từ thư mục solution, dùng database có khóa chuỗi như `NV001`, `CCT001`, `BL001` và dữ liệu chấm công tháng:
 
 ```powershell
-$env:HRM_CONNECTION_STRING = 'Server=localhost;Database=HumanResourceManagement;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
-dotnet run --project Web
+$env:HRM_CONNECTION_STRING = 'Server=.\SQL0405;Database=HumanResourceManagement;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
+dotnet run --project Web --launch-profile Web
 ```
 
-Mở `http://localhost:5080`. Thay tên server bằng instance SQL Server đang dùng. Cấu hình chứng chỉ trong ví dụ dành cho phát triển cục bộ.
+Mở `http://localhost:5080/`. Thay SQL Server instance nếu máy dùng tên khác. Có thể đặt `ConnectionStrings__HumanResourceManagement`; nếu có cả hai thì `HRM_CONNECTION_STRING` được ưu tiên. Giữ cấu hình kết nối riêng trên từng máy.
 
-API cũng nhận `ConnectionStrings__HumanResourceManagement` theo cấu hình ASP.NET Core. Nếu có cả hai, `HRM_CONNECTION_STRING` được ưu tiên. File `appsettings.json` để trống chuỗi kết nối; không commit mật khẩu vào source.
+Trong Visual Studio chọn `Web` làm Startup Project, profile `Web`. `GUI` vẫn chạy WinForms riêng. Web giữ thanh công cụ, vùng nhập hai cột và bảng chiếm chiều cao còn lại; bảng tự cuộn khi có nhiều dữ liệu.
 
-Chạy bằng Visual Studio: chọn Web làm Startup Project, profile Web. Chạy GUI cho WinForms; có thể chạy hai project đồng thời. Giao diện HTML và API dùng cùng địa chỉ nên chưa cần cấu hình CORS.
+## API còn phục vụ riêng
+
+Giao diện Razor gọi BUS trực tiếp qua PageModel. Các endpoint JSON giữ tương thích với Web API đã có:
 
 | Đường dẫn | Kết quả |
 |---|---|
-| `GET /` | Trang bảng lương nhân viên duy nhất |
-| `GET /health` | HTTP 200, trạng thái tiến trình; không kiểm tra SQL Server |
-| `GET /api/employees` | HTTP 200 và mảng nhân viên khi cấu hình/database hợp lệ |
-| `GET /api/employees` khi thiếu cấu hình | HTTP 503 dạng ProblemDetails |
-| `GET /pages/SalaryInformation/Payroll/` | Chuyển về `/` để giữ đường dẫn cũ hoạt động |
+| `GET /` | Trang Razor bảng lương duy nhất |
+| `GET /index.html` | Chuyển về `/` |
+| `GET /pages/SalaryInformation/Payroll/` | Chuyển về `/` |
+| `GET /health` | Trạng thái tiến trình, không kiểm tra SQL |
+| `GET /api/employees` | Danh sách nhân viên |
 | `GET /api/payroll` | Danh sách bảng lương |
-| `GET /api/payroll/monthly-attendance` | Chấm công tháng để lập bảng lương |
-| `POST /api/payroll/preview` | Tính thử; không ghi database |
-| `POST /api/payroll` | Tính và tạo bảng lương |
-| `PUT /api/payroll/{id}` | Tính lại và cập nhật bảng lương |
+| `GET /api/payroll/monthly-attendance` | Chấm công tháng |
+| `POST /api/payroll/preview` | Tính thử |
+| `POST /api/payroll` | Tính lại và thêm bảng lương |
+| `PUT /api/payroll/{id}` | Tính lại và cập nhật |
 | `DELETE /api/payroll/{id}` | Xóa bảng lương |
 
-Trang bảng lương dùng bố cục của `PayrollForm` trên WinForms: thanh **Tải lại / Thêm mới / Lưu / Xóa / Tìm nâng cao / Tính lương**, vùng nhập hai cột phía trên và bảng dữ liệu phía dưới. Bấm một dòng để đưa dữ liệu lên vùng nhập và sửa. Các trường, cột và thứ tự hiển thị theo form app; chỉ có phần bảng lương nhân viên.
-
-Tìm nhanh theo mã nhân viên, họ tên, kỳ lương hoặc trạng thái. Tìm nâng cao hỗ trợ điều kiện lương thực nhận, các toán tử so sánh và AND/OR/NOT như app. Các khoản tính tự động chỉ hiển thị để xem; BUS tính lại từ dữ liệu chấm công tháng, hợp đồng, phụ cấp và thưởng khi lưu.
-
-Request tạo, cập nhật và tính thử có cùng dạng:
+JSON tạo/cập nhật/tính thử:
 
 ```json
 {
-  "monthlyAttendanceId": 1,
+  "monthlyAttendanceId": "CCT001",
   "positionAllowance": 500000,
   "penalty": 0,
   "status": "Chờ chi trả"
 }
 ```
 
-Cần chạy script `05_SalaryInformation.sql` sau các script phụ thuộc và có chấm công tháng cùng hợp đồng phù hợp kỳ lương. Có thể tổng hợp công tháng bằng WinForms; mỗi kỳ của một nhân viên chỉ có một bảng lương. Web dùng cùng database và `MyConnection` qua BUS → DAO như WinForms.
-
-Lỗi ngoài dự kiến được ghi log phía server và trả ProblemDetails tổng quát. Chưa có xác thực/phân quyền hoặc Swagger/OpenAPI UI.
+Chưa cấu hình SQL Server: Razor hiển thị thông báo cấu hình; API dữ liệu trả HTTP 503. Chuyển sang Razor Pages không tạo database mới hoặc đổi cấu trúc bảng.

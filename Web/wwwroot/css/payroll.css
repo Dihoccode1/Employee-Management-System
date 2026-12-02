@@ -1,65 +1,91 @@
-:root {
-  font-family: "Segoe UI", sans-serif;
-  font-size: 14px;
-  color: #1c1c1c;
-  background: #f0f0f0;
-  font-synthesis: none;
-}
+/* Màu, cỡ chữ và khoảng cách cùng hệ với ActionManagementFormBase trong WinForms. */
+:root { font-family: "Segoe UI", sans-serif; font-size: 13px; color: #161616; background: #f0f0f0; font-synthesis: none; }
 * { box-sizing: border-box; }
 body { margin: 0; }
 button, input, select { font: inherit; }
-button { min-height: 30px; padding: 4px 15px; color: #171717; background: linear-gradient(#fff, #e7e7e7); border: 1px solid #adadad; border-radius: 2px; cursor: pointer; white-space: nowrap; }
-button:hover { border-color: #0078d4; background: #e5f1fb; }
-button:disabled { cursor: default; color: #858585; border-color: #ccc; background: #eee; }
+button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 29px; padding: 4px 14px; color: #171717; background: linear-gradient(#fff, #f1f1f1); border: 1px solid #ccc; border-radius: 3px; cursor: pointer; white-space: nowrap; text-decoration: none; }
+button:hover, .button:hover { border-color: #0078d4; background: #e5f1fb; }
+button:disabled { cursor: default; color: #aaa; border-color: #ddd; background: #f7f7f7; }
 button:focus-visible, a:focus-visible { outline: 2px solid #0078d4; outline-offset: 2px; }
-input, select { min-width: 0; width: 100%; min-height: 29px; padding: 3px 7px; border: 1px solid #a5a5a5; border-radius: 0; background: #fff; color: #161616; }
+input, select { min-width: 0; width: 100%; min-height: 29px; padding: 3px 7px; border: 1px solid #b4b4b4; border-radius: 0; background: #fff; color: #161616; }
 input:focus, select:focus { outline: 1px solid #0078d4; border-color: #0078d4; }
-input[readonly] { background: #f0f0f0; border-color: #b8b8b8; }
-input:disabled, select:disabled { color: #777; }
+input[readonly] { background: #f0f0f0; border-color: #bbb; }
+input:disabled, select:disabled { color: #999; background: #f0f0f0; border-color: #d5d5d5; }
+/* Trang chiếm chiều cao màn hình; dữ liệu cuộn trong bảng, không đẩy cả trang dài xuống dưới. */
 .workspace { height: 100dvh; min-height: 640px; display: flex; flex-direction: column; min-width: 0; }
-.screen-header { height: 44px; flex-shrink: 0; background: #2c445c; color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 0 14px; }
+.screen-header { height: 44px; flex-shrink: 0; background: #2c445c; color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 0 16px; }
 h1 { font-size: 16px; margin: 0; font-weight: 650; }
 .screen-header span { font-size: 13px; color: #c4e0ff; }
-.management-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.management-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px 0; }
+/* Bốn nút luôn bấm được để chuyển chế độ; chỉ nút đang chọn chuyển sang xanh lá. */
+.mode-tabs { display: flex; flex-shrink: 0; align-items: flex-start; gap: 6px; min-height: 42px; padding: 3px; overflow-x: auto; }
+.mode-button { min-width: 80px; min-height: 30px; padding: 7px 12px; background: #2c5577; color: white; text-align: center; text-decoration: none; white-space: nowrap; }
+.mode-button:hover { background: #38698f; }
+.mode-button.active { background: #168060; }
+.mode-button.active:hover { background: #1b9571; }
+/* Dòng hướng dẫn ở trái và mã tự sinh/chỉ đọc ở phải, giống form app. */
+.mode-info { display: flex; flex-shrink: 0; align-items: center; gap: 12px; min-height: 34px; padding: 0 3px 4px; color: #185a8c; }
+.mode-info > span { flex: 1; min-width: 0; }
+.mode-info label { color: #161616; }
+.mode-info input { flex: 0 0 145px; width: 145px; min-height: 25px; }
+/* Ô tìm nhanh kéo hết khoảng trống ngang; giữ Tải lại ở mép phải. */
+.quick-search { display: grid; flex-shrink: 0; grid-template-columns: 76px minmax(0, 1fr) 84px; align-items: center; gap: 8px; min-height: 36px; padding: 0 3px 6px; }
+.quick-search input { min-height: 27px; }
+.quick-search noscript { grid-column: 2; }
+/* Nhãn/ô nhập chia hai cột, thứ tự giống AddField trong PayrollForm. */
 .payroll-form { flex-shrink: 0; }
-.toolbar { padding: 8px; display: flex; align-items: center; gap: 6px; overflow-x: auto; min-height: 52px; }
-.toolbar input { width: 240px; flex: 0 0 240px; }
-.record-label { padding: 0 12px; white-space: nowrap; }
-.editor { height: 300px; overflow: auto; padding: 0 8px 8px; border-bottom: 1px solid #b5b5b5; }
-.editor-grid { display: grid; grid-template-columns: 148px minmax(120px, 1fr) 148px minmax(120px, 1fr); align-items: center; column-gap: 12px; row-gap: 12px; padding: 6px 12px 6px 3px; }
-.editor-grid label { padding-block: 4px; }
-.editor-grid .net-salary { font-weight: 650; }
-.grid-panel { flex: 1; min-height: 170px; display: flex; flex-direction: column; position: relative; background: white; border: 1px solid #aaa; border-top: 0; margin: 0 8px; }
+.editor { height: 296px; overflow: auto; }
+.editor-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
+.editor-grid { display: grid; grid-template-columns: 140px minmax(0, 1fr) 140px minmax(0, 1fr); align-items: center; gap: 7px 12px; padding: 4px 3px; }
+.editor-grid label { min-width: 0; padding-block: 3px; }
+.editor.is-disabled label { color: #aaa; }
+.editor-grid .net-salary { font-weight: 400; }
+.editor-actions { display: flex; align-items: flex-start; gap: 8px; height: 40px; padding: 3px; }
+/* Chế độ tìm kiếm thay thế editor và hàng nút lưu, dùng nhãn đơn giản giống app. */
+.advanced-filter { flex-shrink: 0; padding: 0 4px 4px; }
+.filter-hint { margin: 3px 0 10px; line-height: 24px; }
+.filter-grid { display: grid; grid-template-columns: 130px minmax(0, 1fr) 130px minmax(0, 1fr); align-items: center; gap: 7px 12px; padding-bottom: 8px; }
+.search-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 42px; }
+.search-actions > select { width: 245px; }
+.check-label { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+input[type="checkbox"] { width: 15px; height: 15px; min-height: 0; margin: 0; accent-color: #168060; }
+button.search-button { color: white; background: #168060; border-color: #168060; }
+/* Bảng chiếm toàn bộ chiều rộng; dòng đang chọn xanh dương như DataGridView. */
+.grid-panel { flex: 1; min-height: 170px; display: flex; flex-direction: column; position: relative; background: white; border: 1px solid #999; margin: 0 2px; }
 .table-scroll { overflow: auto; flex: 1; min-height: 0; }
-table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 13px; white-space: nowrap; }
-th { position: sticky; top: 0; z-index: 1; text-align: left; background: #e7e7e7; font-weight: 400; border-bottom: 1px solid #b6b6b6; }
-th, td { padding: 5px 8px; border-right: 1px solid #d2d2d2; border-bottom: 1px solid #d2d2d2; }
+table { border-collapse: separate; border-spacing: 0; table-layout: fixed; width: 100%; min-width: 1560px; font-size: 12px; white-space: nowrap; }
+th, td { padding: 5px 7px; border-right: 1px solid #ccc; border-bottom: 1px solid #ccc; overflow: hidden; text-overflow: ellipsis; }
+th { position: sticky; top: 0; z-index: 1; text-align: left; background: #fff; font-weight: 400; }
 td { color: #171717; background: white; }
+th:first-child { width: 64px; }
+th:nth-child(2) { width: 205px; }
+th:nth-child(3), th:nth-child(4), th:nth-child(5) { width: 54px; }
+th:nth-child(6) { width: 78px; }
+th:last-child { width: 105px; }
 tr.selected td { background: #0078d7; color: white; }
-tbody tr { cursor: pointer; }
-tbody tr:not(.selected):hover td { background: #eaf3fb; }
+tbody tr.selectable { cursor: pointer; }
+tbody tr.selectable:not(.selected):hover td { background: #eaf3fb; }
 .number { text-align: right; font-variant-numeric: tabular-nums; }
-.employee-select { border: 0; border-radius: 0; background: transparent; color: inherit; padding: 0; min-height: 22px; text-align: left; }
-.employee-select:hover { background: transparent; text-decoration: underline; }
-.empty-state { text-align: center; color: #717171; margin: 0; padding: 26px 15px; position: absolute; inset: 35px 0 auto; pointer-events: none; font-size: 13px; }
-.status-bar { min-height: 32px; padding: 7px 8px; font-size: 13px; }
-.status-bar.error { color: #a32720; background: #fff0ee; }
-dialog { border: 1px solid #888; border-radius: 2px; padding: 18px; width: min(470px, calc(100% - 24px)); color: #161616; background: #f0f0f0; box-shadow: 0 8px 32px #0004; }
-dialog::backdrop { background: #0004; }
-h2 { font-size: 16px; font-weight: 600; margin: 0 0 20px; }
-dialog p { line-height: 1.6; }
-.search-grid { display: grid; grid-template-columns: 1.2fr 1fr; align-items: center; gap: 14px; }
-.check-label { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-input[type="checkbox"] { width: 15px; height: 15px; min-height: 0; padding: 0; margin: 0; accent-color: #0078d4; }
-.full-width { grid-column: 1 / -1; }
-.dialog-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 22px; }
-.dialog-actions > div { display: flex; gap: 8px; }
-[hidden] { display: none !important; }
-@media (max-width: 1200px) {
-  .editor-grid { grid-template-columns: 125px minmax(105px, 1fr) 125px minmax(105px, 1fr); column-gap: 8px; }
+.employee-select { color: inherit; text-decoration: none; display: block; overflow: hidden; text-overflow: ellipsis; }
+.employee-select:hover { text-decoration: underline; }
+.empty-state { text-align: center; color: #717171; margin: 0; padding: 26px 15px; position: absolute; inset: 35px 0 auto; pointer-events: none; }
+.status-bar { flex-shrink: 0; min-height: 28px; padding: 7px 3px; color: #696969; }
+/* Lỗi và xác nhận xóa nằm ngay trên vùng nhập; không thay đổi cấu trúc trang hoặc mở thêm trang khác. */
+.validation-summary-valid { display: none; }
+.validation-summary-errors { flex-shrink: 0; color: #a32720; background: #fff0ee; padding: 8px 12px; max-height: 100px; overflow: auto; }
+.validation-summary-errors ul { margin: 0; padding-left: 20px; }
+.input-validation-error { border-color: #a32720; }
+.delete-confirmation { display: flex; flex-shrink: 0; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; background: #fff0ee; border: 1px solid #d9aaa6; }
+button.danger-button { background: #a32720; color: white; border-color: #a32720; }
+/* Giữ ô nhập dễ dùng khi cửa sổ hẹp; chỉ vùng editor hoặc bảng cần cuộn. */
+@media (max-width: 1000px) {
+  .editor-grid { grid-template-columns: 125px minmax(0, 1fr) 125px minmax(0, 1fr); column-gap: 8px; }
+  .filter-grid { grid-template-columns: 110px minmax(0, 1fr) 110px minmax(0, 1fr); column-gap: 8px; }
 }
-@media (max-width: 800px) {
-  .editor-grid { grid-template-columns: 125px minmax(0, 1fr); }
-  .editor { height: 300px; }
-  .toolbar input { width: 210px; flex-basis: 210px; }
+@media (max-width: 700px) {
+  .management-panel { padding-inline: 6px; }
+  .editor-grid, .filter-grid { grid-template-columns: 125px minmax(0, 1fr); }
+  .mode-info { gap: 8px; }
+  .mode-info input { flex-basis: 105px; width: 105px; }
+  .mode-info span { font-size: 12px; }
 }

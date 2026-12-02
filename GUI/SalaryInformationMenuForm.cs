@@ -8,6 +8,7 @@ internal sealed class SalaryInformationMenuForm : Form
     {
         Dock = DockStyle.Fill,
         Multiline = true,
+        DrawMode = TabDrawMode.OwnerDrawFixed,
         Padding = new Point(12, 6),
         HotTrack = true
     };
@@ -34,8 +35,26 @@ internal sealed class SalaryInformationMenuForm : Form
             ServiceFactory.CreateAttendanceStatusService(connection_string)));
         Controls.Add(_tabs);
         _tabs.SelectedIndex = 2;
-        _tabs.SelectedIndexChanged += (_, _) => ShowSelectedTab();
+        _tabs.DrawItem += DrawTab;
+        _tabs.SelectedIndexChanged += (_, _) =>
+        {
+            _tabs.Invalidate();
+            ShowSelectedTab();
+        };
         Shown += (_, _) => ShowSelectedTab();
+    }
+
+    private void DrawTab(object? sender, DrawItemEventArgs args)
+    {
+        bool selected = args.Index == _tabs.SelectedIndex;
+        Color background = selected ? Color.FromArgb(22, 128, 96) : Color.FromArgb(44, 85, 119);
+        using var brush = new SolidBrush(background);
+        args.Graphics.FillRectangle(brush, args.Bounds);
+        TextRenderer.DrawText(args.Graphics, _tabs.TabPages[args.Index].Text, _tabs.Font,
+            args.Bounds, Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter
+            | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        if ((args.State & DrawItemState.Focus) != 0)
+            ControlPaint.DrawFocusRectangle(args.Graphics, Rectangle.Inflate(args.Bounds, -3, -3), Color.White, background);
     }
 
     private void AddTab(string label, Func<Form> create_form)

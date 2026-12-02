@@ -1,16 +1,28 @@
+// GHI CHÚ HỌC CODE: mỗi dòng bên dưới được giải thích ngay phía trên; luồng chạy giữ nguyên.
+
+// Nhập các attribute kiểm tra đầu vào như Required, StringLength và RegularExpression.
 using System.ComponentModel.DataAnnotations;
 
+// Gom kiểu vào Web.Models bằng namespace dạng file; toàn bộ khai báo phía dưới thuộc namespace này.
 namespace Web.Models;
 
-// Mang kỳ chấm công, phụ cấp, tiền phạt và trạng thái từ yêu cầu HTTP đến PayrollController.cs.
+// Mẫu dữ liệu đầu vào của API bảng lương; record/init giúp thể hiện dữ liệu request sau khi model binding.
 public sealed record PayrollRequest
+// Mở khối lệnh cho phần vừa khai báo: Mẫu dữ liệu đầu vào của API bảng lương; record/init giúp thể hiện dữ liệu request sau khi model binding.
 {
+    // Yêu cầu mã chấm công tháng có nội dung, tối đa 25 ký tự, bắt đầu bằng CCT và theo sau là chữ số; sự tồn tại của mã do BUS kiểm tra.
     [Required, StringLength(25), RegularExpression(@"^CCT[0-9]+$")]
+    // Nhận khóa chấm công tháng từ JSON monthlyAttendanceId; giá trị mặc định rỗng sẽ không vượt qua Required.
     public string MonthlyAttendanceId { get; init; } = string.Empty;
 
+    // Nhận phụ cấp chức vụ bằng decimal của C#; giới hạn và số chữ số thập phân được kiểm tra ở BUS.
     public decimal PositionAllowance { get; init; }
+    // Nhận tiền phạt bằng decimal; không nhận lương thực nhận từ trình duyệt vì BUS sẽ tự tính.
     public decimal Penalty { get; init; }
 
+    // Bắt buộc trạng thái có nội dung và không vượt 50 ký tự trước khi controller gọi nghiệp vụ.
     [Required, StringLength(50)]
+    // Mặc định trạng thái là Chờ chi trả nếu JSON không truyền thuộc tính status; chuỗi rỗng vẫn bị Required từ chối.
     public string Status { get; init; } = "Chờ chi trả";
+// Đóng khối: Mẫu dữ liệu đầu vào của API bảng lương; record/init giúp thể hiện dữ liệu request sau khi model binding.
 }

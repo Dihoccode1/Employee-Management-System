@@ -1,8 +1,12 @@
+# Đặt địa chỉ máy chủ để các yêu cầu bên dưới dùng chung; đổi cổng ở đây nếu chạy Web bằng cổng khác.
 @baseUrl = http://localhost:5080
 
 ### Kiểm tra tiến trình API (không kiểm tra database)
+# Gửi GET /health; HTTP 200 và JSON status=ok chỉ xác nhận Web đang nhận yêu cầu, chưa xác nhận SQL Server hoạt động.
 GET {{baseUrl}}/health
 
 ### Danh sách nhân viên (cần SQL Server và cấu hình kết nối)
+# Gửi GET tới EmployeesController; controller kiểm tra cấu hình rồi chuyển yêu cầu đọc qua EmployeeService và DAO.
 GET {{baseUrl}}/api/employees
+# Yêu cầu định dạng JSON trong phản hồi để xem được danh sách đối tượng Employee.
 Accept: application/json

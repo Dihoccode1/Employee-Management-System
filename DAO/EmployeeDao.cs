@@ -5,6 +5,14 @@ namespace DAO;
 
 public sealed class EmployeeDao(MyConnection connection_factory)
 {
+    private const string InsertSql = """
+        INSERT dbo.Employees(LastName, FirstName, FullName, DateOfBirth, Gender, PhoneNumber, Email,
+            Department_ID, Position_ID, HireDate, Status, IsActive, CurrentBaseSalary, Degree)
+        OUTPUT INSERTED.Employee_ID
+        VALUES(@LastName, @FirstName, @FullName, @DateOfBirth, @Gender, @PhoneNumber, @Email,
+            @DepartmentId, @PositionId, @HireDate, @Status, @IsActive, @CurrentBaseSalary, @Degree);
+        """;
+
     // Chỉ xem số kế tiếp, không gọi NEXT VALUE FOR để tránh nhảy mã khi mở/đóng form.
     public async Task<string> GetNextIdPreviewAsync(CancellationToken cancellation_token = default)
     {
@@ -67,6 +75,34 @@ public sealed class EmployeeDao(MyConnection connection_factory)
     }
 
     public Task<string> InsertAsync(Employee item, CancellationToken cancellation_token = default) => SaveAsync(item, true, cancellation_token);
+
+    // Một file Excel là một lần nhập: lỗi SQL ở bất kỳ dòng nào sẽ rollback toàn bộ file.
+    public async Task InsertBatchAsync(IReadOnlyList<Employee> items, CancellationToken cancellation_token = default)
+    {
+        using var connection = connection_factory.CreateConnection();
+        await connection.OpenAsync(cancellation_token);
+        using var transaction = connection.BeginTransaction();
+        var saved_ids = new List<string>(items.Count);
+        try
+        {
+            foreach (Employee item in items)
+            {
+                using var command = connection.CreateCommand();
+                command.Transaction = transaction;
+                command.CommandText = InsertSql;
+                AddParameters(command, item);
+                saved_ids.Add((string)(await command.ExecuteScalarAsync(cancellation_token))!);
+            }
+            await transaction.CommitAsync(cancellation_token);
+            // Chỉ cập nhật mã trên model sau khi cả lô đã commit thành công.
+            for (int index = 0; index < items.Count; index++) items[index].Id = saved_ids[index];
+        }
+        catch (SqlException exception)
+        {
+            await transaction.RollbackAsync(CancellationToken.None);
+            throw HrSqlParameterHelper.CreateWriteException(exception);
+        }
+    }
     public async Task UpdateAsync(Employee item, CancellationToken cancellation_token = default) => await SaveAsync(item, false, cancellation_token);
 
     private async Task<string> SaveAsync(Employee item, bool is_new, CancellationToken cancellation_token)
@@ -79,10 +115,7 @@ public sealed class EmployeeDao(MyConnection connection_factory)
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = item.Id;
         AddParameters(command, item);
         command.CommandText = is_new
-            ? """
-              INSERT dbo.Employees(LastName, FirstName, FullName, DateOfBirth, Gender, PhoneNumber, Email, Department_ID, Position_ID, HireDate, Status, IsActive, CurrentBaseSalary, Degree) OUTPUT INSERTED.Employee_ID VALUES(@LastName, @FirstName, @FullName, @DateOfBirth, @Gender, @PhoneNumber, @Email, @DepartmentId, @PositionId, @HireDate, @Status, @IsActive, @CurrentBaseSalary, @Degree);
-
-              """
+            ? InsertSql
             : """
               UPDATE dbo.Employees SET LastName=@LastName, FirstName=@FirstName, FullName=@FullName, DateOfBirth=@DateOfBirth, Gender=@Gender, PhoneNumber=@PhoneNumber, Email=@Email, Department_ID=@DepartmentId, Position_ID=@PositionId, HireDate=@HireDate, Status=@Status, IsActive=@IsActive, CurrentBaseSalary=@CurrentBaseSalary, Degree=@Degree WHERE Employee_ID=@Id;
               IF @@ROWCOUNT=0 THROW 50002,N'Không tìm thấy bản ghi cần cập nhật.',1;

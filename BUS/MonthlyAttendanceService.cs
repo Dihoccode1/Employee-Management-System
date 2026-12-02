@@ -6,14 +6,16 @@ namespace BUS;
 // BUS chỉ xử lý nghiệp vụ của MonthlyAttendance; DAO chịu trách nhiệm SQL.
 public sealed class MonthlyAttendanceService
 {
-    private const decimal StandardDailyHours = 8;
     private readonly MonthlyAttendanceDao _monthly_dao;
     private readonly PayrollInputsDao _inputs_dao;
+    private readonly SystemParameterService? _parameter_service;
 
-    public MonthlyAttendanceService(MonthlyAttendanceDao monthly_dao, PayrollInputsDao inputs_dao)
+    public MonthlyAttendanceService(MonthlyAttendanceDao monthly_dao, PayrollInputsDao inputs_dao,
+        ISystemParameterDao? parameter_dao = null)
     {
         _monthly_dao = monthly_dao;
         _inputs_dao = inputs_dao;
+        _parameter_service = parameter_dao is null ? null : new SystemParameterService(parameter_dao);
     }
 
     public Task<List<MonthlyAttendance>> GetAllAsync() => _monthly_dao.GetAllAsync();
@@ -33,6 +35,12 @@ public sealed class MonthlyAttendanceService
         if (records.Count == 0)
             throw new InvalidOperationException("Nhân viên chưa có dữ liệu chấm công trong tháng.");
 
+        // Đọc tham số đang lưu trong SQL Server thay vì cố định 8 giờ cho mọi cấu hình.
+        decimal standard_daily_hours = _parameter_service is null ? 8
+            : await _parameter_service.GetDecimalValueAsync("STANDARD_WORK_HOURS", 8, CancellationToken.None);
+        if (standard_daily_hours is <= 0 or > 24)
+            throw new InvalidOperationException("Tham số giờ làm việc chuẩn phải lớn hơn 0 và không quá 24 giờ.");
+
         decimal actual_days = 0;
         decimal paid_days = 0;
         decimal unpaid_days = 0;
@@ -49,7 +57,7 @@ public sealed class MonthlyAttendanceService
                     double hours = (record.CheckOut - record.CheckIn).TotalHours;
                     if (hours < 0)
                         hours += 24; // Ca làm có thể kết thúc sau nửa đêm.
-                    overtime += Math.Max(0, (decimal)hours - StandardDailyHours);
+                    overtime += Math.Max(0, (decimal)hours - standard_daily_hours);
                     break;
                 case "NGHỈ HƯỞNG LƯƠNG":
                     paid_days++;

@@ -489,14 +489,11 @@ public sealed class EmployeeForm : Form
         _txt_email.Text = emp.Email ?? string.Empty;
 
         _selected_department_id = emp.DepartmentId;
-        _txt_dept_display.Text = string.IsNullOrEmpty(emp.DepartmentId)
-            ? string.Empty
-            : $"{emp.DepartmentId} - {emp.DepartmentName}";
+        // Chỉ hiện tên; mã phòng ban vẫn được giữ riêng để lưu khóa ngoại.
+        _txt_dept_display.Text = emp.DepartmentName;
 
         _selected_position_id = emp.PositionId;
-        _txt_pos_display.Text = string.IsNullOrEmpty(emp.PositionId)
-            ? string.Empty
-            : $"{emp.PositionId} - {emp.PositionName}";
+        _txt_pos_display.Text = emp.PositionName;
 
         _dtp_hire.Value = emp.HireDate < _dtp_hire.MinDate ? DateTime.Today : emp.HireDate;
         _txt_salary.Text = emp.CurrentBaseSalary.ToString("0.##", CultureInfo.InvariantCulture);
@@ -629,7 +626,7 @@ public sealed class EmployeeForm : Form
                 return;
 
             _selected_department_id = chosen.Id;
-            _txt_dept_display.Text = $"{chosen.Id} - {chosen.Name}";
+            _txt_dept_display.Text = chosen.Name;
         }
         catch (Exception ex)
         {
@@ -651,7 +648,7 @@ public sealed class EmployeeForm : Form
                 return;
 
             _selected_position_id = chosen.Id;
-            _txt_pos_display.Text = $"{chosen.Id} - {chosen.Name}";
+            _txt_pos_display.Text = chosen.Name;
         }
         catch (Exception ex)
         {
@@ -811,8 +808,8 @@ public sealed class EmployeeForm : Form
                     emp.Gender,
                     emp.PhoneNumber,
                     emp.Email ?? string.Empty,
-                    string.IsNullOrEmpty(emp.DepartmentId) ? string.Empty : $"{emp.DepartmentId} - {emp.DepartmentName}",
-                    string.IsNullOrEmpty(emp.PositionId) ? string.Empty : $"{emp.PositionId} - {emp.PositionName}",
+                    emp.DepartmentName,
+                    emp.PositionName,
                     emp.HireDate.ToString("dd/MM/yyyy"),
                     emp.CurrentBaseSalary.ToString("N0"),
                     emp.Status,

@@ -32,6 +32,18 @@ public sealed class EmployeeService(EmployeeDao dao, ISystemParameterDao? parame
         return item.Id;
     }
 
+    // Kiểm tra toàn bộ lô trước khi gọi DAO, bao gồm mức lương tối thiểu trong database.
+    public async Task AddBatchAsync(IReadOnlyList<Employee> items, CancellationToken cancellation_token = default)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        foreach (Employee item in items)
+        {
+            ValidateAndNormalize(item);
+            await ValidateMinimumBaseSalaryAsync(item.CurrentBaseSalary, cancellation_token);
+        }
+        if (items.Count > 0) await dao.InsertBatchAsync(items, cancellation_token);
+    }
+
     public async Task<string> UpdateAsync(Employee item, CancellationToken cancellation_token = default)
     {
         ValidateAndNormalize(item);

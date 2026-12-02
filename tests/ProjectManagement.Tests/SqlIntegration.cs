@@ -7,7 +7,7 @@ namespace ProjectManagement.Tests;
 
 internal static class SqlIntegration
 {
-    public static async Task RunAsync()
+    public static async Task RunAsync(bool full_audit = false)
     {
         // Tạo database kiểm thử riêng theo GUID; không dùng database trong HRM_CONNECTION_STRING.
         string databaseName = "EMS_ProjectTests_" + Guid.NewGuid().ToString("N");
@@ -52,6 +52,7 @@ internal static class SqlIntegration
             await VerifyDepartmentCodePreviewAsync(testConnection);
             await VerifyPositionCodePreviewAsync(testConnection);
             await VerifyPayrollWithoutContractAsync(testConnection);
+            if (full_audit) await DemoReadinessCases.VerifySqlAsync(testConnection);
             succeeded = true;
         }
         finally
@@ -312,15 +313,15 @@ internal static class SqlIntegration
             () => reward_rules.SaveAsync(new RewardRule { Name = "Quy định thưởng kiểm thử", Description = "Ghi chú",
                 MinimumWorkDays = 10.25m, RewardConditions = "Điều kiện", RewardAmount = 500000.25m, EffectiveDate = new DateTime(2031, 1, 1) }));
         var allowances = ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection_string);
-        string allowance_id = await SaveWithPreviewAsync("PCNV", allowances.GetNextIdPreviewAsync,
-            () => allowances.SaveAsync(new EmployeeSeniorityAllowance { EmployeeId = employee_id, AllowanceRuleId = allowance_rule_id,
+        string allowance_id = await SaveWithPreviewAsync("PCNV", allowances.XemMaTiepTheoAsync,
+            () => allowances.LuuAsync(new EmployeeSeniorityAllowance { EmployeeId = employee_id, AllowanceRuleId = allowance_rule_id,
                 AllowanceAmount = 200000.25m, StartDate = new DateTime(2031, 1, 1), EndDate = new DateTime(2031, 1, 31), Reason = "Kiểm thử", PaymentStatus = "Chờ chi trả" }));
         var rewards = ServiceFactory.CreateEmployeeRewardService(connection_string);
-        string reward_id = await SaveWithPreviewAsync("KT", rewards.GetNextIdPreviewAsync,
-            () => rewards.SaveAsync(new EmployeeReward { EmployeeId = employee_id, RewardRuleId = reward_rule_id,
+        string reward_id = await SaveWithPreviewAsync("KT", rewards.XemMaTiepTheoAsync,
+            () => rewards.LuuAsync(new EmployeeReward { EmployeeId = employee_id, RewardRuleId = reward_rule_id,
                 RewardAmount = 500000.25m, RewardDate = new DateTime(2031, 1, 14), Reason = "Kiểm thử", PaymentStatus = "Chờ chi trả" }));
-        Program.Assert((await allowances.GetAllAsync()).Single(item => item.Id == allowance_id).AllowanceAmount == 200000.25m
-            && (await rewards.GetAllAsync()).Single(item => item.Id == reward_id).RewardAmount == 500000.25m, "Employee allowance/reward preserve decimal amounts.");
+        Program.Assert((await allowances.LayDanhSachAsync()).Single(item => item.Id == allowance_id).AllowanceAmount == 200000.25m
+            && (await rewards.LayDanhSachAsync()).Single(item => item.Id == reward_id).RewardAmount == 500000.25m, "Employee allowance/reward preserve decimal amounts.");
         var monthly_dao = new MonthlyAttendanceDao(connection_factory);
         string monthly_id = await SaveWithPreviewAsync("CCT", monthly_dao.GetNextIdPreviewAsync, () => monthly_dao.SaveAsync(new MonthlyAttendance
         {
@@ -328,18 +329,18 @@ internal static class SqlIntegration
             StandardWorkDays = 26, ActualWorkDays = 13, PayrollWorkDays = 13
         }));
         var payrolls = ServiceFactory.CreatePayrollService(connection_string);
-        Payroll calculated = await payrolls.CalculateAsync(monthly_id, 500000, 100000, "Chờ chi trả");
+        Payroll calculated = await payrolls.TinhLuongAsync(monthly_id, 500000, 100000, "Chờ chi trả");
         Program.Assert(calculated.BaseSalary == 6000000 && calculated.NetSalary == 3400000,
             "Payroll uses the employee's current salary without requiring a contract.");
-        string payroll_id = await SaveWithPreviewAsync("BL", payrolls.GetNextIdPreviewAsync,
-            () => payrolls.SaveAsync("", monthly_id, 500000, 100000, "Chờ chi trả"));
-        Program.Assert((await payrolls.GetAllAsync()).Single(item => item.Id == payroll_id).NetSalary == 3400000,
+        string payroll_id = await SaveWithPreviewAsync("BL", payrolls.XemMaTiepTheoAsync,
+            () => payrolls.LuuAsync("", monthly_id, 500000, 100000, "Chờ chi trả"));
+        Program.Assert((await payrolls.LayDanhSachAsync()).Single(item => item.Id == payroll_id).NetSalary == 3400000,
             "Payroll without a contract can be saved and reloaded.");
-        await payrolls.DeleteAsync(payroll_id);
+        await payrolls.XoaAsync(payroll_id);
         await monthly_dao.DeleteAsync(monthly_id);
         await attendance.DeleteAsync(attendance_id);
-        await allowances.DeleteAsync(allowance_id);
-        await rewards.DeleteAsync(reward_id);
+        await allowances.XoaAsync(allowance_id);
+        await rewards.XoaAsync(reward_id);
         await allowance_rules.DeleteAsync(allowance_rule_id);
         await reward_rules.DeleteAsync(reward_rule_id);
         await statuses.DeleteAsync(status_id);

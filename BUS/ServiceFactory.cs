@@ -58,7 +58,8 @@ public static class ServiceFactory
     public static MonthlyAttendanceService CreateMonthlyAttendanceService(string connection_string)
     {
         var connection_factory = new MyConnection(connection_string);
-        return new(new MonthlyAttendanceDao(connection_factory), new PayrollInputsDao(connection_factory));
+        return new(new MonthlyAttendanceDao(connection_factory), new PayrollInputsDao(connection_factory),
+            new SystemParameterDao(connection_factory));
     }
 
     // Khởi tạo BUS Payroll và các DAO bằng MyConnection.
