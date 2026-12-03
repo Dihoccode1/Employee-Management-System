@@ -28,6 +28,8 @@ public abstract class ActionManagementFormBase : Form
     private bool _busy, _binding;
     private readonly Dictionary<TextBox, bool> _original_read_only = new();
     private readonly List<Button> _extra_actions = new();
+    protected bool IsBusy => _busy;
+    protected virtual bool CanAddRecord => true;
 
     protected ActionManagementFormBase(string title, string entity_name)
     {
@@ -116,6 +118,8 @@ public abstract class ActionManagementFormBase : Form
         };
         _search_box.TextChanged += (_, _) => { if (!_busy) RenderRecords(); };
         _grid.SelectionChanged += (_, _) => { if (!_busy && !_binding) SelectRecord(); };
+        // SelectionChanged có thể chạy trước khi CurrentRow chuyển sang dòng vừa chọn.
+        _grid.CurrentCellChanged += (_, _) => { if (!_busy && !_binding) SelectRecord(); };
         Shown += async (_, _) => await RunAsync(ReloadCoreAsync);
         FormClosing += (_, args) => args.Cancel = _busy;
         UpdateModePresentation();
@@ -151,7 +155,7 @@ public abstract class ActionManagementFormBase : Form
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
         _code_box.Visible = !search_mode;
         _code_label.Visible = !search_mode;
-        bool can_edit = _current_action == RecordAction.Add || has_selection;
+        bool can_edit = _current_action == RecordAction.Add ? CanAddRecord : has_selection;
         _editor.Enabled = !_busy && can_edit;
         SetEditorReadOnly(_editor, _current_action == RecordAction.Delete);
         _btn_commit.Enabled = !_busy && can_edit;
@@ -243,13 +247,36 @@ public abstract class ActionManagementFormBase : Form
         UpdateModePresentation();
     }
 
-    private void RenderRecords()
+    protected void RenderRecords()
     {
         _binding = true;
         try { ApplySearch(); }
         finally { _binding = false; }
         ResetInputs();
         _message_label.Text = $"Đang hiển thị {_grid.Rows.Count} bản ghi.";
+    }
+
+    // Giữ nguyên các chế độ và vùng nhập; thay bảng đơn bằng hai bảng có quan hệ Main–Sub.
+    protected (GroupBox Main, GroupBox Sub) ConfigureMasterDetailView(Control main_content, string main_title, string sub_title)
+    {
+        _layout.Controls.Remove(_grid);
+        var tables = new TableLayoutPanel
+        {
+            Name = "MasterDetailLayout", Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2,
+            Margin = Padding.Empty
+        };
+        tables.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        tables.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
+        tables.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
+        var main = new GroupBox { Text = main_title, Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(3, 0, 3, 6) };
+        var sub = new GroupBox { Text = sub_title, Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(3, 0, 3, 0) };
+        main_content.Dock = DockStyle.Fill;
+        main.Controls.Add(main_content);
+        sub.Controls.Add(_grid);
+        tables.Controls.Add(main, 0, 0);
+        tables.Controls.Add(sub, 0, 1);
+        _layout.Controls.Add(tables, 0, 5);
+        return (main, sub);
     }
 
     private async Task ReloadCoreAsync()

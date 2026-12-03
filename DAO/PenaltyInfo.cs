@@ -15,3 +15,12 @@ public sealed record PenaltyInfo
     public decimal NetSalary { get; init; }
     public string Status { get; init; } = "";
 }
+
+// Dữ liệu tổng hợp cho bảng Main; không tạo thêm bảng hoặc khóa trong database.
+public sealed record PenaltyEmployeeSummary
+{
+    public string EmployeeId { get; init; } = "";
+    public string EmployeeName { get; init; } = "";
+    public int PenaltyPeriodCount { get; init; }
+    public decimal TotalPenalty { get; init; }
+}

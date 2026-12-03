@@ -88,7 +88,7 @@ internal sealed partial class PayrollForm
     }
 
     protected override void ApplySearch() =>
-        _grid.DataSource = PayrollSearchBUS.Search(Records, payroll_filter, _search_box.Text);
+        _grid.DataSource = ApplyEmployeeQuickSearch(PayrollSearchBUS.Search(Records, payroll_filter));
 
     protected override void SetAdvancedFilter()
     {

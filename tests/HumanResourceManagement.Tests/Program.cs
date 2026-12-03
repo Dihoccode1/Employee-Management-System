@@ -33,6 +33,8 @@ internal static class Program
         await Check("Salary filters: numeric operators, AND/OR/NOT and validation", SalaryModesCases.SalarySearchAsync);
         await Check("Lọc bảng lương: kỳ, trạng thái, phạt, các khoản tiền, AND/OR/NOT", PayrollFilterCases.RunAsync);
         await Check("Bộ lọc riêng 6 bảng lương/công/quy định: danh sách, khoảng số/ngày, AND/OR/NOT", SalaryInfoFilterCases.RunAsync);
+        await Check("Tìm nhanh nhân viên: gợi ý mã/tên, không dấu, trùng tên và chọn đúng mã", EmployeeQuickSearchCases.RunAsync);
+        await Check("Thông tin phạt Main–Sub: tổng hợp theo nhân viên, kỳ phạt và kỳ được thêm", PenaltyMainSubCases.RunAsync);
         await Check("Tìm theo tên và trả ArrayList trong 3 BUS lương", SalaryModesCases.SearchNamesInSalaryServicesAsync);
         await Check("Giải thích nguồn của từng khoản lương", SalaryExplanationCases.RunAsync);
         await Check("Xuất chi tiết lương Excel: nhiều dự án, Unicode, số tiền lẻ", PayrollDetailsExportCases.RunAsync);

@@ -1,3 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup><ProjectReference Include="../DAO/DAO.csproj" /></ItemGroup>
+  <!-- Bản tham khảo dùng cùng tên lớp PayrollBUS nên không đưa vào biên dịch. -->
+  <ItemGroup><Compile Remove="BangLuongBUS.cs" /></ItemGroup>
 </Project>

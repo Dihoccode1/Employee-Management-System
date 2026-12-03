@@ -8,6 +8,24 @@ public sealed class PenaltyInfoBUS(PenaltyInfoDAO dao, PenaltyRuleDAO rule_dao)
     public Task<List<PenaltyInfo>> GetPayrollAsync() => dao.GetPayrollAsync();
     public Task<List<PenaltyRule>> GetRulesAsync() => rule_dao.GetAllAsync();
 
+    // Một nhân viên ở Main tương ứng nhiều kỳ có phạt ở Sub.
+    public List<PenaltyEmployeeSummary> SummarizeEmployees(IEnumerable<PenaltyInfo> payroll_records) => payroll_records
+        .GroupBy(item => item.EmployeeId, StringComparer.OrdinalIgnoreCase)
+        .Select(group => new PenaltyEmployeeSummary
+        {
+            EmployeeId = group.Key, EmployeeName = group.First().EmployeeName,
+            PenaltyPeriodCount = group.Count(item => item.PenaltyAmount > 0),
+            TotalPenalty = group.Sum(item => item.PenaltyAmount)
+        }).OrderBy(item => item.EmployeeId, StringComparer.OrdinalIgnoreCase).ToList();
+
+    public List<PenaltyInfo> GetEmployeePenalties(IEnumerable<PenaltyInfo> payroll_records, string employee_id) => payroll_records
+        .Where(item => string.Equals(item.EmployeeId, employee_id, StringComparison.OrdinalIgnoreCase) && item.PenaltyAmount > 0)
+        .OrderByDescending(item => item.Year).ThenByDescending(item => item.Month).ThenBy(item => item.Id).ToList();
+
+    public List<PenaltyInfo> GetAvailablePayroll(IEnumerable<PenaltyInfo> payroll_records, string employee_id) => payroll_records
+        .Where(item => string.Equals(item.EmployeeId, employee_id, StringComparison.OrdinalIgnoreCase) && item.PenaltyAmount == 0)
+        .OrderByDescending(item => item.Year).ThenByDescending(item => item.Month).ThenBy(item => item.Id).ToList();
+
     public Task<string> AddAsync(PenaltyInfo original_record, decimal amount, string reason, string? rule_id)
     {
         ArgumentNullException.ThrowIfNull(original_record);

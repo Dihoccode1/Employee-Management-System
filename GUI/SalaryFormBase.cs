@@ -10,24 +10,31 @@ internal abstract class SalaryFormBase<T> : ActionManagementFormBase
     private ArrayList _records = new();
     protected ArrayList Records => _records;
     private SalaryInfoSearchFilter filter = new();
+    private readonly EmployeeQuickSearch? _employee_quick_search;
 
     protected const decimal MaximumMoney = 9999999999999999.99m;
 
     protected SalaryFormBase(string title, bool use_shared_filter = true)
         : base(title, title.Replace("Thông tin ", "").ToLowerInvariant())
     {
+        if (EmployeeQuickSearchBUS.Supports<T>())
+            _employee_quick_search = new EmployeeQuickSearch(_search_box);
         if (!use_shared_filter) return;
         filter_builder=new SalaryFilterBuilder<T>(_advanced_search);
     }
 
-    protected override void ApplySearch()
-    {
-        _grid.DataSource=SalaryInfoSearchBUS.Search<T>(_records,filter,_search_box.Text);
-    }
+    protected override void ApplySearch() => _grid.DataSource = SearchRecords();
+
+    protected List<T> SearchRecords() => ApplyEmployeeQuickSearch(SalaryInfoSearchBUS.Search<T>(
+        _records, filter, _employee_quick_search is null ? _search_box.Text : ""));
+
+    protected List<T> ApplyEmployeeQuickSearch(List<T> records) => _employee_quick_search is null ? records
+        : EmployeeQuickSearchBUS.Search(records, _search_box.Text, _employee_quick_search.SelectedEmployeeId);
 
     protected void SetRecords(List<T> records)
     {
         _records=new ArrayList(records);
+        _employee_quick_search?.SetEmployees(EmployeeQuickSearchBUS.GetEmployees(records));
         filter_builder?.LoadChoices(records);
     }
 

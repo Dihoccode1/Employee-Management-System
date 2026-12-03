@@ -18,6 +18,19 @@ internal sealed class PenaltyInfoForm : SalaryFormBase<PenaltyInfo>
     private List<PenaltyInfo> _salary_periods = [];
     private List<PenaltyRule> _rules = [];
     private PenaltyInfo? _original_record;
+    private readonly DataGridView _employee_grid = new()
+    {
+        Name = "PenaltyEmployeeMainGrid", AutoGenerateColumns = false, ReadOnly = true,
+        AllowUserToAddRows = false, AllowUserToDeleteRows = false, MultiSelect = false,
+        RowHeadersVisible = false, SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill, BackgroundColor = Color.White
+    };
+    private readonly GroupBox _employee_group, _penalty_group;
+    private string _selected_employee_id = "";
+    private PenaltyEmployeeSummary? _selected_employee;
+    private bool _binding_employees, _changing_employee;
+
+    protected override bool CanAddRecord => !string.IsNullOrEmpty(_selected_employee_id);
 
     public PenaltyInfoForm(PenaltyInfoBUS service) : base("Thông tin phạt")
     {
@@ -34,8 +47,6 @@ internal sealed class PenaltyInfoForm : SalaryFormBase<PenaltyInfo>
         _note.Text = "Xóa chỉ bỏ khoản phạt; bảng lương vẫn được giữ.";
 
         AddColumn(nameof(PenaltyInfo.Id), "Mã bảng lương");
-        AddColumn(nameof(PenaltyInfo.EmployeeId), "Mã nhân viên");
-        AddColumn(nameof(PenaltyInfo.EmployeeName), "Nhân viên");
         AddColumn(nameof(PenaltyInfo.Month), "Tháng");
         AddColumn(nameof(PenaltyInfo.Year), "Năm");
         AddColumn(nameof(PenaltyInfo.RuleName), "Quy định phạt");
@@ -43,6 +54,19 @@ internal sealed class PenaltyInfoForm : SalaryFormBase<PenaltyInfo>
         AddColumn(nameof(PenaltyInfo.Reason), "Lý do phạt");
         AddColumn(nameof(PenaltyInfo.NetSalary), "Lương thực nhận", "N2");
         AddColumn(nameof(PenaltyInfo.Status), "Trạng thái bảng lương");
+
+        AddEmployeeColumn(nameof(PenaltyEmployeeSummary.EmployeeId), "Mã nhân viên");
+        AddEmployeeColumn(nameof(PenaltyEmployeeSummary.EmployeeName), "Nhân viên");
+        AddEmployeeColumn(nameof(PenaltyEmployeeSummary.PenaltyPeriodCount), "Số kỳ có phạt");
+        AddEmployeeColumn(nameof(PenaltyEmployeeSummary.TotalPenalty), "Tổng tiền phạt", "N2");
+        _grid.Name = "PenaltyDetailSubGrid";
+        (_employee_group, _penalty_group) = ConfigureMasterDetailView(_employee_grid,
+            "1. Nhân viên có bảng lương — chọn để xem thông tin phạt", "2. Các khoản phạt theo kỳ lương");
+        StyleGrid(_employee_grid);
+        StyleGrid(_grid);
+        TableColumnLayout.Apply(_employee_grid);
+        _employee_grid.SelectionChanged += (_, _) => SelectEmployee();
+        _grid.EnabledChanged += (_, _) => _employee_grid.Enabled = _grid.Enabled;
 
         _payroll.SelectedValueChanged += (_, _) => ShowSalaryPeriod();
         _amount.ValueChanged += (_, _) => ShowNetSalary();
@@ -65,7 +89,69 @@ internal sealed class PenaltyInfoForm : SalaryFormBase<PenaltyInfo>
         _rules = await _service.GetRulesAsync();
         BindChoices(_rule, [new() { Id = "", Name = "Không gắn quy định / nhiều lỗi" },
             .._rules.Select(item => new LookupItem { Id = item.Id, Name = item.Name })]);
-        SetRecords(_salary_periods.Where(item => item.PenaltyAmount > 0).ToList());
+        // Có cả nhân viên chưa bị phạt để có thể chọn Main và thêm phạt cho kỳ lương của họ.
+        SetRecords(_salary_periods);
+    }
+
+    protected override void ApplySearch()
+    {
+        var records = SearchRecords();
+        var employees = _service.SummarizeEmployees(records);
+        _selected_employee = employees.FirstOrDefault(item => string.Equals(item.EmployeeId, _selected_employee_id, StringComparison.OrdinalIgnoreCase))
+            ?? employees.FirstOrDefault(item => item.PenaltyPeriodCount > 0) ?? employees.FirstOrDefault();
+        _selected_employee_id = _selected_employee?.EmployeeId ?? "";
+        // Chọn dòng Main chỉ đổi Sub; không gán lại DataSource ngay trong sự kiện của Main.
+        if (!_changing_employee)
+        {
+            _binding_employees = true;
+            try
+            {
+                _employee_grid.DataSource = employees;
+                _employee_grid.ClearSelection();
+                _employee_grid.CurrentCell = null;
+                foreach (DataGridViewRow row in _employee_grid.Rows)
+                    if (row.DataBoundItem is PenaltyEmployeeSummary item && item.EmployeeId == _selected_employee_id)
+                    {
+                        _employee_grid.CurrentCell = row.Cells[0];
+                        row.Selected = true;
+                        break;
+                    }
+            }
+            finally { _binding_employees = false; }
+        }
+        _grid.DataSource = _service.GetEmployeePenalties(records, _selected_employee_id);
+        _employee_group.Text = $"1. Nhân viên có bảng lương ({employees.Count}) — chọn để xem hoặc thêm phạt";
+        _penalty_group.Text = _selected_employee is null ? "2. Chưa có nhân viên khớp bộ lọc"
+            : $"2. Khoản phạt của {_selected_employee.EmployeeId} - {_selected_employee.EmployeeName} ({_grid.Rows.Count} kỳ)";
+    }
+
+    private void SelectEmployee()
+    {
+        if (_binding_employees || IsBusy || _employee_grid.SelectedRows.Count != 1
+            || _employee_grid.SelectedRows[0].DataBoundItem is not PenaltyEmployeeSummary item
+            || item.EmployeeId == _selected_employee_id) return;
+        _selected_employee_id = item.EmployeeId;
+        // Đổi Main phải bỏ bản ghi đang sửa/xóa để không thao tác nhầm nhân viên.
+        _changing_employee = true;
+        try { RenderRecords(); }
+        finally { _changing_employee = false; }
+    }
+
+    private void AddEmployeeColumn(string property, string title, string? format = null)
+    {
+        var column = new DataGridViewTextBoxColumn { DataPropertyName = property, HeaderText = title };
+        if (format is not null) column.DefaultCellStyle.Format = format;
+        _employee_grid.Columns.Add(column);
+    }
+
+    private static void StyleGrid(DataGridView grid)
+    {
+        grid.EnableHeadersVisualStyles = false;
+        grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(44, 85, 119);
+        grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
+        grid.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+        grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(245, 248, 251);
+        grid.RowTemplate.Height = 27;
     }
 
     protected override void FillInputs()
@@ -85,11 +171,11 @@ internal sealed class PenaltyInfoForm : SalaryFormBase<PenaltyInfo>
     protected override void ClearInputs()
     {
         _original_record = null;
-        BindChoices(_payroll, _salary_periods.Where(item => item.PenaltyAmount <= 0).Select(CreatePeriodChoice).ToList());
+        BindChoices(_payroll, _service.GetAvailablePayroll(_salary_periods, _selected_employee_id).Select(CreatePeriodChoice).ToList());
         _rule.SelectedValue = "";
         _amount.Value = 0;
         _reason.Clear();
-        _employee.Clear();
+        _employee.Text = SelectedEmployeeText();
         _salary_period.Clear();
         _net_salary.Clear();
     }
@@ -101,8 +187,9 @@ internal sealed class PenaltyInfoForm : SalaryFormBase<PenaltyInfo>
 
     private void ShowSalaryPeriod()
     {
-        _original_record = _salary_periods.FirstOrDefault(item => item.Id == ChoiceId(_payroll));
-        _employee.Text = _original_record is null ? "" : $"{_original_record.EmployeeId} - {_original_record.EmployeeName}";
+        _original_record = _salary_periods.FirstOrDefault(item => item.Id == ChoiceId(_payroll)
+            && string.Equals(item.EmployeeId, _selected_employee_id, StringComparison.OrdinalIgnoreCase));
+        _employee.Text = _original_record is null ? SelectedEmployeeText() : $"{_original_record.EmployeeId} - {_original_record.EmployeeName}";
         _salary_period.Text = _original_record is null ? "" : $"{_original_record.Month:00}/{_original_record.Year}";
         ShowNetSalary();
     }
@@ -110,9 +197,14 @@ internal sealed class PenaltyInfoForm : SalaryFormBase<PenaltyInfo>
     private void ShowNetSalary() => _net_salary.Text = _original_record is null ? "" :
         (_original_record.NetSalary + _original_record.PenaltyAmount - _amount.Value).ToString("N2");
 
+    private string SelectedEmployeeText() => _selected_employee is null ? "" :
+        $"{_selected_employee.EmployeeId} - {_selected_employee.EmployeeName}";
+
     protected override Task<string> SaveRecordAsync()
     {
         var original_record = _original_record ?? throw new ArgumentException("Hãy chọn bảng lương của nhân viên. Nếu chưa có, lập bảng lương trước.");
+        if (!string.Equals(original_record.EmployeeId, _selected_employee_id, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Hãy chọn lại kỳ lương của nhân viên đang chọn ở bảng trên.");
         return string.IsNullOrEmpty(_selected_id)
             ? _service.AddAsync(original_record, _amount.Value, _reason.Text, ChoiceId(_rule))
             : _service.UpdateAsync(original_record, _amount.Value, _reason.Text, ChoiceId(_rule));

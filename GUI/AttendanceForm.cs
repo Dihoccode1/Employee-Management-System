@@ -23,6 +23,7 @@ public sealed class AttendanceForm : Form
     private readonly ListView _status_list = CreateList(), _attendance_list = CreateList();
     private readonly TextBox _status_search = new() { Dock = DockStyle.Fill, PlaceholderText = "Tìm mã, tên hoặc mô tả trạng thái..." };
     private readonly TextBox _record_search = new() { Dock = DockStyle.Fill, PlaceholderText = "Tìm mã, nhân viên hoặc ngày..." };
+    private readonly EmployeeQuickSearch _employee_quick_search;
     private readonly TextBox _code_box = new() { ReadOnly = true, TabStop = false };
     private readonly TextBox _employee_name = new() { ReadOnly = true }, _status_name = new() { ReadOnly = true };
     private readonly DateTimePicker _work_date = DateBox(false), _check_in = TimeBox(), _check_out = TimeBox();
@@ -40,6 +41,7 @@ public sealed class AttendanceForm : Form
     public AttendanceForm(AttendanceBUS attendance_service, AttendanceStatusBUS status_service,
         EmployeeBUS employee_service, SystemParameterBUS? parameter_service = null)
     {
+        _employee_quick_search = new EmployeeQuickSearch(_record_search);
         _attendance_service = attendance_service;
         _status_service = status_service;
         _employee_service = employee_service;
@@ -287,6 +289,7 @@ public sealed class AttendanceForm : Form
         if (IsDisposed) return;
         _statuses = new ArrayList(statuses);
         _records = new ArrayList(records);
+        _employee_quick_search.SetEmployees(EmployeeQuickSearchBUS.GetEmployees(records));
         SearchLayoutHelper.LoadLookups(_filter_employee,records.Select(m=>new LookupItem {Id=m.EmployeeId,Name=m.EmployeeName}));
         _next_id = next_id;
         RenderStatuses(_selected_status_id, _editing_record_id);
@@ -331,7 +334,9 @@ public sealed class AttendanceForm : Form
             _attendance_list.Items.Clear();
             var source = _applied_filter is null ? _records
                 : new ArrayList(_attendance_service.SearchFiltered(_records, _selected_status_id, _applied_filter));
-            foreach (Attendance record in _attendance_service.Search(source, _selected_status_id, _record_search.Text))
+            var scoped_records = _attendance_service.Search(source, _selected_status_id, "").Cast<Attendance>();
+            foreach (Attendance record in EmployeeQuickSearchBUS.Search(scoped_records, _record_search.Text,
+                         _employee_quick_search.SelectedEmployeeId))
             {
                 var row = new ListViewItem([record.Id, $"{record.EmployeeId} - {record.EmployeeName}",
                     record.WorkDate.ToString("dd/MM/yyyy"), record.CheckIn.ToString(@"hh\:mm\:ss"),
