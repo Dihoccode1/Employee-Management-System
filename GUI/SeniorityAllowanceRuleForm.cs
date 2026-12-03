@@ -5,15 +5,15 @@ namespace GUI;
 
 internal sealed class SeniorityAllowanceRuleForm : SalaryFormBase<SeniorityAllowanceRule>
 {
-    private readonly SeniorityAllowanceRuleService _service;
+    private readonly SeniorityAllowanceRuleBUS _service;
     private readonly TextBox _name = TextBoxFor(100);
     private readonly TextBox _description = TextBoxFor(500);
     private readonly NumericUpDown _minimum_days = NumberBox(999.99m);
     private readonly TextBox _conditions = TextBoxFor(500);
     private readonly NumericUpDown _amount = NumberBox(MaximumMoney);
 
-    public SeniorityAllowanceRuleForm(SeniorityAllowanceRuleService service)
-        : base("Quy định phụ cấp thâm niên", "Mức phụ cấp", item => $"{item.Id} {item.Name} {item.Description} {item.EligibilityConditions}", item => item.AllowanceAmount)
+    public SeniorityAllowanceRuleForm(SeniorityAllowanceRuleBUS service)
+        : base("Quy định phụ cấp")
     {
         _service = service;
         AddField("Tên quy định", _name);
@@ -26,7 +26,7 @@ internal sealed class SeniorityAllowanceRuleForm : SalaryFormBase<SeniorityAllow
         AddColumn(nameof(SeniorityAllowanceRule.Name), "Tên");
         AddColumn(nameof(SeniorityAllowanceRule.MinimumWorkDays), "Ngày công tối thiểu", "N2");
         AddColumn(nameof(SeniorityAllowanceRule.AllowanceAmount), "Mức phụ cấp", "N2");
-        AddColumn(nameof(SeniorityAllowanceRule.EligibilityConditions), "Điều kiện");
+        AddColumn(nameof(SeniorityAllowanceRule.EligibilityCondition), "Điều kiện");
         AddColumn(nameof(SeniorityAllowanceRule.Description), "Mô tả");
     }
 
@@ -43,7 +43,7 @@ internal sealed class SeniorityAllowanceRuleForm : SalaryFormBase<SeniorityAllow
         _name.Text = item.Name;
         _description.Text = item.Description;
         _minimum_days.Value = item.MinimumWorkDays;
-        _conditions.Text = item.EligibilityConditions;
+        _conditions.Text = item.EligibilityCondition;
         _amount.Value = item.AllowanceAmount;
     }
 
@@ -62,7 +62,7 @@ internal sealed class SeniorityAllowanceRuleForm : SalaryFormBase<SeniorityAllow
         Name = _name.Text,
         Description = _description.Text,
         MinimumWorkDays = _minimum_days.Value,
-        EligibilityConditions = _conditions.Text,
+        EligibilityCondition = _conditions.Text,
         AllowanceAmount = _amount.Value
     });
 

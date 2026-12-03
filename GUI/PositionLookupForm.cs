@@ -11,7 +11,7 @@ namespace GUI;
 /// <summary>Form tra cứu Chức vụ: lọc trên ArrayList ở BUS và trả kết quả qua biến static dùng một lần.</summary>
 public sealed class PositionLookupForm : Form
 {
-    private readonly PositionService _position_service;
+    private readonly PositionBUS _position_service;
     private readonly ArrayList _positions;
     private readonly TextBox _search_box = new() { Dock = DockStyle.Top, PlaceholderText = "Tìm theo mã, tên hoặc mô tả chức vụ..." };
     private readonly ListView _position_list = new()
@@ -22,7 +22,7 @@ public sealed class PositionLookupForm : Form
         MultiSelect = false
     };
 
-    public PositionLookupForm(PositionService position_service, List<Position> positions)
+    public PositionLookupForm(PositionBUS position_service, List<Position> positions)
     {
         _position_service = position_service;
         _positions = new ArrayList(positions);
@@ -70,16 +70,16 @@ public sealed class PositionLookupForm : Form
         try
         {
             _position_list.Items.Clear();
-            foreach (Position position in _position_service.Search(_positions, _search_box.Text))
+            foreach (Position pos in _position_service.Search(_positions, _search_box.Text))
             {
                 _position_list.Items.Add(new ListViewItem([
-                    position.Id,
-                    position.Name,
-                    position.AllowanceAmount.ToString("N0"),
-                    position.Description
+                    pos.Id,
+                    pos.Name,
+                    pos.AllowanceAmount.ToString("N0"),
+                    pos.Description
                 ])
                 {
-                    Tag = position
+                    Tag = pos
                 });
             }
         }

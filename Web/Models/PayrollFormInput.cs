@@ -14,6 +14,12 @@ public sealed class PayrollFormInput
 
     [Range(typeof(decimal), "0", "9999999999999999.99", ErrorMessage = "Tiền phạt phải là số tiền không âm hợp lệ.")]
     public decimal Penalty { get; set; }
+    [StringLength(25), RegularExpression(@"^QDP[0-9]+$")]
+    public string? PenaltyRuleId { get; set; }
+    [StringLength(500), DisplayFormat(ConvertEmptyStringToNull = false)]
+    public string PenaltyReason { get; set; } = "";
+    [StringLength(500), DisplayFormat(ConvertEmptyStringToNull = false)]
+    public string PositionAllowanceReason { get; set; } = "";
 
     [Required(ErrorMessage = "Hãy nhập trạng thái."), StringLength(50, ErrorMessage = "Trạng thái tối đa 50 ký tự.")]
     public string Status { get; set; } = "Chờ chi trả";

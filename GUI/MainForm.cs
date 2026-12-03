@@ -2,7 +2,7 @@ using BUS;
 
 namespace GUI;
 
-// Tạo trang chính, menu điều hướng và vùng chứa form cho Program.cs.
+// Tạo trang chính, menu điều hướng và vùng chứa màn hình cho ChuongTrinh.cs.
 public partial class MainForm : Form
 {
     private readonly Panel _dashboard_panel = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(36, 54, 71) };
@@ -38,24 +38,24 @@ public partial class MainForm : Form
     private readonly List<Button> _nav_buttons = [];
     private Form? _active_child_form;
 
-    // TƯ DUY: Nhận service và chuỗi kết nối để tạo cửa sổ chính.
-    public MainForm(EmployeeService employee_service, string connection_string)
+    // TƯ DUY: Nhận dịch vụ và chuỗi kết nối để tạo cửa sổ chính.
+    public MainForm(EmployeeBUS employee_service, string connection_string)
     {
-        // Bước 1: Khởi tạo thông số cửa sổ trước khi dựng menu và vùng chứa form.
+        // Bước 1: Khởi tạo thông số cửa sổ trước khi dựng menu và vùng chứa màn hình.
         InitializeComponent();
         BuildShell(employee_service, connection_string);
     }
 
     // TƯ DUY: Nhận các phụ thuộc để xây trang chính và vùng làm việc.
-    private void BuildShell(EmployeeService employee_service, string connection_string)
+    private void BuildShell(EmployeeBUS employee_service, string connection_string)
     {
         // Các mục báo cáo và tham số luôn nằm cuối menu, sau nhóm lương.
-        List<ScreenModule> modules = BuildHumanResourcesModules(connection_string);
+        List<FeatureDefinition> modules = BuildHumanResourcesModules(connection_string);
         modules.AddRange(BuildProjectModules(employee_service, connection_string));
-        modules.Add(new ScreenModule("Thông tin lương", "Thông tin\nlương", "\uE8C7", Color.FromArgb(102, 224, 207),
-                () => new SalaryInformationMenuForm(connection_string, employee_service)));
+        modules.Add(new FeatureDefinition("Thông tin lương", "Thông tin\nlương", "\uE8C7", Color.FromArgb(102, 224, 207),
+                () => new SalaryInformationForm(connection_string, employee_service)));
         modules.Add(CreateProjectStatisticsModule(connection_string));
-        modules.Add(new ScreenModule("Tham số nghiệp vụ", "Tham số\nnghiệp vụ", "\uE713", Color.FromArgb(170, 214, 154),
+        modules.Add(new FeatureDefinition("Tham số nghiệp vụ", "Tham số\nnghiệp vụ", "\uE713", Color.FromArgb(170, 214, 154),
                 () => new SystemParameterForm(ServiceFactory.CreateSystemParameterService(connection_string))));
 
         // Bước 2: Tạo trang chính và vùng chứa các chức năng.
@@ -68,7 +68,7 @@ public partial class MainForm : Form
     }
 
     // TƯ DUY: Nhận danh sách màn hình và tạo các ô ở trang chính.
-    private void BuildDashboard(List<ScreenModule> modules)
+    private void BuildDashboard(List<FeatureDefinition> modules)
     {
         // Bước 1: Tạo lưới trang chính và lưới hiển thị các mục chức năng.
         // 1. Màn hình mở đầu dạng ô (Dashboard Tiles)
@@ -91,13 +91,13 @@ public partial class MainForm : Form
     }
 
     // TƯ DUY: Nhận danh sách màn hình và tạo menu trái.
-    private void BuildNavigation(List<ScreenModule> modules)
+    private void BuildNavigation(List<FeatureDefinition> modules)
     {
         // Bước 1: Gắn nút quay lại và các nút mở màn hình theo thứ tự.
-        // 2. Màn hình quản lý với Menu trái + Vùng hiển thị form con [D8]
-        var back_btn = CreateNavButton("← Màn hình chính", is_primary: true);
-        back_btn.Click += (_, _) => ShowDashboard();
-        _left_menu_panel.Controls.Add(back_btn);
+        // 2. Màn hình quản lý với Menu trái + Vùng hiển thị màn hình con [D8]
+        var back_button = CreateNavButton("← Màn hình chính", is_primary: true);
+        back_button.Click += (_, _) => ShowDashboard();
+        _left_menu_panel.Controls.Add(back_button);
         _left_menu_panel.Controls.Add(new Label
         {
             Text = "DANH MỤC CHỨC NĂNG",
@@ -110,20 +110,20 @@ public partial class MainForm : Form
             Margin = new Padding(4, 10, 0, 4)
         });
 
-        foreach (ScreenModule mod in modules)
+        foreach (FeatureDefinition excess in modules)
         {
-            var nav_btn = CreateNavButton(mod.Title, is_primary: false);
-            nav_btn.Tag = mod;
-            nav_btn.Click += (_, _) => OpenModuleInWorkspace(mod, nav_btn);
+            var nav_btn = CreateNavButton(excess.Title, is_primary: false);
+            nav_btn.Tag = excess;
+            nav_btn.Click += (_, _) => OpenModuleInWorkspace(excess, nav_btn);
             _nav_buttons.Add(nav_btn);
             _left_menu_panel.Controls.Add(nav_btn);
         }
     }
 
-    // TƯ DUY: Ghép vùng form con với thanh tiêu đề và menu trái.
+    // TƯ DUY: Ghép vùng màn hình con với thanh tiêu đề và menu trái.
     private void BuildWorkspace()
     {
-        // Bước 1: Lắp tiêu đề và vùng chứa form theo đúng thứ tự lớp giao diện.
+        // Bước 1: Lắp tiêu đề và vùng chứa màn hình theo đúng thứ tự lớp giao diện.
         var banner_panel = new Panel
         {
             Dock = DockStyle.Top,
@@ -142,7 +142,7 @@ public partial class MainForm : Form
     }
 
     // TƯ DUY: Nhận danh sách màn hình, trả về lưới chứa nút mở từng chức năng.
-    private TableLayoutPanel BuildDashboardTiles(List<ScreenModule> modules)
+    private TableLayoutPanel BuildDashboardTiles(List<FeatureDefinition> modules)
     {
         // Năm cột chia đều: 10 chức năng thành hai hàng kín, không còn hai ô trống bên phải.
         const int column_count = 5;
@@ -162,21 +162,21 @@ public partial class MainForm : Form
 
         for (int i = 0; i < modules.Count; i++)
         {
-            ScreenModule mod = modules[i];
-            int col = i % column_count;
+            FeatureDefinition excess = modules[i];
+            int column = i % column_count;
             int row = i / column_count;
-            var tile = new ManagementMenuTile(mod.TileLabel, mod.Glyph, mod.Accent);
-            tile.Click += (_, _) => OpenModuleInWorkspace(mod, null);
-            tiles.Controls.Add(tile, col, row);
+            var tile = new ManagementMenuTile(excess.TileLabel, excess.Glyph, excess.Accent);
+            tile.Click += (_, _) => OpenModuleInWorkspace(excess, null);
+            tiles.Controls.Add(tile, column, row);
         }
         return tiles;
     }
 
-    // TƯ DUY: Nhận service và cấu hình, trả về danh sách mục quản lý nhân sự.
-    private static List<ScreenModule> BuildHumanResourcesModules(string connection_string)
+    // TƯ DUY: Nhận dịch vụ và cấu hình, trả về danh sách mục quản lý nhân sự.
+    private static List<FeatureDefinition> BuildHumanResourcesModules(string connection_string)
     {
-        // Bước 1: Lưu cách mở từng form để chỉ khởi tạo khi người dùng chọn.
-        return new List<ScreenModule>
+        // Bước 1: Lưu cách mở từng màn hình để chỉ khởi tạo khi người dùng chọn.
+        return new List<FeatureDefinition>
         {
             new("Hồ sơ nhân viên", "Hồ sơ\nnhân viên", "\uE77B", Color.FromArgb(113, 221, 171),
                 () => new EmployeeForm(connection_string)),
@@ -187,11 +187,11 @@ public partial class MainForm : Form
         };
     }
 
-    // TƯ DUY: Nhận service và cấu hình, trả về danh sách mục dự án.
-    private static List<ScreenModule> BuildProjectModules(EmployeeService employee_service, string connection_string)
+    // TƯ DUY: Nhận dịch vụ và cấu hình, trả về danh sách mục dự án.
+    private static List<FeatureDefinition> BuildProjectModules(EmployeeBUS employee_service, string connection_string)
     {
         // Bước 1: Dùng cùng nguồn cấu hình cho việc mở mỗi màn hình dự án.
-        return new List<ScreenModule>
+        return new List<FeatureDefinition>
         {
             new("Quản lý dự án", "Dự án", "\uE8B7", Color.FromArgb(246, 164, 116),
                 () => new ProjectForm(
@@ -220,10 +220,10 @@ public partial class MainForm : Form
     }
 
     // TƯ DUY: Nhận cấu hình kết nối và trả về mục mở màn hình thống kê dự án.
-    private static ScreenModule CreateProjectStatisticsModule(string connection_string)
+    private static FeatureDefinition CreateProjectStatisticsModule(string connection_string)
     {
-        // Bước 1: Giữ cách tạo form để chỉ gọi khi người dùng chọn chức năng.
-        return new ScreenModule("Thống kê tổng hợp", "Thống kê\n& Báo cáo", "\uE9D2", Color.FromArgb(255, 193, 120),
+        // Bước 1: Giữ cách tạo màn hình để chỉ gọi khi người dùng chọn chức năng.
+        return new FeatureDefinition("Thống kê tổng hợp", "Thống kê\n& Báo cáo", "\uE9D2", Color.FromArgb(255, 193, 120),
             () => new ProjectStatisticsForm(
                 ServiceFactory.CreateStatisticsService(connection_string),
                 ServiceFactory.CreateProjectPdfReportService()));
@@ -239,7 +239,7 @@ public partial class MainForm : Form
     }
 
     // TƯ DUY: Chuyển màn hình đang hiển thị hoặc cập nhật trạng thái điều hướng.
-    private void OpenModuleInWorkspace(ScreenModule module, Button? clicked_button)
+    private void OpenModuleInWorkspace(FeatureDefinition module, Button? clicked_button)
     {
         // Bước 1: Đưa vùng làm việc và nút điều hướng về trạng thái tương ứng với lựa chọn.
         Button? target_btn = clicked_button ?? _nav_buttons.FirstOrDefault(b => ReferenceEquals(b.Tag, module));
@@ -266,28 +266,37 @@ public partial class MainForm : Form
     private void DisposeActiveChildForm()
     {
         // Bước 1: Đưa vùng làm việc và nút điều hướng về trạng thái tương ứng với lựa chọn.
-        if (_active_child_form is null)
+        Form? form = _active_child_form;
+        if (form is null)
             return;
 
-        _child_host_panel.Controls.Clear();
-        _active_child_form.Close();
-        _active_child_form.Dispose();
+        // Bỏ tham chiếu trước khi Close để sự kiện đóng không dọn lại cùng một form.
         _active_child_form = null;
-    }
-
-    // TƯ DUY: Chuyển màn hình đang hiển thị hoặc cập nhật trạng thái điều hướng.
-    private void HighlightNavButton(Button? active_btn)
-    {
-        // Bước 1: Đưa vùng làm việc và nút điều hướng về trạng thái tương ứng với lựa chọn.
-        foreach (Button btn in _nav_buttons)
+        _child_host_panel.Controls.Remove(form);
+        try
         {
-            bool selected = ReferenceEquals(btn, active_btn);
-            btn.BackColor = selected ? Color.FromArgb(62, 114, 164) : Color.FromArgb(42, 62, 82);
-            btn.Font = new Font("Segoe UI", 9.5f, selected ? FontStyle.Bold : FontStyle.Regular);
+            if (!form.IsDisposed) form.Close();
+        }
+        finally
+        {
+            // Close thường tự Dispose; chỉ dọn bổ sung nếu form chưa được giải phóng.
+            if (!form.IsDisposed) form.Dispose();
         }
     }
 
-    // TƯ DUY: Nhận các tùy chọn và trả về control đã cấu hình.
+    // TƯ DUY: Chuyển màn hình đang hiển thị hoặc cập nhật trạng thái điều hướng.
+    private void HighlightNavButton(Button? active_button)
+    {
+        // Bước 1: Đưa vùng làm việc và nút điều hướng về trạng thái tương ứng với lựa chọn.
+        foreach (Button button in _nav_buttons)
+        {
+            bool selected = ReferenceEquals(button, active_button);
+            button.BackColor = selected ? Color.FromArgb(62, 114, 164) : Color.FromArgb(42, 62, 82);
+            button.Font = new Font("Segoe UI", 9.5f, selected ? FontStyle.Bold : FontStyle.Regular);
+        }
+    }
+
+    // TƯ DUY: Nhận các tùy chọn và trả về điều khiển đã cấu hình.
     private static Button CreateNavButton(string text, bool is_primary)
     {
         // Bước 1: Đặt thuộc tính hiển thị và giới hạn nhập phù hợp với loại dữ liệu.
@@ -308,7 +317,7 @@ public partial class MainForm : Form
         };
     }
 
-    // TƯ DUY: Giải phóng tài nguyên do control hoặc form sở hữu.
+    // TƯ DUY: Giải phóng tài nguyên do điều khiển hoặc màn hình sở hữu.
     protected override void Dispose(bool disposing)
     {
         // Bước 1: Chỉ dọn tài nguyên thuộc cửa sổ đang đóng.
@@ -317,8 +326,8 @@ public partial class MainForm : Form
         base.Dispose(disposing);
     }
 
-    // Giữ tiêu đề, biểu tượng và cách mở form dùng chung cho menu của MainForm.cs.
-    private sealed record ScreenModule(
+    // Giữ tiêu đề, biểu tượng và cách mở màn hình dùng chung cho menu của ManHinhChinh.cs.
+    private sealed record FeatureDefinition(
         string Title,
         string TileLabel,
         string Glyph,

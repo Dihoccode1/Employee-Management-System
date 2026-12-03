@@ -9,13 +9,13 @@
 | 3. Form main–sub, hai ListView, quan hệ 1–n | GUI/ProjectDetailForm.cs, GUI/AttendanceForm.cs | Dùng quan hệ dự án → chi tiết dự án và trạng thái → chấm công; chức năng hợp đồng đã bỏ theo yêu cầu |
 | 4. Nút ... tìm kiếm, chọn dữ liệu điền form qua static | Các file LookupForm.cs và LookupSelectionStore.cs trong GUI | Đã có thư mục; chưa có form/lớp chọn dữ liệu |
 | 5. Tính duy nhất của dữ liệu | BUS và ràng buộc SQL Server | Đã có UNIQUE cho một số mã; cần bổ sung kiểm tra và thông báo nghiệp vụ |
-| 6. Dữ liệu thay đổi khi phát sinh nghiệp vụ | BUS/AttendanceService.cs, BUS/PayrollService.cs; DAO tương ứng | Cần thống nhất nghiệp vụ và transaction cho các thao tác liên quan nhiều bảng |
+| 6. Dữ liệu thay đổi khi phát sinh nghiệp vụ | BUS/AttendanceBUS.cs, BUS/PayrollBUS.cs; DAO tương ứng | Cần thống nhất nghiệp vụ và transaction cho các thao tác liên quan nhiều bảng |
 | 7. Trường không cho nhập | GUI và BUS | ProjectManagement không cho nhập mã tự tăng; lương thực nhận thuộc module lương chưa triển khai |
 | 8. Tìm kiếm nâng cao | Form của module và BUS tương ứng | Cần AND, OR, NOT, >, >=, <, <=, <> trên một/nhiều trường; xử lý ArrayList trong BUS |
 | 9. Table tham số | SystemParameterForm, SystemParameterService, SystemParameterDao, model SystemParameter; database | Đã có thư mục; cần thiết kế bảng và quy tắc, ví dụ số giờ làm chuẩn hoặc mức phụ cấp |
 | 10. Thống kê tiền theo ngày/tháng/quý/năm | Các file ProjectStatistics trong GUI/BUS/DAO | Chưa triển khai; cần thống nhất với giảng viên cách áp dụng ví dụ thu/chi/lợi nhuận của tài liệu sang đề tài nhân sự |
-| 11. Import/export xls (1 điểm) | BUS/EmployeeExcelService.cs, GUI của module | Chưa triển khai/chọn thư viện; phải hỗ trợ .xls, không chỉ .xlsx |
-| 12. Report → PDF (1 điểm) | BUS/ProjectPdfReportService.cs, GUI/ProjectReportPreviewDialog.cs | Chưa triển khai; dự kiến phiếu lương hoặc bảng lương |
+| 11. Import/export xls (1 điểm) | BUS/EmployeeExcelBUS.cs, GUI của module | Chưa triển khai/chọn thư viện; phải hỗ trợ .xls, không chỉ .xlsx |
+| 12. Report → PDF (1 điểm) | BUS/ProjectPdfReportBUS.cs, GUI/ProjectReportPreviewDialog.cs | Chưa triển khai; dự kiến phiếu lương hoặc bảng lương |
 | 13. Màn hình desktop, menu trái, form con | GUI/MainForm.cs và các form module | Đã có bốn nút mở form ProjectManagement; chưa có menu trái hoặc form main–sub hai ListView |
 | 14. Báo cáo cuối kỳ | docs/report, docs/screenshots | Đã có thư mục; chưa có báo cáo |
 

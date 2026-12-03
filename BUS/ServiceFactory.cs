@@ -2,159 +2,168 @@ using DAO;
 
 namespace BUS;
 
-// Khởi tạo service cho WinForms và API. Các DAO và chuỗi kết nối được nối tại đây.
+// Khởi tạo dịch vụ cho WinForms và API. Các DAO và chuỗi kết nối được nối tại đây.
 public static class ServiceFactory
 {
-    // TƯ DUY: Nhận cấu hình và tạo service đọc, ghi phòng ban.
-    public static DepartmentService CreateDepartmentService(string connection_string)
+    // TƯ DUY: Nhận cấu hình và tạo dịch vụ đọc, ghi phòng ban.
+    public static DepartmentBUS CreateDepartmentService(string connection_string)
     {
-        // Bước 1: Nối service với DAO dùng chuỗi kết nối đã truyền.
-        return new DepartmentService(new DepartmentDao(new MyConnection(connection_string)));
+        // Bước 1: Nối dịch vụ với DAO dùng chuỗi kết nối đã truyền.
+        return new DepartmentBUS(new DepartmentDAO(new MyConnection(connection_string)));
     }
 
-    // TƯ DUY: Nhận cấu hình và tạo service đọc, ghi chức vụ.
-    public static PositionService CreatePositionService(string connection_string)
+    // TƯ DUY: Nhận cấu hình và tạo dịch vụ đọc, ghi chức vụ.
+    public static PositionBUS CreatePositionService(string connection_string)
     {
-        // Bước 1: Nối service với DAO dùng chuỗi kết nối đã truyền.
-        return new PositionService(new PositionDao(new MyConnection(connection_string)));
+        // Bước 1: Nối dịch vụ với DAO dùng chuỗi kết nối đã truyền.
+        return new PositionBUS(new PositionDAO(new MyConnection(connection_string)));
     }
 
-    // TƯ DUY: Nhận cấu hình và tạo service quản lý hồ sơ nhân viên.
-    public static EmployeeService CreateEmployeeService(string connection_string)
+    // TƯ DUY: Nhận cấu hình và tạo dịch vụ quản lý hồ sơ nhân viên.
+    public static EmployeeBUS CreateEmployeeService(string connection_string)
     {
         // Bước 1: Dùng cùng cấu hình cho hồ sơ và tham số lương tối thiểu.
         MyConnection connection = new MyConnection(connection_string);
-        return new EmployeeService(new EmployeeDao(connection), new SystemParameterDao(connection));
+        return new EmployeeBUS(new EmployeeDAO(connection), new SystemParameterDAO(connection));
     }
 
-    // TƯ DUY: Nhận cấu hình và tạo service nhập, xuất danh sách nhân viên.
-    public static EmployeeExcelService CreateEmployeeExcelService(string connection_string)
+    // TƯ DUY: Nhận cấu hình và tạo dịch vụ nhập, xuất danh sách nhân viên.
+    public static EmployeeExcelBUS CreateEmployeeExcelService(string connection_string)
     {
-        // Bước 1: Tạo các service dùng để kiểm tra nhân viên, phòng ban và chức vụ.
-        return new EmployeeExcelService(
+        // Bước 1: Tạo các dịch vụ dùng để kiểm tra nhân viên, phòng ban và chức vụ.
+        return new EmployeeExcelBUS(
             CreateEmployeeService(connection_string),
             CreateDepartmentService(connection_string),
             CreatePositionService(connection_string));
     }
 
-    // TƯ DUY: Nhận cấu hình và tạo service đọc, ghi tham số hệ thống.
-    public static SystemParameterService CreateSystemParameterService(string connection_string)
+    // TƯ DUY: Nhận cấu hình và tạo dịch vụ đọc, ghi tham số hệ thống.
+    public static SystemParameterBUS CreateSystemParameterService(string connection_string)
     {
-        // Bước 1: Nối service với DAO dùng chuỗi kết nối đã truyền.
-        return new SystemParameterService(new SystemParameterDao(new MyConnection(connection_string)));
+        // Bước 1: Nối dịch vụ với DAO dùng chuỗi kết nối đã truyền.
+        return new SystemParameterBUS(new SystemParameterDAO(new MyConnection(connection_string)));
     }
 
-    // TƯ DUY: Trả về service chấm công cho nơi gọi.
-    public static AttendanceService CreateAttendanceService(string connection_string)
+    // TƯ DUY: Trả về dịch vụ chấm công cho nơi gọi.
+    public static AttendanceBUS CreateAttendanceService(string connection_string)
     {
         // Bước 1: Khởi tạo đối tượng và gắn phụ thuộc cần thiết cho chấm công.
-        return new(new AttendanceDao(new MyConnection(connection_string)));
+        return new(new AttendanceDAO(new MyConnection(connection_string)));
     }
 
-    public static AttendanceStatusService CreateAttendanceStatusService(string connection_string)
-        => new(new AttendanceStatusDao(new MyConnection(connection_string)));
+    public static AttendanceStatusBUS CreateAttendanceStatusService(string connection_string)
+        => new(new AttendanceStatusDAO(new MyConnection(connection_string)));
 
-    // Khởi tạo BUS MonthlyAttendance và các DAO bằng MyConnection.
-    public static MonthlyAttendanceService CreateMonthlyAttendanceService(string connection_string)
+    // Khởi tạo BUS ChamCongThang và các DAO bằng MyConnection.
+    public static MonthlyAttendanceBUS CreateMonthlyAttendanceService(string connection_string)
     {
         var connection_factory = new MyConnection(connection_string);
-        return new(new MonthlyAttendanceDao(connection_factory), new PayrollInputsDao(connection_factory),
-            new SystemParameterDao(connection_factory));
+        return new(new MonthlyAttendanceDAO(connection_factory), new PayrollInputsDAO(connection_factory),
+            new SystemParameterDAO(connection_factory));
     }
 
-    // Khởi tạo BUS Payroll và các DAO bằng MyConnection.
-    public static PayrollService CreatePayrollService(string connection_string)
+    // Khởi tạo BUS BangLuong và các DAO bằng MyConnection.
+    public static PayrollBUS CreatePayrollService(string connection_string)
     {
         var connection_factory = new MyConnection(connection_string);
-        return new(new PayrollDao(connection_factory), new MonthlyAttendanceDao(connection_factory), new PayrollInputsDao(connection_factory));
+        return new(new PayrollDAO(connection_factory), new MonthlyAttendanceDAO(connection_factory), new PayrollInputsDAO(connection_factory));
     }
 
-    // Khởi tạo BUS SeniorityAllowanceRule và các DAO bằng MyConnection.
-    public static SeniorityAllowanceRuleService CreateSeniorityAllowanceRuleService(string connection_string)
+    public static PenaltyRuleBUS CreatePenaltyRuleService(string connection_string) =>
+        new(new PenaltyRuleDAO(new MyConnection(connection_string)));
+
+    public static PenaltyInfoBUS CreatePenaltyInfoService(string connection_string)
     {
-        var connection_factory = new MyConnection(connection_string);
-        return new(new SeniorityAllowanceRuleDao(connection_factory));
+        var connection = new MyConnection(connection_string);
+        return new(new PenaltyInfoDAO(connection), new PenaltyRuleDAO(connection));
     }
 
-    // Khởi tạo BUS EmployeeSeniorityAllowance và các DAO bằng MyConnection.
-    public static EmployeeSeniorityAllowanceService CreateEmployeeSeniorityAllowanceService(string connection_string)
+    // Khởi tạo BUS QuyDinhPhuCapThamNien và các DAO bằng MyConnection.
+    public static SeniorityAllowanceRuleBUS CreateSeniorityAllowanceRuleService(string connection_string)
     {
         var connection_factory = new MyConnection(connection_string);
-        return new(new EmployeeSeniorityAllowanceDao(connection_factory), new SeniorityAllowanceRuleDao(connection_factory), new PayrollInputsDao(connection_factory));
+        return new(new SeniorityAllowanceRuleDAO(connection_factory));
     }
 
-    // Khởi tạo BUS RewardRule và các DAO bằng MyConnection.
-    public static RewardRuleService CreateRewardRuleService(string connection_string)
+    // Khởi tạo BUS PhuCapNhanVien và các DAO bằng MyConnection.
+    public static EmployeeAllowanceBUS CreateEmployeeSeniorityAllowanceService(string connection_string)
     {
         var connection_factory = new MyConnection(connection_string);
-        return new(new RewardRuleDao(connection_factory));
+        return new(new EmployeeAllowanceDAO(connection_factory), new SeniorityAllowanceRuleDAO(connection_factory), new PayrollInputsDAO(connection_factory));
     }
 
-    // Khởi tạo BUS EmployeeReward và các DAO bằng MyConnection.
-    public static EmployeeRewardService CreateEmployeeRewardService(string connection_string)
+    // Khởi tạo BUS QuyDinhThuong và các DAO bằng MyConnection.
+    public static RewardRuleBUS CreateRewardRuleService(string connection_string)
     {
         var connection_factory = new MyConnection(connection_string);
-        return new(new EmployeeRewardDao(connection_factory), new RewardRuleDao(connection_factory), new PayrollInputsDao(connection_factory));
+        return new(new RewardRuleDAO(connection_factory));
+    }
+
+    // Khởi tạo BUS KhenThuongNhanVien và các DAO bằng MyConnection.
+    public static EmployeeRewardBUS CreateEmployeeRewardService(string connection_string)
+    {
+        var connection_factory = new MyConnection(connection_string);
+        return new(new EmployeeRewardDAO(connection_factory), new RewardRuleDAO(connection_factory), new PayrollInputsDAO(connection_factory));
     }
 
     // GUI chỉ gọi factory; việc tạo DAO được giữ trong BUS.
-    // TƯ DUY: Trả về service dự án cho nơi gọi.
-    public static ProjectService CreateProjectService(string connection_string)
+    // TƯ DUY: Trả về dịch vụ dự án cho nơi gọi.
+    public static ProjectBUS CreateProjectService(string connection_string)
     {
         // Bước 1: Khởi tạo đối tượng và gắn phụ thuộc cần thiết cho dự án.
-        var dao = new ProjectDao(new MyConnection(connection_string));
-        return new ProjectService(dao);
+        var dao = new ProjectDAO(new MyConnection(connection_string));
+        return new ProjectBUS(dao);
     }
 
-    // TƯ DUY: Trả về service chi tiết dự án cho nơi gọi.
-    public static ProjectDetailService CreateProjectDetailService(string connection_string)
+    // TƯ DUY: Trả về dịch vụ chi tiết dự án cho nơi gọi.
+    public static ProjectDetailBUS CreateProjectDetailService(string connection_string)
     {
         // Bước 1: Khởi tạo đối tượng và gắn phụ thuộc cần thiết cho chi tiết dự án.
-        var dao = new ProjectDetailDao(new MyConnection(connection_string));
-        return new ProjectDetailService(dao);
+        var dao = new ProjectDetailDAO(new MyConnection(connection_string));
+        return new ProjectDetailBUS(dao);
     }
 
-    // TƯ DUY: Trả về service công việc dự án cho nơi gọi.
-    public static ProjectTaskService CreateProjectTaskService(string connection_string)
+    // TƯ DUY: Trả về dịch vụ công việc dự án cho nơi gọi.
+    public static ProjectTaskBUS CreateProjectTaskService(string connection_string)
     {
         // Bước 1: Khởi tạo đối tượng và gắn phụ thuộc cần thiết cho công việc dự án.
-        var dao = new ProjectTaskDao(new MyConnection(connection_string));
-        return new ProjectTaskService(dao);
+        var dao = new ProjectTaskDAO(new MyConnection(connection_string));
+        return new ProjectTaskBUS(dao);
     }
 
-    // TƯ DUY: Trả về service phân công cho nơi gọi.
-    public static AssignmentService CreateAssignmentService(string connection_string)
+    // TƯ DUY: Trả về dịch vụ phân công cho nơi gọi.
+    public static AssignmentBUS CreateAssignmentService(string connection_string)
     {
         // Bước 1: Khởi tạo đối tượng và gắn phụ thuộc cần thiết cho phân công.
-        var dao = new AssignmentDao(new MyConnection(connection_string));
-        return new AssignmentService(dao);
+        var dao = new AssignmentDAO(new MyConnection(connection_string));
+        return new AssignmentBUS(dao);
     }
 
-    // TƯ DUY: Trả về service tra cứu dự án cho nơi gọi.
-    public static ProjectLookupService CreateProjectLookupService(string connection_string)
+    // TƯ DUY: Trả về dịch vụ tra cứu dự án cho nơi gọi.
+    public static ProjectLookupBUS CreateProjectLookupService(string connection_string)
     {
         // Bước 1: Khởi tạo đối tượng và gắn phụ thuộc cần thiết cho tra cứu dự án.
-        var dao = new ProjectLookupDao(new MyConnection(connection_string));
-        return new ProjectLookupService(dao);
+        var dao = new ProjectLookupDAO(new MyConnection(connection_string));
+        return new ProjectLookupBUS(dao);
     }
 
-    // TƯ DUY: Trả về service thống kê dự án cho nơi gọi.
-    public static ProjectStatisticsService CreateProjectStatisticsService(string connection_string)
+    // TƯ DUY: Trả về dịch vụ thống kê dự án cho nơi gọi.
+    public static ProjectStatisticsBUS CreateProjectStatisticsService(string connection_string)
     {
         // Bước 1: Khởi tạo đối tượng và gắn phụ thuộc cần thiết cho thống kê dự án.
-        var dao = new ProjectStatisticsDao(new MyConnection(connection_string));
-        return new ProjectStatisticsService(dao);
+        var dao = new ProjectStatisticsDAO(new MyConnection(connection_string));
+        return new ProjectStatisticsBUS(dao);
     }
 
-    // TƯ DUY: Trả về service xuất báo cáo PDF cho nơi gọi.
-    public static ProjectPdfReportService CreateProjectPdfReportService()
+    // TƯ DUY: Trả về dịch vụ xuất báo cáo PDF cho nơi gọi.
+    public static ProjectPdfReportBUS CreateProjectPdfReportService()
     {
         // Bước 1: Khởi tạo đối tượng và gắn phụ thuộc cần thiết cho xuất báo cáo PDF.
         return new();
     }
 
-    public static ProjectStatisticsExcelService CreateProjectStatisticsExcelService() => new();
+    public static ProjectStatisticsExcelBUS CreateProjectStatisticsExcelService() => new();
 
-    public static StatisticsService CreateStatisticsService(string connection_string) =>
-        new(new StatisticsDao(new MyConnection(connection_string)), CreateProjectStatisticsService(connection_string));
+    public static StatisticsBUS CreateStatisticsService(string connection_string) =>
+        new(new StatisticsDAO(new MyConnection(connection_string)), CreateProjectStatisticsService(connection_string));
 }

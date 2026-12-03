@@ -5,7 +5,7 @@ namespace GUI;
 /// <summary>
 /// Lưu trữ kết quả lựa chọn từ các form tra cứu thông qua biến static (lấy một lần rồi xóa để tránh dùng lại dữ liệu cũ).
 /// </summary>
-// Chuyển lựa chọn từ các form tra cứu sang màn hình đã yêu cầu.
+// Chuyển lựa chọn từ các màn hình tra cứu sang màn hình đã yêu cầu.
 public static class LookupSelectionStore
 {
     private static Employee? _selected_employee;
@@ -13,10 +13,10 @@ public static class LookupSelectionStore
     private static Position? _selected_position;
 
     // TƯ DUY: Nhận mục đã chọn và lưu lại để màn hình gọi lấy kết quả.
-    public static void SetEmployee(Employee? employee)
+    public static void SetEmployee(Employee? emp)
     {
         // Bước 1: Ghi lựa chọn của lần tra cứu hiện tại.
-        _selected_employee = employee;
+        _selected_employee = emp;
     }
 
     // TƯ DUY: Trả về mục đã chọn để màn hình gọi tiếp tục xử lý.
@@ -45,10 +45,10 @@ public static class LookupSelectionStore
     }
 
     // TƯ DUY: Nhận mục đã chọn và lưu lại để màn hình gọi lấy kết quả.
-    public static void SetPosition(Position? position)
+    public static void SetPosition(Position? pos)
     {
         // Bước 1: Ghi lựa chọn của lần tra cứu hiện tại.
-        _selected_position = position;
+        _selected_position = pos;
     }
 
     // TƯ DUY: Trả về mục đã chọn để màn hình gọi tiếp tục xử lý.

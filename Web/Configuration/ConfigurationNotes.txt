@@ -24,7 +24,7 @@ Luồng lấy kết nối trong Web/Extensions/ServiceCollectionExtensions.cs:
 - Toán tử ?? chỉ thay thế null; một HRM_CONNECTION_STRING đã đặt thành chuỗi rỗng
   không tự chuyển sang chuỗi kết nối dự phòng.
 - IsConfigured chỉ kiểm tra chuỗi có nội dung, không thử đăng nhập SQL Server.
-- ServiceFactory tạo BUS/DAO; MyConnection trong DAO mới tạo các SqlConnection
+- BoTaoDichVu tạo BUS/DAO; MyConnection trong DAO mới tạo các SqlConnection
   khi xử lý nghiệp vụ. Trình duyệt gửi GET/POST đến Razor Pages; PageModel gọi BUS.
   Các Controller API vẫn phục vụ request JSON riêng, dùng chung BUS/DAO.
 

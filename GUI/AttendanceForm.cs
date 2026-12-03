@@ -7,10 +7,10 @@ namespace GUI;
 // Hai bảng Main–Sub: trạng thái ở trên, các bản chấm công của trạng thái đó ở dưới.
 public sealed class AttendanceForm : Form
 {
-    private readonly AttendanceService _attendance_service;
-    private readonly AttendanceStatusService _status_service;
-    private readonly EmployeeService _employee_service;
-    private readonly SystemParameterService? _parameter_service;
+    private readonly AttendanceBUS _attendance_service;
+    private readonly AttendanceStatusBUS _status_service;
+    private readonly EmployeeBUS _employee_service;
+    private readonly SystemParameterBUS? _parameter_service;
     private ArrayList _statuses = new(), _records = new();
     private AttendanceSearchFilter? _applied_filter;
     private AttendanceAction _current_action = AttendanceAction.Add;
@@ -26,18 +26,19 @@ public sealed class AttendanceForm : Form
     private readonly TextBox _code_box = new() { ReadOnly = true, TabStop = false };
     private readonly TextBox _employee_name = new() { ReadOnly = true }, _status_name = new() { ReadOnly = true };
     private readonly DateTimePicker _work_date = DateBox(false), _check_in = TimeBox(), _check_out = TimeBox();
-    private readonly TextBox _filter_code = new(), _filter_employee = new() { PlaceholderText = "Mã NV hoặc họ tên" };
+    private readonly TextBox _filter_code = new() {PlaceholderText="VD: CC001"};
+    private readonly ComboBox _filter_employee=SearchLayoutHelper.CreateList();
     private readonly DateTimePicker _filter_from = DateBox(true), _filter_to = DateBox(true);
     private readonly Label _mode_label = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(24, 90, 140), AutoEllipsis = true };
     private readonly Label _message_label = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
     private readonly Button _btn_add = CreateButton("Thêm"), _btn_edit = CreateButton("Sửa"),
         _btn_delete = CreateButton("Xóa"), _btn_search = CreateButton("Tìm kiếm nâng cao"),
         _btn_commit = CreateButton("Lưu chấm công mới"), _btn_new = CreateButton("Làm mới"),
-        _btn_reload = CreateButton("Tải lại"), _btn_statuses = CreateButton("Quản lý trạng thái"),
+        _reload_button = CreateButton("Tải lại"), _btn_statuses = CreateButton("Quản lý trạng thái"),
         _btn_employee = CreateButton("…");
 
-    public AttendanceForm(AttendanceService attendance_service, AttendanceStatusService status_service,
-        EmployeeService employee_service, SystemParameterService? parameter_service = null)
+    public AttendanceForm(AttendanceBUS attendance_service, AttendanceStatusBUS status_service,
+        EmployeeBUS employee_service, SystemParameterBUS? parameter_service = null)
     {
         _attendance_service = attendance_service;
         _status_service = status_service;
@@ -80,7 +81,7 @@ public sealed class AttendanceForm : Form
         status_actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
         status_actions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 160));
         AddField(status_actions, "Tìm trạng thái:", _status_search, 0, 0);
-        status_actions.Controls.Add(_btn_reload, 2, 0);
+        status_actions.Controls.Add(_reload_button, 2, 0);
         status_actions.Controls.Add(_btn_statuses, 3, 0);
         _layout.Controls.Add(status_actions, 0, 1);
         var status_group = new GroupBox { Text = "1. Trạng thái chấm công — chọn trạng thái để xem dữ liệu", Dock = DockStyle.Fill };
@@ -116,8 +117,7 @@ public sealed class AttendanceForm : Form
         AddField(_editor_fields, "Trạng thái:", _status_name, 2, 2);
         _advanced_search.AddField("Mã chấm công:", _filter_code);
         _advanced_search.AddField("Nhân viên:", _filter_employee);
-        _advanced_search.AddField("Từ ngày:", _filter_from);
-        _advanced_search.AddField("Đến ngày:", _filter_to);
+        _advanced_search.AddField("Chấm công từ/đến:", AdvancedSearchPanel.AddField(_filter_from,_filter_to));
         var content = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
         content.Controls.Add(_editor_fields);
         content.Controls.Add(_advanced_search);
@@ -149,8 +149,8 @@ public sealed class AttendanceForm : Form
         _btn_edit.Click += (_, _) => SwitchMode(AttendanceAction.Edit);
         _btn_delete.Click += (_, _) => SwitchMode(AttendanceAction.Delete);
         _btn_search.Click += (_, _) => SwitchMode(AttendanceAction.Search);
-        _btn_commit.Click += async (_, _) => await CommitAsync();
-        _btn_reload.Click += async (_, _) => await RunAsync(ReloadCoreAsync);
+        _btn_commit.Click += async (_, _) => await SaveAsync();
+        _reload_button.Click += async (_, _) => await RunAsync(ReloadCoreAsync);
         _btn_new.Click += async (_, _) =>
         {
             if (_busy) return;
@@ -208,7 +208,7 @@ public sealed class AttendanceForm : Form
         _editor_layout.RowStyles[2].Height = search_mode ? 0 : 40;
         _btn_commit.Visible = _btn_new.Visible = !search_mode;
         _btn_commit.Enabled = !_busy && has_status && (_current_action == AttendanceAction.Add || has_record);
-        _btn_new.Enabled = _btn_reload.Enabled = _btn_statuses.Enabled = _status_list.Enabled = _attendance_list.Enabled = !_busy;
+        _btn_new.Enabled = _reload_button.Enabled = _btn_statuses.Enabled = _status_list.Enabled = _attendance_list.Enabled = !_busy;
         _status_search.Enabled = _record_search.Enabled = !_busy;
         _btn_commit.Text = _current_action switch { AttendanceAction.Edit => "Lưu thay đổi", AttendanceAction.Delete => "Xác nhận xóa", _ => "Lưu chấm công mới" };
         _mode_label.Text = !has_status ? "Chọn trạng thái chấm công ở bảng trên." : _current_action switch
@@ -287,6 +287,7 @@ public sealed class AttendanceForm : Form
         if (IsDisposed) return;
         _statuses = new ArrayList(statuses);
         _records = new ArrayList(records);
+        SearchLayoutHelper.LoadLookups(_filter_employee,records.Select(m=>new LookupItem {Id=m.EmployeeId,Name=m.EmployeeName}));
         _next_id = next_id;
         RenderStatuses(_selected_status_id, _editing_record_id);
     }
@@ -334,7 +335,8 @@ public sealed class AttendanceForm : Form
             {
                 var row = new ListViewItem([record.Id, $"{record.EmployeeId} - {record.EmployeeName}",
                     record.WorkDate.ToString("dd/MM/yyyy"), record.CheckIn.ToString(@"hh\:mm\:ss"),
-                    record.CheckOut.ToString(@"hh\:mm\:ss"), record.AttendanceStatus]) { Tag = record };
+                    record.CheckOut.ToString(@"hh\:mm\:ss"), record.AttendanceStatus])
+                { Tag = record };
                 _attendance_list.Items.Add(row);
                 row.Selected = _current_action is AttendanceAction.Edit or AttendanceAction.Delete && record.Id == record_id;
             }
@@ -355,7 +357,7 @@ public sealed class AttendanceForm : Form
         _employee_name.Text = $"{selected.Id} - {selected.FullName}";
     }
 
-    private async Task CommitAsync()
+    private async Task SaveAsync()
     {
         if (_busy || _current_action == AttendanceAction.Search || _selected_status_id.Length == 0) return;
         if (_current_action != AttendanceAction.Add && _editing_record_id.Length == 0) return;
@@ -368,8 +370,12 @@ public sealed class AttendanceForm : Form
             if (deleting) await _attendance_service.DeleteAsync(saved_id);
             else saved_id = await _attendance_service.SaveAsync(new Attendance
             {
-                Id = adding ? "" : _editing_record_id, EmployeeId = _employee_id, AttendanceStatusId = _selected_status_id,
-                WorkDate = _work_date.Value.Date, CheckIn = _check_in.Value.TimeOfDay, CheckOut = _check_out.Value.TimeOfDay
+                Id = adding ? "" : _editing_record_id,
+                EmployeeId = _employee_id,
+                AttendanceStatusId = _selected_status_id,
+                WorkDate = _work_date.Value.Date,
+                CheckIn = _check_in.Value.TimeOfDay,
+                CheckOut = _check_out.Value.TimeOfDay
             });
             _editing_record_id = deleting ? "" : saved_id;
             try { await ReloadCoreAsync(); }
@@ -389,10 +395,12 @@ public sealed class AttendanceForm : Form
         {
             var filter = new AttendanceSearchFilter
             {
-                Code = _filter_code.Text, Employee = _filter_employee.Text,
+                Id = _filter_code.Text,
+                Employee = SearchLayoutHelper.Value(_filter_employee),
                 WorkFrom = _filter_from.Checked ? _filter_from.Value.Date : null,
                 WorkTo = _filter_to.Checked ? _filter_to.Value.Date : null,
-                MatchAny = _advanced_search.MatchAny, ExcludeMatches = _advanced_search.ExcludeMatches
+                MatchAny = _advanced_search.MatchAny,
+                ExcludeMatches = _advanced_search.ExcludeMatches
             };
             _ = _attendance_service.SearchFiltered(_records, _selected_status_id, filter);
             _applied_filter = filter;

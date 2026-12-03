@@ -5,7 +5,7 @@ namespace GUI;
 
 internal sealed class RewardRuleForm : SalaryFormBase<RewardRule>
 {
-    private readonly RewardRuleService _service;
+    private readonly RewardRuleBUS _service;
     private readonly TextBox _name = TextBoxFor(100);
     private readonly TextBox _description = TextBoxFor(500);
     private readonly NumericUpDown _minimum_days = NumberBox(999.99m);
@@ -13,8 +13,8 @@ internal sealed class RewardRuleForm : SalaryFormBase<RewardRule>
     private readonly NumericUpDown _amount = NumberBox(MaximumMoney);
     private readonly DateTimePicker _effective_date = DateBox();
 
-    public RewardRuleForm(RewardRuleService service)
-        : base("Quy định thưởng", "Mức thưởng", item => $"{item.Id} {item.Name} {item.Description} {item.RewardConditions}", item => item.RewardAmount)
+    public RewardRuleForm(RewardRuleBUS service)
+        : base("Quy định thưởng")
     {
         _service = service;
         AddField("Tên quy định", _name);
@@ -29,7 +29,7 @@ internal sealed class RewardRuleForm : SalaryFormBase<RewardRule>
         AddColumn(nameof(RewardRule.MinimumWorkDays), "Ngày công tối thiểu", "N2");
         AddColumn(nameof(RewardRule.RewardAmount), "Mức thưởng", "N2");
         AddColumn(nameof(RewardRule.EffectiveDate), "Ngày áp dụng", "dd/MM/yyyy");
-        AddColumn(nameof(RewardRule.RewardConditions), "Điều kiện");
+        AddColumn(nameof(RewardRule.RewardCondition), "Điều kiện");
         AddColumn(nameof(RewardRule.Description), "Mô tả");
     }
 
@@ -46,7 +46,7 @@ internal sealed class RewardRuleForm : SalaryFormBase<RewardRule>
         _name.Text = item.Name;
         _description.Text = item.Description;
         _minimum_days.Value = item.MinimumWorkDays;
-        _conditions.Text = item.RewardConditions;
+        _conditions.Text = item.RewardCondition;
         _amount.Value = item.RewardAmount;
         SetDate(_effective_date, item.EffectiveDate);
     }
@@ -67,7 +67,7 @@ internal sealed class RewardRuleForm : SalaryFormBase<RewardRule>
         Name = _name.Text,
         Description = _description.Text,
         MinimumWorkDays = _minimum_days.Value,
-        RewardConditions = _conditions.Text,
+        RewardCondition = _conditions.Text,
         EffectiveDate = _effective_date.Value.Date,
         RewardAmount = _amount.Value
     });

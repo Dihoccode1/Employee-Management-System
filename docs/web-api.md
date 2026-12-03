@@ -12,9 +12,9 @@ Web/
   Web.http                           # Request kiểm tra API riêng
   Properties/launchSettings.json
   Configuration/
-    DatabaseSettings.cs
+    ConfigurationCoSoDuLieu.cs
     ConfigurationNotes.txt
-  Extensions/ServiceCollectionExtensions.cs
+  Extensions/ExtensionsDangKyDichVu.cs
   Models/
     PayrollFormInput.cs               # Ô nhập và bộ lọc của trang Razor
     PayrollRequest.cs                 # Dữ liệu JSON dành cho API
@@ -36,7 +36,7 @@ Web/
 
 ## Luồng xử lý bằng C#
 
-1. `GET /` → `OnGetAsync()` gọi `PayrollService` nạp bảng lương và chấm công tháng.
+1. `GET /` → `OnGetAsync()` gọi `PayrollBUS` nạp bảng lương và chấm công tháng.
 2. Thanh **Thêm / Sửa / Xóa / Tìm kiếm nâng cao** dùng chung màu xanh dương; chế độ đang chọn chuyển xanh lá. Mỗi chế độ thay đổi vùng thao tác bên dưới như app WinForms.
 3. **Thêm** mở form rỗng và mã `BL…` xem trước, chỉ đọc; SQL Server tự sinh mã thực tế khi lưu. **Sửa** yêu cầu chọn dòng rồi bấm **Lưu thay đổi**. Lưu bản ghi mới thành công sẽ làm mới form và lấy mã kế tiếp.
 4. **Tính lương** gửi POST đến `OnPostPreviewAsync`, gọi BUS để tính thử, chưa ghi dữ liệu.

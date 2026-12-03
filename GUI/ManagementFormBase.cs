@@ -2,7 +2,7 @@ using DAO;
 
 namespace GUI;
 
-// Phần giao diện dùng chung: các form con chỉ khai báo ô nhập và gọi BUS.
+// Phần giao diện dùng chung: các màn hình con chỉ khai báo ô nhập và gọi BUS.
 public abstract class ManagementFormBase : Form
 {
     protected readonly DataGridView Grid = new();
@@ -12,9 +12,9 @@ public abstract class ManagementFormBase : Form
     private readonly TableLayoutPanel _editor = new();
     private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, RowCount = 5, ColumnCount = 1 };
     private readonly FlowLayoutPanel _toolbar = new();
-    private readonly Label _recordLabel = new();
-    private readonly Label _messageLabel = new();
-    private bool _isLoading;
+    private readonly Label _record_label = new();
+    private readonly Label _message_label = new();
+    private bool _is_loading;
     private readonly string _database_script;
 
     protected ManagementFormBase(string title, string database_script = "03_ProjectManagement.sql")
@@ -39,11 +39,11 @@ public abstract class ManagementFormBase : Form
         SearchBox.PlaceholderText = "Tìm mã, tên, trạng thái...";
         SearchBox.TextChanged += (_, _) =>
         {
-            if (!_isLoading)
+            if (!_is_loading)
             {
                 ApplySearch();
                 StartNewRecord();
-                _messageLabel.Text = $"Đang hiển thị {Grid.Rows.Count} bản ghi.";
+                _message_label.Text = $"Đang hiển thị {Grid.Rows.Count} bản ghi.";
             }
         };
         _toolbar.Controls.Add(SearchBox);
@@ -55,7 +55,7 @@ public abstract class ManagementFormBase : Form
             // Nếu tải lại bị lỗi, lần lưu sau vẫn cập nhật đúng bản ghi vừa tạo.
             SelectedId = id;
             await ReloadAsync();
-            _messageLabel.Text = $"Đã lưu bản ghi mã {id}.";
+            _message_label.Text = $"Đã lưu bản ghi mã {id}.";
         });
         AddButton("Xóa", async () =>
         {
@@ -66,11 +66,11 @@ public abstract class ManagementFormBase : Form
                 return;
             await DeleteRecordAsync();
             await ReloadAsync();
-            _messageLabel.Text = "Đã xóa bản ghi.";
+            _message_label.Text = "Đã xóa bản ghi.";
         });
-        _recordLabel.AutoSize = true;
-        _recordLabel.Margin = new Padding(12, 5, 0, 0);
-        _toolbar.Controls.Add(_recordLabel);
+        _record_label.AutoSize = true;
+        _record_label.Margin = new Padding(12, 5, 0, 0);
+        _toolbar.Controls.Add(_record_label);
 
         _editor.Dock = DockStyle.Fill;
         _editor.AutoScroll = true;
@@ -93,18 +93,18 @@ public abstract class ManagementFormBase : Form
         Grid.BackgroundColor = SystemColors.Window;
         Grid.SelectionChanged += (_, _) =>
         {
-            if (_isLoading) return;
+            if (_is_loading) return;
             if (Grid.CurrentRow?.DataBoundItem == null) return;
             FillInputs();
-            _recordLabel.Text = $"Đang sửa mã {SelectedId}";
+            _record_label.Text = $"Đang sửa mã {SelectedId}";
         };
-        _messageLabel.Dock = DockStyle.Fill;
-        _messageLabel.Padding = new Padding(8, 4, 0, 0);
+        _message_label.Dock = DockStyle.Fill;
+        _message_label.Padding = new Padding(8, 4, 0, 0);
         _layout.Controls.Add(_toolbar, 0, 0);
         _layout.Controls.Add(ExtraToolbarPanel, 0, 1);
         _layout.Controls.Add(_editor, 0, 2);
         _layout.Controls.Add(Grid, 0, 3);
-        _layout.Controls.Add(_messageLabel, 0, 4);
+        _layout.Controls.Add(_message_label, 0, 4);
         Controls.Add(_layout);
         Shown += async (_, _) => await RunAsync(ReloadAsync);
         TableColumnLayout.Apply(this);
@@ -116,7 +116,7 @@ public abstract class ManagementFormBase : Form
         _layout.RowStyles[1] = new RowStyle(SizeType.Absolute, Math.Max(0, height));
     }
 
-    protected void SetStatusMessage(string message) => _messageLabel.Text = message;
+    protected void SetStatusMessage(string message) => _message_label.Text = message;
 
     protected void AddButton(string text, Func<Task> action)
     {
@@ -155,17 +155,17 @@ public abstract class ManagementFormBase : Form
 
     private async Task ReloadAsync()
     {
-        _isLoading = true;
+        _is_loading = true;
         try
         {
             await LoadRecordsAsync();
             ApplySearch();
             StartNewRecord();
-            _messageLabel.Text = $"Đang hiển thị {Grid.Rows.Count} bản ghi.";
+            _message_label.Text = $"Đang hiển thị {Grid.Rows.Count} bản ghi.";
         }
         finally
         {
-            _isLoading = false;
+            _is_loading = false;
         }
     }
 
@@ -175,7 +175,7 @@ public abstract class ManagementFormBase : Form
         Grid.ClearSelection();
         Grid.CurrentCell = null;
         ClearInputs();
-        _recordLabel.Text = "Đang thêm mới";
+        _record_label.Text = "Đang thêm mới";
     }
 
     protected void AddField(string label, Control input)
@@ -229,9 +229,9 @@ public abstract class ManagementFormBase : Form
         AddField(label, container);
     }
 
-    protected void AddColumn(string property, string header, string? format = null)
+    protected void AddColumn(string property, string title, string? format = null)
     {
-        var column = new DataGridViewTextBoxColumn { DataPropertyName = property, HeaderText = header };
+        var column = new DataGridViewTextBoxColumn { DataPropertyName = property, HeaderText = title };
         if (format != null) column.DefaultCellStyle.Format = format;
         Grid.Columns.Add(column);
     }
@@ -251,10 +251,10 @@ public abstract class ManagementFormBase : Form
         ThousandsSeparator = true
     };
 
-    protected static void BindChoices(ComboBox box, List<Lookup> choices)
+    protected static void BindChoices(ComboBox box, List<LookupItem> choices)
     {
-        box.DisplayMember = nameof(Lookup.Name);
-        box.ValueMember = nameof(Lookup.Id);
+        box.DisplayMember = nameof(LookupItem.Name);
+        box.ValueMember = nameof(LookupItem.Id);
         box.DataSource = choices;
         box.SelectedIndex = -1;
     }

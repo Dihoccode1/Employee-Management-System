@@ -14,18 +14,18 @@ internal static class HrSqlParameterHelper
 
     public static void AddDecimal(SqlCommand command, string parameter_name, decimal value, byte precision = 18, byte scale = 2)
     {
-        SqlParameter parameter = command.Parameters.Add(parameter_name, SqlDbType.Decimal);
-        parameter.Precision = precision;
-        parameter.Scale = scale;
-        parameter.Value = value;
+        SqlParameter args = command.Parameters.Add(parameter_name, SqlDbType.Decimal);
+        args.Precision = precision;
+        args.Scale = scale;
+        args.Value = value;
     }
 
     public static void AddNullableDecimal(SqlCommand command, string parameter_name, decimal? value, byte precision = 18, byte scale = 2)
     {
-        SqlParameter parameter = command.Parameters.Add(parameter_name, SqlDbType.Decimal);
-        parameter.Precision = precision;
-        parameter.Scale = scale;
-        parameter.Value = (object?)value ?? DBNull.Value;
+        SqlParameter args = command.Parameters.Add(parameter_name, SqlDbType.Decimal);
+        args.Precision = precision;
+        args.Scale = scale;
+        args.Value = (object?)value ?? DBNull.Value;
     }
 
     public static Exception CreateWriteException(SqlException exception) => exception.Number switch
@@ -57,8 +57,8 @@ internal static class HrSqlParameterHelper
         if (is_ready == 0)
         {
             // Bổ sung từng cột còn thiếu trước khi thực hiện UPDATE đồng bộ dữ liệu cũ.
-            using var alter_command = connection.CreateCommand();
-            alter_command.CommandText = """
+            using var update_command = connection.CreateCommand();
+            update_command.CommandText = """
                 IF COL_LENGTH(N'dbo.Departments', N'Description') IS NULL
                     ALTER TABLE dbo.Departments ADD Description NVARCHAR(500) NOT NULL CONSTRAINT DF_Departments_Description DEFAULT (N'');
                 IF COL_LENGTH(N'dbo.Positions', N'Description') IS NULL
@@ -86,7 +86,7 @@ internal static class HrSqlParameterHelper
                 IF COL_LENGTH(N'dbo.Employees', N'CreatedAt') IS NULL
                     ALTER TABLE dbo.Employees ADD CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_Employees_CreatedAt DEFAULT (SYSUTCDATETIME());
                 """;
-            await alter_command.ExecuteNonQueryAsync(cancellation_token);
+            await update_command.ExecuteNonQueryAsync(cancellation_token);
         }
 
         _verified_connections[key] = true;

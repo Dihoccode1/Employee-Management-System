@@ -5,7 +5,7 @@ namespace GUI;
 
 internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeReward>
 {
-    private readonly EmployeeRewardService _service;
+    private readonly EmployeeRewardBUS _service;
     private readonly TextBox _employee_name = OutputBox();
     private readonly ComboBox _rule = ChoiceBox();
     private readonly ComboBox _project = ChoiceBox();
@@ -14,10 +14,10 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeReward>
     private readonly TextBox _reason = TextBoxFor(500);
     private readonly TextBox _payment_status = TextBoxFor(50);
     private string _employee_id = string.Empty;
+    private List<RewardRule> rules = [];
 
-    public EmployeeRewardForm(EmployeeRewardService service, EmployeeService employee_service)
-        : base("Khen thưởng nhân viên", "Số tiền thưởng",
-            item => $"{item.Id} {item.EmployeeName} {item.RuleName} {item.ProjectName} {item.PaymentStatus}", item => item.RewardAmount)
+    public EmployeeRewardForm(EmployeeRewardBUS service, EmployeeBUS employee_service)
+        : base("Khen thưởng nhân viên")
     {
         _service = service;
         AddField("Nhân viên", EmployeeField(employee_service, _employee_name, id => _employee_id = id));
@@ -36,16 +36,21 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeReward>
         AddColumn(nameof(EmployeeReward.RewardDate), "Ngày thưởng", "dd/MM/yyyy");
         AddColumn(nameof(EmployeeReward.PaymentStatus), "Trạng thái");
         AddColumn(nameof(EmployeeReward.Reason), "Lý do");
+        AddDetailsButton(item=>
+        {
+            using var detail=new EmployeePaymentDetailsDialog(item,rules.FirstOrDefault(q=>q.Id==item.RewardRuleId));
+            detail.ShowDialog(TopLevelControl ?? this);
+        });
     }
 
-    protected override Task<string> GetNextIdPreviewAsync() => _service.XemMaTiepTheoAsync();
+    protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();
 
     protected override async Task LoadRecordsAsync()
     {
-        var rules = await _service.LayQuyDinhThuongAsync();
-        BindChoices(_rule, rules.Select(item => new Lookup { Id = item.Id, Name = item.Name }).ToList());
-        BindOptionalProjects(_project, await _service.LayDanhSachDuAnAsync());
-        SetRecords(await _service.LayDanhSachAsync());
+        rules = await _service.GetRewardRulesAsync();
+        BindChoices(_rule, rules.Select(item => new LookupItem { Id = item.Id, Name = item.Name }).ToList());
+        BindOptionalProjects(_project, await _service.GetProjectsAsync());
+        SetRecords(await _service.GetAllAsync());
     }
 
     protected override void FillInputs()
@@ -79,7 +84,7 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeReward>
     protected override Task<string> SaveRecordAsync()
     {
         string project_id = ChoiceId(_project);
-        return _service.LuuAsync(new EmployeeReward
+        var reward = new EmployeeReward
         {
             Id = _selected_id,
             EmployeeId = _employee_id,
@@ -89,8 +94,9 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeReward>
             RewardDate = _start_date.Value.Date,
             Reason = _reason.Text,
             PaymentStatus = _payment_status.Text
-        });
+        };
+        return string.IsNullOrEmpty(_selected_id) ? _service.AddAsync(reward) : _service.UpdateAsync(reward);
     }
 
-    protected override Task DeleteRecordAsync() => _service.XoaAsync(_selected_id);
+    protected override Task DeleteRecordAsync() => _service.DeleteAsync(_selected_id);
 }

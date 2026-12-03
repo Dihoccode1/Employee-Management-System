@@ -7,18 +7,19 @@ namespace GUI;
 // GUI riêng của trạng thái chấm công: chỉ nhận dữ liệu và gọi BUS.
 public sealed class AttendanceStatusForm : ActionManagementFormBase
 {
-    private readonly AttendanceStatusService _service;
+    private readonly AttendanceStatusBUS _service;
     private readonly TextBox _status_name = new() { MaxLength = 50 };
     private readonly TextBox _description = new() { MaxLength = 500 };
     private ArrayList _records = [];
     private AttendanceStatusSearchFilter? _applied_filter;
-    private readonly TextBox _filter_code = new(), _filter_name = new(), _filter_description = new();
+    private readonly TextBox _filter_code = new() {PlaceholderText="VD: TTCC001"}, _filter_description = new() {PlaceholderText="VD: nghỉ phép"};
+    private readonly ComboBox _filter_name=SearchLayoutHelper.CreateList();
 
-    public AttendanceStatusForm(AttendanceStatusService service)
+    public AttendanceStatusForm(AttendanceStatusBUS service)
         : base("Trạng thái chấm công", "trạng thái chấm công")
     {
         _service = service;
-        _advanced_search.HintText = "Nhập mã, tên hoặc mô tả cần tìm; ô trống được bỏ qua.";
+        _advanced_search.HintText = "Tìm kiếm nâng cao";
         AddField("Tên trạng thái", _status_name);
         AddField("Mô tả", _description);
         AddColumn(nameof(AttendanceStatusInfo.Id), "Mã trạng thái");
@@ -31,8 +32,11 @@ public sealed class AttendanceStatusForm : ActionManagementFormBase
 
     protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();
 
-    protected override async Task LoadRecordsAsync() =>
+    protected override async Task LoadRecordsAsync()
+    {
         _records = new ArrayList(await _service.GetAllAsync());
+        SearchLayoutHelper.Load(_filter_name,_records.Cast<AttendanceStatusInfo>().Select(m=>m.AttendanceStatus));
+    }
 
     protected override void ApplySearch()
     {
@@ -44,8 +48,11 @@ public sealed class AttendanceStatusForm : ActionManagementFormBase
     {
         var filter = new AttendanceStatusSearchFilter
         {
-            Code = _filter_code.Text, Name = _filter_name.Text, Description = _filter_description.Text,
-            MatchAny = _advanced_search.MatchAny, ExcludeMatches = _advanced_search.ExcludeMatches
+            Id = _filter_code.Text,
+            Name = SearchLayoutHelper.Value(_filter_name),ExactMatch=true,
+            Description = _filter_description.Text,
+            MatchAny = _advanced_search.MatchAny,
+            ExcludeMatches = _advanced_search.ExcludeMatches
         };
         _ = _service.SearchFiltered(_records, filter);
         _applied_filter = filter;

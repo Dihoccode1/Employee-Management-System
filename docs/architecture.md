@@ -32,7 +32,7 @@ Model dùng `Id` kiểu `string` cho khóa chính, ví dụ `Employee.Id = "NV00
 | EmployeeRewards | EmployeeReward_ID | KT001 |
 | SystemParameters | Parameter_ID | MIN_BASE_SALARY |
 
-SQL Server sinh mã khi thêm mới; GUI gửi Id rỗng và nhận lại mã vừa lưu. Riêng tham số hệ thống dùng thuộc tính `Code` ánh xạ duy nhất đến `Parameter_ID`. Database cũ dùng khóa số được chuyển bằng `database/09_SingleBusinessKeys.sql` sau script 07; database đã có `Employee_ID` được script 09 bỏ qua.
+SQL Server sinh mã khi thêm mới; GUI gửi Ma rỗng và nhận lại mã vừa lưu. Riêng tham số hệ thống dùng thuộc tính `Id` ánh xạ duy nhất đến `Parameter_ID`. Database cũ dùng khóa số được chuyển bằng `database/09_SingleBusinessKeys.sql` sau script 07; database đã có `Employee_ID` được script 09 bỏ qua.
 
 ## File theo từng thực thể
 
@@ -40,34 +40,35 @@ Mỗi thực thể có ba file xử lý chính và một model. Các đường d
 
 | Thực thể/nhóm | GUI | BUS | DAO | Model trong DAO |
 |---|---|---|---|---|
-| HumanResources/Employees | GUI/EmployeeForm.cs | BUS/EmployeeService.cs | DAO/EmployeeDao.cs | DAO/Employee.cs |
-| HumanResources/Departments | GUI/DepartmentForm.cs | BUS/DepartmentService.cs | DAO/DepartmentDao.cs | DAO/Department.cs |
-| HumanResources/Positions | GUI/PositionForm.cs | BUS/PositionService.cs | DAO/PositionDao.cs | DAO/Position.cs |
-| ProjectManagement/Projects | GUI/ProjectForm.cs | BUS/ProjectService.cs | DAO/ProjectDao.cs | DAO/Project.cs |
-| ProjectManagement/ProjectDetails | GUI/ProjectDetailForm.cs | BUS/ProjectDetailService.cs | DAO/ProjectDetailDao.cs | DAO/ProjectDetail.cs |
-| ProjectManagement/Tasks | GUI/ProjectTaskForm.cs | BUS/ProjectTaskService.cs | DAO/ProjectTaskDao.cs | DAO/ProjectTask.cs |
-| ProjectManagement/Assignments | GUI/AssignmentForm.cs | BUS/AssignmentService.cs | DAO/AssignmentDao.cs | DAO/Assignment.cs |
-| SalaryInformation/AttendanceStatuses | GUI/AttendanceStatusForm.cs | BUS/AttendanceStatusService.cs | DAO/AttendanceStatusDao.cs | DAO/AttendanceStatusInfo.cs |
-| SalaryInformation/Attendance | GUI/AttendanceForm.cs | BUS/AttendanceService.cs | DAO/AttendanceDao.cs | DAO/Attendance.cs |
-| SalaryInformation/MonthlyAttendance | GUI/MonthlyAttendanceForm.cs | BUS/MonthlyAttendanceService.cs | DAO/MonthlyAttendanceDao.cs | DAO/MonthlyAttendance.cs |
-| SalaryInformation/Payroll | GUI/PayrollForm.cs | BUS/PayrollService.cs | DAO/PayrollDao.cs | DAO/Payroll.cs |
-| SalaryInformation/SeniorityAllowanceRules | GUI/SeniorityAllowanceRuleForm.cs | BUS/SeniorityAllowanceRuleService.cs | DAO/SeniorityAllowanceRuleDao.cs | DAO/SeniorityAllowanceRule.cs |
-| SalaryInformation/EmployeeSeniorityAllowances | GUI/EmployeeSeniorityAllowanceForm.cs | BUS/EmployeeSeniorityAllowanceService.cs | DAO/EmployeeSeniorityAllowanceDao.cs | DAO/EmployeeSeniorityAllowance.cs |
-| SalaryInformation/RewardRules | GUI/RewardRuleForm.cs | BUS/RewardRuleService.cs | DAO/RewardRuleDao.cs | DAO/RewardRule.cs |
-| SalaryInformation/EmployeeRewards | GUI/EmployeeRewardForm.cs | BUS/EmployeeRewardService.cs | DAO/EmployeeRewardDao.cs | DAO/EmployeeReward.cs |
-| Settings | GUI/SystemParameterForm.cs | BUS/SystemParameterService.cs | DAO/SystemParameterDao.cs | DAO/SystemParameter.cs |
+| Nhân sự/Nhân viên | GUI/EmployeeForm.cs | BUS/EmployeeBUS.cs | DAO/EmployeeDAO.cs | DAO/Employee.cs |
+| Nhân sự/Phòng ban | GUI/DepartmentForm.cs | BUS/DepartmentBUS.cs | DAO/DepartmentDAO.cs | DAO/Department.cs |
+| Nhân sự/Chức vụ | GUI/PositionForm.cs | BUS/PositionBUS.cs | DAO/PositionDAO.cs | DAO/Position.cs |
+| Dự án | GUI/ProjectForm.cs | BUS/ProjectBUS.cs | DAO/ProjectDAO.cs | DAO/Project.cs |
+| Chi tiết dự án | GUI/ProjectDetailForm.cs | BUS/ProjectDetailBUS.cs | DAO/ProjectDetailDAO.cs | DAO/ProjectDetail.cs |
+| Công việc dự án | GUI/ProjectTaskForm.cs | BUS/ProjectTaskBUS.cs | DAO/ProjectTaskDAO.cs | DAO/ProjectTask.cs |
+| Phân công | GUI/AssignmentForm.cs | BUS/AssignmentBUS.cs | DAO/AssignmentDAO.cs | DAO/Assignment.cs |
+| Trạng thái chấm công | GUI/AttendanceStatusForm.cs | BUS/AttendanceStatusBUS.cs | DAO/AttendanceStatusDAO.cs | DAO/AttendanceStatusInfo.cs |
+| Chấm công ngày | GUI/AttendanceForm.cs | BUS/AttendanceBUS.cs | DAO/AttendanceDAO.cs | DAO/Attendance.cs |
+| Chấm công tháng | GUI/MonthlyAttendanceForm.cs | BUS/MonthlyAttendanceBUS.cs | DAO/MonthlyAttendanceDAO.cs | DAO/MonthlyAttendance.cs |
+| Bảng lương | GUI/PayrollForm.cs | BUS/PayrollBUS.cs | DAO/PayrollDAO.cs | DAO/Payroll.cs |
+| Thông tin phạt (dữ liệu từ Payroll) | GUI/PenaltyInfoForm.cs | BUS/PenaltyInfoBUS.cs | DAO/PenaltyInfoDAO.cs | DAO/PenaltyInfo.cs |
+| Quy định phụ cấp | GUI/SeniorityAllowanceRuleForm.cs | BUS/SeniorityAllowanceRuleBUS.cs | DAO/SeniorityAllowanceRuleDAO.cs | DAO/SeniorityAllowanceRule.cs |
+| Phụ cấp nhân viên | GUI/EmployeeAllowanceForm.cs | BUS/EmployeeAllowanceBUS.cs | DAO/EmployeeAllowanceDAO.cs | DAO/EmployeeAllowance.cs |
+| Quy định thưởng | GUI/RewardRuleForm.cs | BUS/RewardRuleBUS.cs | DAO/RewardRuleDAO.cs | DAO/RewardRule.cs |
+| Khen thưởng nhân viên | GUI/EmployeeRewardForm.cs | BUS/EmployeeRewardBUS.cs | DAO/EmployeeRewardDAO.cs | DAO/EmployeeReward.cs |
+| Tham số hệ thống | GUI/SystemParameterForm.cs | BUS/SystemParameterBUS.cs | DAO/SystemParameterDAO.cs | DAO/SystemParameter.cs |
 
 ## Trách nhiệm
 
-- GUI: các form thực thể, MainForm, form tra cứu, control dùng chung và Program.cs.
+- GUI: các màn hình thực thể, MainForm, form tra cứu, control dùng chung và Program.cs.
 - BUS: kiểm tra dữ liệu, xử lý nghiệp vụ, tìm kiếm trên ArrayList, tính công/lương, Excel/PDF và thống kê. ServiceFactory tạo các service và DAO bằng cùng cấu hình kết nối.
 - DAO: các model dữ liệu, lớp truy cập SQL, interface DAO, truy vấn hỗ trợ và MyConnection.cs. Mỗi truy vấn mở và giải phóng kết nối, truyền dữ liệu đầu vào qua tham số SQL.
-- Web: một trang bảng lương tại Pages/Payroll.cshtml; PayrollModel xử lý GET/POST trong Payroll.cshtml.cs và gọi cùng PayrollService với WinForms. Pages/Shared chứa layout và partial, wwwroot chỉ chứa CSS/JS hỗ trợ giao diện.
+- Web: một trang bảng lương tại Pages/Payroll.cshtml; PayrollModel xử lý GET/POST trong Payroll.cshtml.cs và gọi cùng PayrollBUS với WinForms. Pages/Shared chứa layout và partial, wwwroot chỉ chứa CSS/JS hỗ trợ giao diện.
 
 Namespace chính là GUI, BUS, DAO. Web dùng các namespace Web.Pages, Web.Controllers, Web.Configuration, Web.Extensions và Web.Models.
 
 AttendanceForm giữ hai ListView liên kết theo trạng thái. AttendanceStatusForm quản lý riêng thêm/sửa/xóa trạng thái. Các lớp nền, helper và interface vẫn là file hỗ trợ trong ba lớp.
 
-Các nhóm HumanResources, ProjectManagement, SalaryInformation dùng để phân công nghiệp vụ và đối chiếu ERD. Danh sách file được đặt phẳng để dễ tìm. Xem [ERD](diagrams/ERD_QLNS.drawio) và [hướng dẫn dự án](project-management.md).
+Các nhóm HumanResources, ProjectManagement, SalaryInformation dùng để phân công nghiệp vụ và đối chiếu ERD. Danh sách file được đặt phẳng để dễ tìm. Xem [ERD](diagrams/ERD_HumanResources.drawio) và [hướng dẫn dự án](project-management.md).
 
 bin/ và obj/ là sản phẩm build, được Git bỏ qua và ẩn trong Explorer của VS Code. Việc tổ chức lại source không thay đổi bảng, thuộc tính hoặc dữ liệu SQL Server.

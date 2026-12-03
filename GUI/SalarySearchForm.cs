@@ -2,7 +2,7 @@ using DAO;
 
 namespace GUI;
 
-// Cho phép chỉnh điều kiện số rồi trả lại bộ lọc cho SalaryFormBase.cs.
+// Cho phép chỉnh điều kiện số rồi trả lại bộ lọc cho ManHinhLuongCoSo.cs.
 internal sealed class SalarySearchForm : Form
 {
     private readonly CheckBox _use_amount = new() { Text = "Bật điều kiện số", AutoSize = true };
@@ -10,14 +10,16 @@ internal sealed class SalarySearchForm : Form
     private readonly ComboBox _comparison = new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private readonly NumericUpDown _amount = new()
     {
-        DecimalPlaces = 2, ThousandsSeparator = true, Maximum = 9999999999999999.99m
+        DecimalPlaces = 2,
+        ThousandsSeparator = true,
+        Maximum = 9999999999999999.99m
     };
     private readonly CheckBox _negate = new() { Text = "NOT (phủ định kết quả)", AutoSize = true };
     private static readonly (string Label, SalarySearchOperator Value)[] Comparisons =
     [
-        ("=", SalarySearchOperator.Equal), ("<>", SalarySearchOperator.NotEqual),
-        (">", SalarySearchOperator.Greater), (">=", SalarySearchOperator.GreaterOrEqual),
-        ("<", SalarySearchOperator.Less), ("<=", SalarySearchOperator.LessOrEqual)
+        ("=", SalarySearchOperator.Grid), ("<>", SalarySearchOperator.NotEqual),
+        (">", SalarySearchOperator.GreaterThan), (">=", SalarySearchOperator.GreaterOrEqual),
+        ("<", SalarySearchOperator.LessThan), ("<=", SalarySearchOperator.LessOrEqual)
     ];
 
     public SalarySearchFilter Filter { get; private set; }
@@ -89,7 +91,7 @@ internal sealed class SalarySearchForm : Form
         };
         reset.Click += (_, _) =>
         {
-            Filter = new("", SalarySearchJoin.All, false, SalarySearchOperator.Equal, null);
+            Filter = new("", SalarySearchJoin.All, false, SalarySearchOperator.Grid, null);
             DialogResult = DialogResult.OK;
         };
         layout.Controls.Add(reset, 0, 5);

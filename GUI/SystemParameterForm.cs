@@ -15,7 +15,7 @@ namespace GUI;
 /// <summary>Màn hình xem và cấu hình các tham số nghiệp vụ dùng chung (ngày công chuẩn, lương tối thiểu, ...).</summary>
 public sealed class SystemParameterForm : Form
 {
-    private readonly SystemParameterService _service;
+    private readonly SystemParameterBUS _service;
     private ArrayList _cached_items = new();
     private bool _is_edit_mode;
 
@@ -38,9 +38,9 @@ public sealed class SystemParameterForm : Form
 
     private readonly Button _btn_new = new() { Text = "Làm mới", Location = new Point(640, 40), Width = 80 };
     private readonly Button _btn_add = new() { Text = "Thêm mới", Location = new Point(728, 40), Width = 90 };
-    private readonly Button _btn_update = new() { Text = "Cập nhật", Location = new Point(826, 40), Width = 90 };
+    private readonly Button _btn_edit = new() { Text = "Cập nhật", Location = new Point(826, 40), Width = 90 };
     private readonly Button _btn_delete = new() { Text = "Xóa", Location = new Point(874, 74), Width = 80 };
-    private readonly Button _btn_load = new() { Text = "Tải lại", Location = new Point(874, 108), Width = 80 };
+    private readonly Button _load_button = new() { Text = "Tải lại", Location = new Point(874, 108), Width = 80 };
 
     private readonly ListView _parameter_list = new()
     {
@@ -53,7 +53,7 @@ public sealed class SystemParameterForm : Form
         HideSelection = false
     };
 
-    public SystemParameterForm(SystemParameterService service)
+    public SystemParameterForm(SystemParameterBUS service)
     {
         _service = service;
         InitializeUi();
@@ -62,10 +62,10 @@ public sealed class SystemParameterForm : Form
 
     public SystemParameterForm(string? connection_string = null)
     {
-        string conn = connection_string
+        string connection = connection_string
                       ?? Environment.GetEnvironmentVariable("HRM_CONNECTION_STRING")
                       ?? "Server=localhost;Database=HumanResourceManagement;Integrated Security=True;TrustServerCertificate=True";
-        _service = ServiceFactory.CreateSystemParameterService(conn);
+        _service = ServiceFactory.CreateSystemParameterService(connection);
         InitializeUi();
     }
 
@@ -98,14 +98,14 @@ public sealed class SystemParameterForm : Form
             new Label { Text = "Giá trị Max:", Location = new Point(630, 79), AutoSize = true }, _txt_max,
             new Label { Text = "Mô tả:", Location = new Point(370, 113), AutoSize = true }, _txt_description,
             new Label { Text = "Tìm kiếm:", Location = new Point(20, 153), AutoSize = true }, _txt_search,
-            _btn_new, _btn_add, _btn_update, _btn_delete, _btn_load,
+            _btn_new, _btn_add, _btn_edit, _btn_delete, _load_button,
             _parameter_list
         ]);
 
-        _btn_load.Click += async (_, _) => await LoadDataAsync();
+        _load_button.Click += async (_, _) => await LoadDataAsync();
         _btn_new.Click += (_, _) => SwitchToAddMode();
         _btn_add.Click += async (_, _) => await SaveAsync(is_edit_mode: false);
-        _btn_update.Click += async (_, _) => await SaveAsync(is_edit_mode: true);
+        _btn_edit.Click += async (_, _) => await SaveAsync(is_edit_mode: true);
         _btn_delete.Click += async (_, _) => await DeleteSelectedAsync();
         _txt_search.TextChanged += (_, _) => RenderList(_service.Search(_cached_items, _txt_search.Text));
         _parameter_list.SelectedIndexChanged += (_, _) => SelectFromList();
@@ -127,29 +127,29 @@ public sealed class SystemParameterForm : Form
         _txt_code.ReadOnly = true;
         _parameter_list.SelectedItems.Clear();
         _btn_add.Enabled = true;
-        _btn_update.Enabled = false;
+        _btn_edit.Enabled = false;
         _btn_delete.Enabled = false;
         _mode_label.Text = "Chế độ: Thêm mới tham số nghiệp vụ";
     }
 
     private void SelectFromList()
     {
-        if (_parameter_list.SelectedItems.Count != 1 || _parameter_list.SelectedItems[0].Tag is not SystemParameter param)
+        if (_parameter_list.SelectedItems.Count != 1 || _parameter_list.SelectedItems[0].Tag is not SystemParameter args)
             return;
 
         _is_edit_mode = true;
-        _txt_code.Text = param.Code;
-        _txt_name.Text = param.Name;
-        _txt_value.Text = param.Value;
-        _cmb_type.SelectedItem = param.ValueType;
-        _txt_min.Text = param.MinValue?.ToString("0.##", CultureInfo.InvariantCulture) ?? string.Empty;
-        _txt_max.Text = param.MaxValue?.ToString("0.##", CultureInfo.InvariantCulture) ?? string.Empty;
-        _txt_description.Text = param.Description;
+        _txt_code.Text = args.Id;
+        _txt_name.Text = args.Name;
+        _txt_value.Text = args.Value;
+        _cmb_type.SelectedItem = args.ValueType;
+        _txt_min.Text = args.MinValue?.ToString("0.##", CultureInfo.InvariantCulture) ?? string.Empty;
+        _txt_max.Text = args.MaxValue?.ToString("0.##", CultureInfo.InvariantCulture) ?? string.Empty;
+        _txt_description.Text = args.Description;
         _txt_code.ReadOnly = true;
         _btn_add.Enabled = false;
-        _btn_update.Enabled = true;
+        _btn_edit.Enabled = true;
         _btn_delete.Enabled = true;
-        _mode_label.Text = $"Chế độ: Đang sửa tham số [{param.Code}]";
+        _mode_label.Text = $"Chế độ: Đang sửa tham số [{args.Id}]";
     }
 
     private async Task LoadDataAsync()
@@ -170,17 +170,17 @@ public sealed class SystemParameterForm : Form
     {
         try
         {
-            decimal? min_val = ParseOptionalDecimal(_txt_min.Text, "Giá trị tối thiểu");
-            decimal? max_val = ParseOptionalDecimal(_txt_max.Text, "Giá trị tối đa");
+            decimal? min_value = ParseOptionalDecimal(_txt_min.Text, "Giá trị tối thiểu");
+            decimal? max_value = ParseOptionalDecimal(_txt_max.Text, "Giá trị tối đa");
 
             var dto = new SystemParameter
             {
-                Code = _txt_code.Text,
+                Id = _txt_code.Text,
                 Name = _txt_name.Text,
                 Value = _txt_value.Text,
                 ValueType = _cmb_type.SelectedItem?.ToString() ?? "DECIMAL",
-                MinValue = min_val,
-                MaxValue = max_val,
+                MinValue = min_value,
+                MaxValue = max_value,
                 Description = _txt_description.Text
             };
 
@@ -223,22 +223,22 @@ public sealed class SystemParameterForm : Form
         try
         {
             _parameter_list.Items.Clear();
-            foreach (object? obj in source)
+            foreach (object? instance in source)
             {
-                if (obj is not SystemParameter param)
+                if (instance is not SystemParameter args)
                     continue;
 
                 _parameter_list.Items.Add(new ListViewItem([
-                    param.Code,
-                    param.Name,
-                    param.Value,
-                    param.ValueType,
-                    param.MinValue?.ToString("N0") ?? "-",
-                    param.MaxValue?.ToString("N0") ?? "-",
-                    param.Description
+                    args.Id,
+                    args.Name,
+                    args.Value,
+                    args.ValueType,
+                    args.MinValue?.ToString("N0") ?? "-",
+                    args.MaxValue?.ToString("N0") ?? "-",
+                    args.Description
                 ])
                 {
-                    Tag = param
+                    Tag = args
                 });
             }
         }

@@ -6,10 +6,12 @@ namespace GUI;
 // GUI nhận bộ lọc và hiển thị kết quả từ BUS; không truy vấn SQL hoặc cộng tiền tại đây.
 public sealed class ProjectStatisticsForm : Form
 {
-    private readonly StatisticsService _statistics_service;
-    private readonly ProjectPdfReportService _pdf_service;
-    private readonly ProjectStatisticsExcelService _excel_service = ServiceFactory.CreateProjectStatisticsExcelService();
-    private readonly CancellationTokenSource _lifetime = new();
+    private readonly StatisticsBUS _statistics_service;
+    private readonly ProjectPdfReportBUS _pdf_service;
+    private readonly ProjectStatisticsExcelBUS _excel_service = ServiceFactory.CreateProjectStatisticsExcelService();
+    private CancellationTokenSource? _lifetime = new();
+    // Giữ token ngay khi tạo form; không truy cập Source.Token sau khi source đã Dispose.
+    private readonly CancellationToken _lifetime_token;
     private StatisticsDashboard? _current_dashboard;
     private bool _loading;
     private readonly ComboBox _report_box = CreateCombo();
@@ -32,8 +34,9 @@ public sealed class ProjectStatisticsForm : Form
     private readonly Button _pdf_button = CreateButton("Xuất PDF");
     private readonly Button _details_button = CreateButton("Chi tiết");
 
-    public ProjectStatisticsForm(StatisticsService statistics_service, ProjectPdfReportService pdf_service)
+    public ProjectStatisticsForm(StatisticsBUS statistics_service, ProjectPdfReportBUS pdf_service)
     {
+        _lifetime_token = _lifetime.Token;
         _statistics_service = statistics_service;
         _pdf_service = pdf_service;
         Text = "Thống kê tổng hợp";
@@ -46,14 +49,14 @@ public sealed class ProjectStatisticsForm : Form
         TableColumnLayout.Apply(this);
         SetExportEnabled(false);
         Shown += async (_, _) => await LoadStatisticsAsync();
-        FormClosing += (_, _) => _lifetime.Cancel();
+        FormClosing += (_, _) => _lifetime?.Cancel();
     }
 
     private void InitializeFilters()
     {
         _report_box.DisplayMember = nameof(StatisticsReportDefinition.Title);
         _report_box.ValueMember = nameof(StatisticsReportDefinition.Key);
-        _report_box.DataSource = StatisticsService.Reports.ToList();
+        _report_box.DataSource = StatisticsBUS.Reports.ToList();
         UpdateIntervalOptions();
         BindOptions(_group_box, [new("DEPARTMENT", "Phòng ban"), new("MANAGER", "Người quản lý")]);
         BindOptions(_pie_metric_box, [new("0", "Tỷ trọng ngân sách"), new("1", "Tỷ trọng phụ cấp"), new("2", "Tỷ trọng thưởng")]);
@@ -88,7 +91,7 @@ public sealed class ProjectStatisticsForm : Form
     {
         string selected = _interval_box.SelectedValue?.ToString() ?? "QUARTER";
         string report_type = _report_box.SelectedValue?.ToString() ?? "PROJECT";
-        var definition = StatisticsService.GetDefinition(report_type);
+        var definition = StatisticsBUS.GetDefinition(report_type);
         var options = new List<Option> { new("QUARTER", "Theo quý"), new("MONTH", "Theo tháng"), new("YEAR", "Theo năm") };
         if (!definition.Monthly) options.Add(new("DAY", "Theo ngày"));
         BindOptions(_interval_box, options);
@@ -107,11 +110,11 @@ public sealed class ProjectStatisticsForm : Form
 
     private void BuildLayout()
     {
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 4), ColumnCount = 1, RowCount = 4 };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 218));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        var origin = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 4), ColumnCount = 1, RowCount = 4 };
+        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 218));
+        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));
+        origin.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
         var filters = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 3, Padding = new Padding(4) };
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
@@ -156,12 +159,16 @@ public sealed class ProjectStatisticsForm : Form
         totals.Controls.Add(_allowance_total, 1, 0);
         totals.Controls.Add(_bonus_total, 2, 0);
         filter_root.Controls.Add(totals, 0, 1);
-        root.Controls.Add(Wrap("Điều kiện lọc · Báo cáo tổng hợp", filter_root), 0, 0);
+        origin.Controls.Add(Wrap("Điều kiện lọc · Báo cáo tổng hợp", filter_root), 0, 0);
         _grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = nameof(StatisticsDashboardRow.Label), HeaderText = "Kỳ" });
         foreach (var (property, title) in new[] { ("First", "Ngân sách (đ)"), ("Second", "Phụ cấp (đ)"), ("Third", "Thưởng (đ)") })
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { DataPropertyName = property, HeaderText = title,
-                DefaultCellStyle = new DataGridViewCellStyle { Format = "N0", Alignment = DataGridViewContentAlignment.MiddleRight } });
-        root.Controls.Add(Wrap("Bảng thống kê", _grid), 0, 1);
+            _grid.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                DataPropertyName = property,
+                HeaderText = title,
+                DefaultCellStyle = new DataGridViewCellStyle { Format = "N0", Alignment = DataGridViewContentAlignment.MiddleRight }
+            });
+        origin.Controls.Add(Wrap("Bảng thống kê", _grid), 0, 1);
         var charts = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty };
         charts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         charts.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -172,14 +179,14 @@ public sealed class ProjectStatisticsForm : Form
         pie_panel.Controls.Add(_pie_metric_box, 0, 0);
         pie_panel.Controls.Add(_pie_chart, 0, 1);
         charts.Controls.Add(Wrap("Biểu đồ tròn", pie_panel), 1, 0);
-        root.Controls.Add(charts, 0, 2);
-        root.Controls.Add(_status, 0, 3);
-        Controls.Add(root);
+        origin.Controls.Add(charts, 0, 2);
+        origin.Controls.Add(_status, 0, 3);
+        Controls.Add(origin);
     }
 
     private async Task LoadStatisticsAsync()
     {
-        if (_loading || IsDisposed) return;
+        if (_loading || IsDisposed || Disposing || _lifetime_token.IsCancellationRequested) return;
         _loading = true;
         _filter_panel.Enabled = false;
         _pie_metric_box.Enabled = false;
@@ -190,13 +197,15 @@ public sealed class ProjectStatisticsForm : Form
         {
             var filter = new ProjectStatisticsDashboardFilter
             {
-                Interval = _interval_box.SelectedValue?.ToString() ?? "QUARTER", Year = (int)_year_box.Value,
-                FromDate = _from_box.Value.Date, ToDate = _to_box.Value.Date,
+                Interval = _interval_box.SelectedValue?.ToString() ?? "QUARTER",
+                Year = (int)_year_box.Value,
+                FromDate = _from_box.Value.Date,
+                ToDate = _to_box.Value.Date,
                 BudgetGroupBy = _group_box.SelectedValue?.ToString() ?? "DEPARTMENT"
             };
             string report_type = _report_box.SelectedValue?.ToString() ?? "PROJECT";
-            var dashboard = await _statistics_service.GetDashboardAsync(report_type, filter, _lifetime.Token);
-            if (IsDisposed) return;
+            var dashboard = await _statistics_service.GetDashboardAsync(report_type, filter, _lifetime_token);
+            if (IsDisposed || Disposing || _lifetime_token.IsCancellationRequested) return;
             _current_dashboard = dashboard;
             _grid.Columns[0].HeaderText = dashboard.GroupHeader;
             for (int index = 0; index < 3; index++)
@@ -208,7 +217,7 @@ public sealed class ProjectStatisticsForm : Form
             SetTotals(_budget_total, 0, dashboard);
             SetTotals(_allowance_total, 1, dashboard);
             SetTotals(_bonus_total, 2, dashboard);
-            BindOptions(_pie_metric_box, dashboard.Columns.Select((title, index) => new Option(index.ToString(), $"Tỷ trọng {title.ToLower()}" )).ToList());
+            BindOptions(_pie_metric_box, dashboard.Columns.Select((title, index) => new Option(index.ToString(), $"Tỷ trọng {title.ToLower()}")).ToList());
             _bar_chart.SetData(dashboard);
             _pie_chart.SetData(dashboard);
             _status.Text = $"{dashboard.Rows.Count:N0} nhóm · {dashboard.SourceCount:N0} bản ghi · {dashboard.DateBasis}";
@@ -216,14 +225,14 @@ public sealed class ProjectStatisticsForm : Form
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
-            if (IsDisposed || _lifetime.IsCancellationRequested) return;
+            if (IsDisposed || Disposing || _lifetime_token.IsCancellationRequested) return;
             _status.Text = "Chưa cập nhật được số liệu. Bảng và tệp xuất vẫn dùng lần tải thành công gần nhất.";
             MessageBox.Show(this, ex.Message, "Thống kê tổng hợp", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
             _loading = false;
-            if (!IsDisposed)
+            if (!IsDisposed && !Disposing && !_lifetime_token.IsCancellationRequested)
             {
                 UseWaitCursor = false;
                 _filter_panel.Enabled = true;
@@ -301,11 +310,19 @@ public sealed class ProjectStatisticsForm : Form
     }
     private static DataGridView CreateGrid() => new()
     {
-        Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-        AutoGenerateColumns = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-        BackgroundColor = Color.White, BorderStyle = BorderStyle.FixedSingle, RowHeadersWidth = 24,
-        SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false,
-        EnableHeadersVisualStyles = false, ColumnHeadersHeight = 30,
+        Dock = DockStyle.Fill,
+        ReadOnly = true,
+        AllowUserToAddRows = false,
+        AllowUserToDeleteRows = false,
+        AutoGenerateColumns = false,
+        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+        BackgroundColor = Color.White,
+        BorderStyle = BorderStyle.FixedSingle,
+        RowHeadersWidth = 24,
+        SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+        MultiSelect = false,
+        EnableHeadersVisualStyles = false,
+        ColumnHeadersHeight = 30,
         ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = Color.FromArgb(232, 242, 247), ForeColor = Color.FromArgb(32, 58, 75) },
         AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle { BackColor = Color.FromArgb(248, 250, 252) }
     };
@@ -318,7 +335,16 @@ public sealed class ProjectStatisticsForm : Form
     private sealed record Option(string Value, string Label);
     protected override void Dispose(bool disposing)
     {
-        if (disposing) { _lifetime.Cancel(); _lifetime.Dispose(); }
+        if (disposing)
+        {
+            // Close và Dispose có thể được gọi liên tiếp; chỉ nhận quyền dọn source đúng một lần.
+            var lifetime = Interlocked.Exchange(ref _lifetime, null);
+            if (lifetime is not null)
+            {
+                try { lifetime.Cancel(); }
+                finally { lifetime.Dispose(); }
+            }
+        }
         base.Dispose(disposing);
     }
 }

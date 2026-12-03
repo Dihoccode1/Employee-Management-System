@@ -6,13 +6,14 @@ namespace GUI;
 
 public sealed class AssignmentForm : ActionManagementFormBase
 {
-    private readonly AssignmentService _service;
-    private readonly ProjectTaskService _tasks;
-    private readonly ProjectLookupService _lookups;
-    private readonly EmployeeService? _employee_service;
+    private readonly AssignmentBUS _service;
+    private readonly ProjectTaskBUS _tasks;
+    private readonly ProjectLookupBUS _lookups;
+    private readonly EmployeeBUS? _employee_service;
     private ArrayList _items = new();
     private AssignmentSearchFilter? _applied_filter;
-    private readonly TextBox _filter_code = new(), _filter_status = new();
+    private readonly TextBox _filter_code = new() {PlaceholderText="VD: PC001"};
+    private readonly ComboBox _filter_status = SearchLayoutHelper.CreateList();
     private readonly ComboBox _filter_task = ChoiceBox(), _filter_employee = ChoiceBox();
     private readonly TextBox _filter_progress_from = new() { PlaceholderText = "Không giới hạn (0–100)" };
     private readonly TextBox _filter_progress_to = new() { PlaceholderText = "Không giới hạn (0–100)" };
@@ -32,10 +33,10 @@ public sealed class AssignmentForm : ActionManagementFormBase
     private readonly TextBox _notes_box = new() { MaxLength = 2000 };
 
     public AssignmentForm(
-        AssignmentService service,
-        ProjectTaskService tasks,
-        ProjectLookupService lookups,
-        EmployeeService? employee_service = null)
+        AssignmentBUS service,
+        ProjectTaskBUS tasks,
+        ProjectLookupBUS lookups,
+        EmployeeBUS? employee_service = null)
         : base("Quản lý phân công", "phân công")
     {
         _service = service;
@@ -74,12 +75,9 @@ public sealed class AssignmentForm : ActionManagementFormBase
         _advanced_search.AddField("Trạng thái:", _filter_status);
         _advanced_search.AddField("Công việc:", _filter_task);
         _advanced_search.AddField("Nhân viên:", _filter_employee);
-        _advanced_search.AddField("Tiến độ từ (%):", _filter_progress_from);
-        _advanced_search.AddField("Tiến độ đến (%):", _filter_progress_to);
-        _advanced_search.AddField("Điểm từ:", _filter_score_from);
-        _advanced_search.AddField("Điểm đến:", _filter_score_to);
-        _advanced_search.AddField("Phân công từ:", _filter_assigned_from);
-        _advanced_search.AddField("Đến ngày:", _filter_assigned_to);
+        _advanced_search.AddField("Tiến độ từ/đến (%):", AdvancedSearchPanel.AddField(_filter_progress_from,_filter_progress_to));
+        _advanced_search.AddField("Điểm từ/đến:", AdvancedSearchPanel.AddField(_filter_score_from,_filter_score_to));
+        _advanced_search.AddField("Phân công từ/đến:", AdvancedSearchPanel.AddField(_filter_assigned_from,_filter_assigned_to));
         _filter_assigned_from.Checked = _filter_assigned_to.Checked = false;
         AddRecordDetails<Assignment>(item =>
         {
@@ -116,7 +114,7 @@ public sealed class AssignmentForm : ActionManagementFormBase
     protected override async Task LoadRecordsAsync()
     {
         var tasks = await _tasks.GetAllAsync();
-        var choices = tasks.Select(item => new Lookup
+        var choices = tasks.Select(item => new LookupItem
         {
             Id = item.Id,
             Name = $"#{item.Id} - {item.Name} ({item.ProjectName})"
@@ -127,6 +125,7 @@ public sealed class AssignmentForm : ActionManagementFormBase
         BindChoices(_employee_id_box, employees);
         BindSearchChoices(_filter_employee, employees);
         _items = new ArrayList(await _service.GetAllAsync());
+        SearchLayoutHelper.Load(_filter_status,_items.Cast<Assignment>().Select(m=>m.Status));
     }
 
     protected override void ApplySearch()
@@ -139,13 +138,18 @@ public sealed class AssignmentForm : ActionManagementFormBase
     {
         var filter = new AssignmentSearchFilter
         {
-            Code = _filter_code.Text, TaskId = ChoiceId(_filter_task), EmployeeId = ChoiceId(_filter_employee), Status = _filter_status.Text,
+            Id = _filter_code.Text,
+            TaskId = ChoiceId(_filter_task),
+            EmployeeId = ChoiceId(_filter_employee),
+            Status = SearchLayoutHelper.Value(_filter_status),ExactMatch=true,
             ProgressFrom = AdvancedSearchPanel.ReadNumber(_filter_progress_from, "Tiến độ từ"),
             ProgressTo = AdvancedSearchPanel.ReadNumber(_filter_progress_to, "Tiến độ đến"),
             ScoreFrom = AdvancedSearchPanel.ReadNumber(_filter_score_from, "Điểm từ"),
             ScoreTo = AdvancedSearchPanel.ReadNumber(_filter_score_to, "Điểm đến"),
-            AssignedFrom = OptionalDate(_filter_assigned_from), AssignedTo = OptionalDate(_filter_assigned_to),
-            MatchAny = _advanced_search.MatchAny, ExcludeMatches = _advanced_search.ExcludeMatches
+            AssignedFrom = OptionalDate(_filter_assigned_from),
+            AssignedTo = OptionalDate(_filter_assigned_to),
+            MatchAny = _advanced_search.MatchAny,
+            ExcludeMatches = _advanced_search.ExcludeMatches
         };
         _ = _service.SearchFiltered(_items, filter);
         _applied_filter = filter;

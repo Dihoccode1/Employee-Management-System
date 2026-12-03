@@ -6,7 +6,7 @@ IF DB_NAME() <> N'HumanResourceManagement'
     THROW 50000, N'Cần chọn database HumanResourceManagement.', 1;
 
 IF OBJECT_ID(N'dbo.Employees', N'U') IS NULL OR OBJECT_ID(N'dbo.Projects', N'U') IS NULL
-    THROW 50001, N'Cần chạy 01_CreateDatabase.sql và 03_ProjectManagement.sql trước.', 1;
+    THROW 50001, N'Cần chạy 01_TaoCoSoDuLieu.sql và 03_QuanLyDuAn.sql trước.', 1;
 
 BEGIN TRY
     BEGIN TRANSACTION;

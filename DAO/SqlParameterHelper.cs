@@ -10,10 +10,10 @@ internal static class SqlParameterHelper
     public static void AddDecimal(SqlCommand command, string name, decimal value, byte precision)
     {
         // Bước 1: Cấu hình số chữ số và phần thập phân trước khi gán giá trị.
-        var parameter = command.Parameters.Add(name, SqlDbType.Decimal);
-        parameter.Precision = precision;
-        parameter.Scale = 2;
-        parameter.Value = value;
+        var args = command.Parameters.Add(name, SqlDbType.Decimal);
+        args.Precision = precision;
+        args.Scale = 2;
+        args.Value = value;
     }
 
     // TƯ DUY: Nhận ngoại lệ SQL và trả về lỗi phù hợp cho nơi gọi.

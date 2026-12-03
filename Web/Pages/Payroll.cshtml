@@ -2,19 +2,19 @@
 @model PayrollModel
 @{
     ViewData["Title"] = "Bảng lương";
-    var salary = Model.result;
+    var payroll = Model.result;
     (string Key, string Label)[] actions = [("add", "Thêm"), ("edit", "Sửa"), ("delete", "Xóa"), ("search", "Tìm kiếm nâng cao")];
 }
-@* Giữ một trang Razor; bố cục và bốn chế độ thao tác bám theo PayrollForm trong WinForms. *@
+@* Giữ một trang Razor; bố cục và bốn chế độ thao tác bám theo ManHinhBangLuong trong WinForms. *@
 <main class="workspace">
-    <header class="screen-header"><h1>Bảng lương</h1><span>Thông tin lương</span></header>
+    <header class="page-header"><h1>Bảng lương</h1><span>Thông tin lương</span></header>
     <div class="management-panel">
         @* Các nút này chỉ chuyển chế độ; thao tác ghi/xóa chỉ chạy khi bấm xác nhận phía dưới. *@
         <nav class="mode-tabs" aria-label="Chế độ bảng lương">
             @foreach (var action in actions)
             {
-                <a class="mode-button @(Model.mode == action.Key ? "active" : null)" aria-current="@(Model.mode == action.Key ? "page" : null)"
-                   asp-page="/Payroll" asp-all-route-data="Model.GetRouteValues(action_mode: action.Key)">@action.Label</a>
+                <a class="mode-button @(Model.mode == action.Key ? "is-active" : null)" aria-current="@(Model.mode == action.Key ? "page" : null)"
+                   asp-page="/Payroll" asp-all-route-data="Model.GetPathValue(action_mode: action.Key)">@action.Label</a>
             }
         </nav>
         <div class="mode-info">
@@ -22,7 +22,7 @@
             @if (!Model.search_mode)
             {
                 @* Mã xem trước trong chế độ Thêm, mã bản ghi trong Sửa/Xóa; không cho người dùng nhập. *@
-                <label for="payroll-code">Mã:</label><input id="payroll-code" value="@Model.code" readonly tabindex="-1" />
+                <label for="payroll-id">Mã:</label><input id="payroll-id" value="@Model.id" readonly tabindex="-1" />
             }
         </div>
         <div asp-validation-summary="All" class="validation-summary" role="alert"></div>
@@ -32,17 +32,17 @@
             <partial name="_PayrollFilterFields" model="Model.filter" />
             <label asp-for="quick_search">Tìm nhanh:</label>
             <input asp-for="quick_search" placeholder="Tìm mã, tên, trạng thái..." autocomplete="off" />
-            <a class="button" asp-page="/Payroll" asp-all-route-data="Model.GetRouteValues()">Tải lại</a>
+            <a class="button" asp-page="/Payroll" asp-all-route-data="Model.GetPathValue()">Tải lại</a>
             <noscript><button type="submit">Tìm kiếm</button></noscript>
         </form>
 
         @if (Model.search_mode)
         {
-            @* Tìm kiếm thay thế toàn bộ vùng nhập, giống AdvancedSearchPanel của app. *@
+            @* Tìm kiếm thay thế toàn bộ vùng nhập, giống KhungTimKiemNangCao của app. *@
             <form method="get" asp-page="/Payroll" class="advanced-filter" aria-label="Tìm kiếm nâng cao">
                 <input type="hidden" name="mode" value="search" />
                 <input type="hidden" name="filter.UseAmount" value="true" />
-                <p class="filter-hint">Bỏ trống mục không cần lọc. Chọn phép so sánh cho lương thực nhận.</p>
+                <p class="filter-hint">Bỏ trống mục không cần lọc. Chọn phép numeric sánh cho lương thực nhận.</p>
                 <div class="filter-grid">
                     <label asp-for="filter.Keyword">Từ khóa:</label>
                     <input asp-for="filter.Keyword" placeholder="Nhập mã, tên hoặc trạng thái..." autocomplete="off" />
@@ -53,9 +53,9 @@
                 </div>
                 <div class="search-actions">
                     <select asp-for="filter.Join" aria-label="Cách khớp điều kiện"><option value="and">Khớp tất cả thông tin</option><option value="or">Khớp ít nhất một thông tin</option></select>
-                    <label class="check-label"><input asp-for="filter.Negate" /> Loại trừ kết quả khớp</label>
+                    <label class="checkbox-label"><input asp-for="filter.Negate" /> Loại trừ kết quả khớp</label>
                     <button type="submit" class="search-button">Tìm kiếm</button>
-                    <a class="button" asp-page="/Payroll" asp-all-route-data='@Model.GetRouteValues(action_mode: "search", clear_filter: true)'>Xóa bộ lọc</a>
+                    <a class="button" asp-page="/Payroll" asp-all-route-data='@Model.GetPathValue(action_mode: "search", clear_filter: true)'>Xóa bộ lọc</a>
                 </div>
             </form>
         }
@@ -63,15 +63,15 @@
         {
             @if (Model.confirm_delete && Model.selected_record is not null)
             {
-                @* Form xác nhận riêng có token chống giả mạo; chỉ gửi mã đã chọn tới handler Delete. *@
+                @* Form xác nhận riêng có token chống giả mạo; chỉ gửi mã đã chọn tới handler Xoa. *@
                 <form method="post" asp-page="/Payroll" asp-page-handler="Delete" class="delete-confirmation" aria-label="Xác nhận xóa">
                     <input type="hidden" asp-for="selected_id" />
                     <input type="hidden" asp-for="mode" />
                     <input type="hidden" asp-for="quick_search" />
                     <partial name="_PayrollFilterFields" model="Model.filter" />
                     <strong>Xóa bảng lương @Model.selected_record.Id của @Model.selected_record.EmployeeName?</strong>
-                    <button type="submit" class="danger-button">Có, xóa bản ghi</button>
-                    <a class="button" asp-page="/Payroll" asp-all-route-data="Model.GetRouteValues(Model.selected_id)">Không, quay lại</a>
+                    <button type="submit" class="delete-button">Có, xóa bản ghi</button>
+                    <a class="button" asp-page="/Payroll" asp-all-route-data="Model.GetPathValue(Model.selected_id)">Không, quay lại</a>
                 </form>
             }
             @* C# kiểm tra chế độ trước khi ghi; fieldset khóa các ô khi chưa chọn dòng hoặc đang ở chế độ Xóa. *@
@@ -80,13 +80,13 @@
                 <input type="hidden" asp-for="mode" />
                 <input type="hidden" asp-for="quick_search" />
                 <partial name="_PayrollFilterFields" model="Model.filter" />
-            <section class="editor @(!Model.can_edit ? "is-disabled" : null)" aria-label="Thông tin bảng lương">
+            <section class="editor-panel @(!Model.can_edit ? "is-disabled" : null)" aria-label="Thông tin bảng lương">
                 <fieldset class="editor-fields" disabled="@(!Model.can_edit)">
                 <div class="editor-grid">
                     <label asp-for="input.MonthlyAttendanceId">Chấm công tháng</label>
                     <select asp-for="input.MonthlyAttendanceId" required>
                         <option value="">Chọn chấm công tháng</option>
-                        @foreach (var attendance in Model.monthly_records)
+                        @foreach (var attendance in Model.monthly_attendance_records)
                         {
                             <option value="@attendance.Id">@attendance.EmployeeName · @attendance.Month.ToString("00")/@attendance.Year</option>
                         }
@@ -97,18 +97,30 @@
                     <input asp-for="input.Penalty" type="number" min="0" max="9999999999999999.99" step="0.01" required />
                     <label asp-for="input.Status">Trạng thái</label>
                     <input asp-for="input.Status" list="payment-statuses" maxlength="50" required />
-                    @* Những ô readonly không có name: tiền và ngày công hiển thị từ kết quả BUS, không nhận khi POST. *@
-                    <label for="employee-name">Nhân viên</label><input id="employee-name" value="@salary?.EmployeeName" readonly />
-                    <label for="salary-month">Tháng</label><input id="salary-month" value="@salary?.SalaryMonth" readonly />
-                    <label for="salary-year">Năm</label><input id="salary-year" value="@salary?.SalaryYear" readonly />
-                    <label for="salary-quarter">Quý</label><input id="salary-quarter" value="@salary?.SalaryQuarter" readonly />
-                    <label for="work-days">Ngày công</label><input id="work-days" value="@PayrollModel.FormatNumber(salary?.WorkDays)" readonly />
-                    <label for="base-salary">Lương cơ bản</label><input id="base-salary" value="@PayrollModel.FormatNumber(salary?.BaseSalary)" readonly />
-                    <label for="holiday-bonus">Thưởng lễ/Tết</label><input id="holiday-bonus" value="@PayrollModel.FormatNumber(salary?.HolidayBonus)" readonly />
-                    <label for="project-bonus">Thưởng dự án</label><input id="project-bonus" value="@PayrollModel.FormatNumber(salary?.ProjectBonus)" readonly />
-                    <label for="seniority-allowance">Phụ cấp thâm niên</label><input id="seniority-allowance" value="@PayrollModel.FormatNumber(salary?.SeniorityAllowance)" readonly />
-                    <label for="project-allowance">Phụ cấp dự án</label><input id="project-allowance" value="@PayrollModel.FormatNumber(salary?.ProjectAllowance)" readonly />
-                    <label for="net-salary">Lương thực nhận</label><input id="net-salary" class="net-salary" value="@PayrollModel.FormatNumber(salary?.NetSalary)" readonly />
+                    <label asp-for="input.PenaltyReason">Lý do phạt</label>
+                    <input asp-for="input.PenaltyReason" maxlength="500" placeholder="Ghi rõ lý do nếu có tiền phạt" />
+                    <label asp-for="input.PenaltyRuleId">Quy định phạt</label>
+                    <select asp-for="input.PenaltyRuleId" data-penalty-rule>
+                        <option value="">Không chọn / nhập tiền phạt thủ công</option>
+                        @foreach (var q in Model.penalty_rules)
+                        {
+                            <option value="@q.Id" data-amount="@q.PenaltyAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-reason="@q.Name">@q.Id - @q.Name (@PayrollModel.NumberFormat(q.PenaltyAmount) đ)</option>
+                        }
+                    </select>
+                    <label asp-for="input.PositionAllowanceReason">Ghi chú phụ cấp chức vụ</label>
+                    <input asp-for="input.PositionAllowanceReason" maxlength="500" />
+                    @* Những ô readonly không có ten: tiền và ngày công hiển thị từ kết quả BUS, không nhận khi POST. *@
+                    <label for="employee-name">Nhân viên</label><input id="employee-name" value="@payroll?.EmployeeName" readonly />
+                    <label for="bang_luong-month">Tháng</label><input id="bang_luong-month" value="@payroll?.SalaryMonth" readonly />
+                    <label for="bang_luong-year">Năm</label><input id="bang_luong-year" value="@payroll?.SalaryYear" readonly />
+                    <label for="bang_luong-quarter">Quý</label><input id="bang_luong-quarter" value="@payroll?.SalaryQuarter" readonly />
+                    <label for="work-days">Ngày công</label><input id="work-days" value="@PayrollModel.NumberFormat(payroll?.WorkDays)" readonly />
+                    <label for="base-bang_luong">Lương cơ bản</label><input id="base-bang_luong" value="@PayrollModel.NumberFormat(payroll?.BaseSalary)" readonly />
+                    <label for="holiday-bonus">Thưởng lễ/Tết</label><input id="holiday-bonus" value="@PayrollModel.NumberFormat(payroll?.HolidayBonus)" readonly />
+                    <label for="project-bonus">Thưởng dự án</label><input id="project-bonus" value="@PayrollModel.NumberFormat(payroll?.ProjectBonus)" readonly />
+                    <label for="seniority-allowance">Phụ cấp thâm niên</label><input id="seniority-allowance" value="@PayrollModel.NumberFormat(payroll?.SeniorityAllowance)" readonly />
+                    <label for="project-allowance">Phụ cấp dự án</label><input id="project-allowance" value="@PayrollModel.NumberFormat(payroll?.ProjectAllowance)" readonly />
+                    <label for="net-salary-input">Lương thực nhận</label><input id="net-salary-input" class="net-salary" value="@PayrollModel.NumberFormat(payroll?.NetSalary)" readonly />
                 </div>
                 <datalist id="payment-statuses"><option value="Chờ chi trả"></option><option value="Đã chi trả"></option></datalist>
                 </fieldset>
@@ -117,27 +129,27 @@
                 <div class="editor-actions">
                     <button type="submit" asp-page-handler="@(Model.mode == "delete" ? "ConfirmDelete" : "Save")"
                             formnovalidate="@(Model.mode == "delete")"
-                            disabled="@(Model.mode == "delete" ? Model.selected_record is null : !Model.can_save)">@Model.commit_label</button>
-                    <a class="button" asp-page="/Payroll" asp-all-route-data="Model.GetRouteValues()">Làm mới</a>
+                            disabled="@(Model.mode == "delete" ? Model.selected_record is null : !Model.can_save)">@Model.save_button_label</button>
+                    <a class="button" asp-page="/Payroll" asp-all-route-data="Model.GetPathValue()">Làm mới</a>
                     <button type="submit" asp-page-handler="Preview" disabled="@(!Model.can_save)">Tính lương</button>
                 </div>
             </form>
         }
 
         @* foreach tạo toàn bộ dòng bằng Razor; liên kết chọn dòng vẫn hoạt động khi tắt JavaScript. *@
-        <section class="grid-panel" aria-label="Danh sách bảng lương nhân viên">
+        <section class="table-panel" aria-label="Danh sách bảng lương nhân viên">
             <div class="table-scroll" tabindex="0" aria-label="Bảng dữ liệu, cuộn ngang để xem đầy đủ các cột">
                 <table>
                     <thead><tr><th>Mã</th><th>Nhân viên</th><th>Tháng</th><th>Năm</th><th>Quý</th><th>Ngày công</th><th>Lương cơ bản</th><th>Thưởng lễ/Tết</th><th>Thưởng dự án</th><th>Phụ cấp thâm niên</th><th>Phụ cấp dự án</th><th>Lương thực nhận</th><th>Phụ cấp chức vụ</th><th>Tiền phạt</th><th>Trạng thái</th></tr></thead>
                     <tbody>
-                        @foreach (var record in Model.payroll_records)
+                        @foreach (var record in Model.payrolls)
                         {
-                            <tr class="@(record.Id == Model.selected_id && Model.mode is "edit" or "delete" ? "selected" : null) @(Model.mode is "edit" or "delete" ? "selectable" : null)" aria-selected="@((record.Id == Model.selected_id).ToString().ToLowerInvariant())">
+                            <tr class="@(record.Id == Model.selected_id && Model.mode is "edit" or "delete" ? "is-selected" : null) @(Model.mode is "edit" or "delete" ? "is-selectable" : null)" aria-selected="@((record.Id == Model.selected_id).ToString().ToLowerInvariant())">
                                 <td>@record.Id</td>
                                 <td>
                                     @if (Model.mode is "edit" or "delete")
                                     {
-                                        <a class="employee-select" asp-page="/Payroll" asp-all-route-data="Model.GetRouteValues(record.Id)">@record.EmployeeName</a>
+                                        <a class="employee-link" asp-page="/Payroll" asp-all-route-data="Model.GetPathValue(record.Id)">@record.EmployeeName</a>
                                     }
                                     else
                                     {
@@ -145,22 +157,22 @@
                                     }
                                 </td>
                                 <td>@record.SalaryMonth</td><td>@record.SalaryYear</td><td>@record.SalaryQuarter</td>
-                                <td class="number">@PayrollModel.FormatNumber(record.WorkDays)</td>
-                                <td class="number">@PayrollModel.FormatNumber(record.BaseSalary)</td>
-                                <td class="number">@PayrollModel.FormatNumber(record.HolidayBonus)</td>
-                                <td class="number">@PayrollModel.FormatNumber(record.ProjectBonus)</td>
-                                <td class="number">@PayrollModel.FormatNumber(record.SeniorityAllowance)</td>
-                                <td class="number">@PayrollModel.FormatNumber(record.ProjectAllowance)</td>
-                                <td class="number">@PayrollModel.FormatNumber(record.NetSalary)</td>
-                                <td class="number">@PayrollModel.FormatNumber(record.PositionAllowance)</td>
-                                <td class="number">@PayrollModel.FormatNumber(record.Penalty)</td>
+                                <td class="numeric">@PayrollModel.NumberFormat(record.WorkDays)</td>
+                                <td class="numeric">@PayrollModel.NumberFormat(record.BaseSalary)</td>
+                                <td class="numeric">@PayrollModel.NumberFormat(record.HolidayBonus)</td>
+                                <td class="numeric">@PayrollModel.NumberFormat(record.ProjectBonus)</td>
+                                <td class="numeric">@PayrollModel.NumberFormat(record.SeniorityAllowance)</td>
+                                <td class="numeric">@PayrollModel.NumberFormat(record.ProjectAllowance)</td>
+                                <td class="numeric">@PayrollModel.NumberFormat(record.NetSalary)</td>
+                                <td class="numeric">@PayrollModel.NumberFormat(record.PositionAllowance)</td>
+                                <td class="numeric">@PayrollModel.NumberFormat(record.Penalty)</td>
                                 <td>@record.Status</td>
                             </tr>
                         }
                     </tbody>
                 </table>
             </div>
-            @if (Model.data_loaded && Model.payroll_records.Count == 0)
+            @if (Model.data_loaded && Model.payrolls.Count == 0)
             {
                 <p class="empty-state">@(Model.total_count == 0 ? "Chưa có bảng lương." : "Không có bản ghi phù hợp.")</p>
             }
@@ -177,8 +189,8 @@
             }
             @if (Model.data_loaded)
             {
-                <span>Đang hiển thị @Model.payroll_records.Count / @Model.total_count bản ghi.</span>
-                @if (Model.monthly_records.Count == 0)
+                <span>Đang hiển thị @Model.payrolls.Count / @Model.total_count bản ghi.</span>
+                @if (Model.monthly_attendance_records.Count == 0)
                 {
                     <span>Chưa có chấm công tháng để lập bảng lương.</span>
                 }

@@ -1,9 +1,9 @@
 namespace GUI;
 
-// Tạo trang chính, menu điều hướng và vùng chứa form cho Program.cs.
+// Tạo trang chính, menu điều hướng và vùng chứa màn hình cho ChuongTrinh.cs.
 partial class MainForm
 {
-    // TƯ DUY: Thiết lập tên và kích thước cơ bản của MainForm.
+    // TƯ DUY: Thiết lập tên và kích thước cơ bản của ManHinhChinh.
     private void InitializeComponent()
     {
         // Bước 1: Áp dụng cấu hình cửa sổ trước khi tạo các phần giao diện.

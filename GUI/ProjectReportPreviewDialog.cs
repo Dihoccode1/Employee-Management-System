@@ -6,14 +6,14 @@ using DAO;
 namespace GUI;
 
 /// <summary>Hộp thoại xem trước tóm tắt báo cáo thống kê dự án và xuất ra tệp PDF [D7].</summary>
-// Hiển thị nội dung xem trước và dùng ProjectPdfReportService.cs để lưu báo cáo.
+// Hiển thị nội dung xem trước và dùng XuatBaoCaoDuAnPDFBUS.cs để lưu báo cáo.
 public sealed class ProjectReportPreviewDialog : Form
 {
     private readonly ProjectStatisticsSummary _summary;
-    private readonly ProjectPdfReportService _pdf_service;
+    private readonly ProjectPdfReportBUS _pdf_service;
 
-    // TƯ DUY: Nhận bản thống kê và service xuất PDF để dựng cửa sổ xem trước.
-    public ProjectReportPreviewDialog(ProjectStatisticsSummary summary, ProjectPdfReportService pdf_service)
+    // TƯ DUY: Nhận bản thống kê và dịch vụ xuất PDF để dựng cửa sổ xem trước.
+    public ProjectReportPreviewDialog(ProjectStatisticsSummary summary, ProjectPdfReportBUS pdf_service)
     {
         // Bước 1: Giữ bản thống kê để nội dung xem trước và tệp xuất dùng cùng dữ liệu.
         _summary = summary;

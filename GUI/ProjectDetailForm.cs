@@ -7,19 +7,20 @@ namespace GUI;
 /// <summary>Dự án ở bảng chính; chi tiết của dự án đang chọn ở bảng con.</summary>
 public sealed class ProjectDetailForm : Form
 {
-    private readonly ProjectDetailService _service;
-    private readonly ProjectService _projects;
-    private readonly ProjectTaskService _tasks;
-    private readonly AssignmentService _assignments;
+    private readonly ProjectDetailBUS _service;
+    private readonly ProjectBUS _projects;
+    private readonly ProjectTaskBUS _tasks;
+    private readonly AssignmentBUS _assignments;
     private ArrayList _project_source = new(), _detail_source = new();
     private string _selected_project_id = "", _selected_detail_id = "", _next_detail_id = "";
     private DetailAction _current_action = DetailAction.Add;
     private bool _busy, _rendering;
     private ProjectDetailSearchFilter? _applied_filter;
-    private readonly TableLayoutPanel _root = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(8) };
+    private readonly TableLayoutPanel _origin = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(8) };
     private readonly TableLayoutPanel _editor_layout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
-    private readonly AdvancedSearchPanel _advanced_search = new("Tiến độ 0–100%; phụ cấp và thưởng tính bằng đồng. Ô trống được bỏ qua.") { Visible = false };
-    private readonly TextBox _filter_code = new(), _filter_status = new();
+    private readonly AdvancedSearchPanel _advanced_search = new() { Visible = false };
+    private readonly TextBox _filter_code = new() {PlaceholderText="VD: CTDA001"};
+    private readonly ComboBox _filter_status=SearchLayoutHelper.CreateList();
     private readonly TextBox _filter_progress_from = new(), _filter_progress_to = new();
     private readonly TextBox _filter_allowance_from = new(), _filter_allowance_to = new();
     private readonly TextBox _filter_bonus_from = new(), _filter_bonus_to = new();
@@ -31,7 +32,7 @@ public sealed class ProjectDetailForm : Form
     private readonly Button _btn_search = CreateButton("Tìm kiếm nâng cao");
     private readonly Button _btn_commit = CreateButton("Lưu chi tiết mới");
     private readonly Button _btn_new = CreateButton("Làm mới");
-    private readonly Button _btn_reload = CreateButton("Tải lại");
+    private readonly Button _reload_button = CreateButton("Tải lại");
     private readonly TextBox _project_search_box = new() { Dock = DockStyle.Fill, PlaceholderText = "Tìm mã, tên hoặc trạng thái dự án..." };
     private readonly TextBox _detail_search_box = new() { Dock = DockStyle.Fill, PlaceholderText = "Tìm mã hoặc trạng thái chi tiết..." };
     private readonly TextBox _detail_code_box = new() { ReadOnly = true, TabStop = false };
@@ -46,8 +47,8 @@ public sealed class ProjectDetailForm : Form
     private readonly ListView _project_list = CreateList();
     private readonly ListView _detail_list = CreateList();
 
-    public ProjectDetailForm(ProjectDetailService service, ProjectService projects,
-        ProjectTaskService tasks, AssignmentService assignments)
+    public ProjectDetailForm(ProjectDetailBUS service, ProjectBUS projects,
+        ProjectTaskBUS tasks, AssignmentBUS assignments)
     {
         _service = service;
         _projects = projects;
@@ -68,18 +69,28 @@ public sealed class ProjectDetailForm : Form
 
     private static Button CreateButton(string text) => new()
     {
-        Text = text, AutoSize = true, MinimumSize = new Size(80, 30), Margin = new Padding(3)
+        Text = text,
+        AutoSize = true,
+        MinimumSize = new Size(80, 30),
+        Margin = new Padding(3)
     };
 
     private static NumericUpDown NumberBox(decimal maximum) => new()
     {
-        Minimum = 0, Maximum = maximum, DecimalPlaces = 2, ThousandsSeparator = true
+        Minimum = 0,
+        Maximum = maximum,
+        DecimalPlaces = 2,
+        ThousandsSeparator = true
     };
 
     private static ListView CreateList() => new()
     {
-        Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true,
-        MultiSelect = false, HideSelection = false, GridLines = true
+        Dock = DockStyle.Fill,
+        View = View.Details,
+        FullRowSelect = true,
+        MultiSelect = false,
+        HideSelection = false,
+        GridLines = true
     };
 
     private void ConfigureListViews()
@@ -98,17 +109,17 @@ public sealed class ProjectDetailForm : Form
 
     private void BuildLayout()
     {
-        var root = _root;
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        var origin = _origin;
+        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
+        origin.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
+        origin.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
         var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
         toolbar.Controls.AddRange([_btn_add, _btn_edit, _btn_delete, _btn_details, _btn_search]);
         _btn_search.Visible = false;
-        root.Controls.Add(toolbar, 0, 0);
+        origin.Controls.Add(toolbar, 0, 0);
 
         var search = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 5, RowCount = 1 };
         search.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 64));
@@ -118,12 +129,12 @@ public sealed class ProjectDetailForm : Form
         search.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
         AddField(search, "Tìm DA:", _project_search_box, 0, 0);
         AddField(search, "Tìm CT:", _detail_search_box, 2, 0);
-        search.Controls.Add(_btn_reload, 4, 0);
-        root.Controls.Add(search, 0, 1);
+        search.Controls.Add(_reload_button, 4, 0);
+        origin.Controls.Add(search, 0, 1);
 
         var main_group = new GroupBox { Text = "1. Dự án — nhấp đúp để xem công việc và phân công", Dock = DockStyle.Fill };
         main_group.Controls.Add(_project_list);
-        root.Controls.Add(main_group, 0, 2);
+        origin.Controls.Add(main_group, 0, 2);
 
         var editor = _editor_layout;
         editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
@@ -143,12 +154,9 @@ public sealed class ProjectDetailForm : Form
         AddField(_editor_fields, "Thưởng (đ):", _bonus_box, 2, 2);
         _advanced_search.AddField("Mã chi tiết:", _filter_code);
         _advanced_search.AddField("Trạng thái:", _filter_status);
-        _advanced_search.AddField("Tiến độ từ (%):", _filter_progress_from);
-        _advanced_search.AddField("Tiến độ đến (%):", _filter_progress_to);
-        _advanced_search.AddField("Phụ cấp từ:", _filter_allowance_from);
-        _advanced_search.AddField("Phụ cấp đến:", _filter_allowance_to);
-        _advanced_search.AddField("Thưởng từ:", _filter_bonus_from);
-        _advanced_search.AddField("Thưởng đến:", _filter_bonus_to);
+        _advanced_search.AddField("Tiến độ từ/đến (%):", AdvancedSearchPanel.AddField(_filter_progress_from,_filter_progress_to));
+        _advanced_search.AddField("Phụ cấp từ/đến:", AdvancedSearchPanel.AddField(_filter_allowance_from,_filter_allowance_to));
+        _advanced_search.AddField("Thưởng từ/đến:", AdvancedSearchPanel.AddField(_filter_bonus_from,_filter_bonus_to));
         var content = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
         content.Controls.Add(_editor_fields);
         content.Controls.Add(_advanced_search);
@@ -156,13 +164,13 @@ public sealed class ProjectDetailForm : Form
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
         actions.Controls.AddRange([_btn_commit, _btn_new]);
         editor.Controls.Add(actions, 0, 2);
-        root.Controls.Add(editor, 0, 3);
+        origin.Controls.Add(editor, 0, 3);
 
-        var sub_group = new GroupBox { Text = "2. Chi tiết thuộc dự án đang chọn", Dock = DockStyle.Fill };
-        sub_group.Controls.Add(_detail_list);
-        root.Controls.Add(sub_group, 0, 4);
-        root.Controls.Add(_status_strip_label, 0, 5);
-        Controls.Add(root);
+        var group_child = new GroupBox { Text = "2. Chi tiết thuộc dự án đang chọn", Dock = DockStyle.Fill };
+        group_child.Controls.Add(_detail_list);
+        origin.Controls.Add(group_child, 0, 4);
+        origin.Controls.Add(_status_strip_label, 0, 5);
+        Controls.Add(origin);
     }
 
     private static void AddField(TableLayoutPanel panel, string label, Control input, int column, int row)
@@ -193,8 +201,8 @@ public sealed class ProjectDetailForm : Form
             _detail_search_box.Clear();
             RenderDetails();
         };
-        _btn_commit.Click += async (_, _) => await CommitAsync();
-        _btn_reload.Click += async (_, _) => await RunAsync(ReloadCoreAsync);
+        _btn_commit.Click += async (_, _) => await SaveAsync();
+        _reload_button.Click += async (_, _) => await RunAsync(ReloadCoreAsync);
         _btn_new.Click += async (_, _) =>
         {
             if (_busy) return;
@@ -265,7 +273,7 @@ public sealed class ProjectDetailForm : Form
         _advanced_search.Visible = search_mode;
         _advanced_search.Enabled = !_busy && has_project;
         if (search_mode) _advanced_search.BringToFront(); else _editor_fields.BringToFront();
-        _root.RowStyles[3].Height = search_mode ? _advanced_search.PanelHeight + 28 : 190;
+        _origin.RowStyles[3].Height = search_mode ? _advanced_search.PanelHeight + 28 : 190;
         _editor_layout.RowStyles[2].Height = search_mode ? 0 : 40;
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
         _editor_fields.Enabled = !_busy && has_project && (_current_action == DetailAction.Add || has_detail);
@@ -278,9 +286,11 @@ public sealed class ProjectDetailForm : Form
         _btn_commit.Enabled = !_busy && has_project && (_current_action == DetailAction.Add || has_detail);
         _btn_commit.Text = _current_action switch
         {
-            DetailAction.Edit => "Lưu thay đổi", DetailAction.Delete => "Xác nhận xóa", _ => "Lưu chi tiết mới"
+            DetailAction.Edit => "Lưu thay đổi",
+            DetailAction.Delete => "Xác nhận xóa",
+            _ => "Lưu chi tiết mới"
         };
-        _btn_reload.Enabled = _btn_new.Enabled = _project_list.Enabled = _detail_list.Enabled = !_busy;
+        _reload_button.Enabled = _btn_new.Enabled = _project_list.Enabled = _detail_list.Enabled = !_busy;
         _btn_details.Enabled = !_busy && has_project;
         _project_search_box.Enabled = _detail_search_box.Enabled = !_busy;
         _mode_label.Text = !has_project ? "Chọn dự án ở bảng trên trước khi thao tác chi tiết."
@@ -352,6 +362,7 @@ public sealed class ProjectDetailForm : Form
         if (IsDisposed) return;
         _project_source = new ArrayList(projects);
         _detail_source = new ArrayList(details);
+        SearchLayoutHelper.Load(_filter_status,details.Select(m=>m.Status));
         _next_detail_id = next_id;
         RenderProjects(_selected_project_id, _selected_detail_id);
     }
@@ -375,7 +386,8 @@ public sealed class ProjectDetailForm : Form
             {
                 var row = new ListViewItem([project.Id, project.Name, project.DepartmentName, project.ManagerName,
                     project.Budget.ToString("N2"), project.StartDate.ToString("dd/MM/yyyy"),
-                    project.Deadline.ToString("dd/MM/yyyy"), project.Status]) { Tag = project };
+                    project.Deadline.ToString("dd/MM/yyyy"), project.Status])
+                { Tag = project };
                 _project_list.Items.Add(row);
                 row.Selected = project.Id == project_id;
             }
@@ -396,7 +408,8 @@ public sealed class ProjectDetailForm : Form
             foreach (ProjectDetail detail in _service.SearchByProject(source, _selected_project_id, _detail_search_box.Text))
             {
                 var row = new ListViewItem([detail.Id, detail.ProjectName, detail.CompletionPercentage.ToString("N2"),
-                    detail.Allowance.ToString("N2"), detail.Bonus.ToString("N2"), detail.Status]) { Tag = detail };
+                    detail.Allowance.ToString("N2"), detail.Bonus.ToString("N2"), detail.Status])
+                { Tag = detail };
                 _detail_list.Items.Add(row);
                 row.Selected = _current_action is DetailAction.Edit or DetailAction.Delete && detail.Id == detail_id;
             }
@@ -408,7 +421,7 @@ public sealed class ProjectDetailForm : Form
             : $"Dự án {_selected_project_id}: {_detail_list.Items.Count} chi tiết.";
     }
 
-    private async Task CommitAsync()
+    private async Task SaveAsync()
     {
         if (_current_action == DetailAction.Search) return;
         if (_busy || _selected_project_id.Length == 0) return;
@@ -424,9 +437,12 @@ public sealed class ProjectDetailForm : Form
             if (deleting) await _service.DeleteAsync(saved_id);
             else saved_id = await _service.SaveAsync(new ProjectDetail
             {
-                Id = adding ? "" : _selected_detail_id, ProjectId = _selected_project_id,
-                CompletionPercentage = _completion_box.Value, Status = _status_box.Text,
-                Allowance = _allowance_box.Value, Bonus = _bonus_box.Value
+                Id = adding ? "" : _selected_detail_id,
+                ProjectId = _selected_project_id,
+                CompletionPercentage = _completion_box.Value,
+                Status = _status_box.Text,
+                Allowance = _allowance_box.Value,
+                Bonus = _bonus_box.Value
             });
             _selected_detail_id = deleting ? "" : saved_id;
             try { await ReloadCoreAsync(); }
@@ -472,14 +488,16 @@ public sealed class ProjectDetailForm : Form
         {
             var filter = new ProjectDetailSearchFilter
             {
-                Code = _filter_code.Text, Status = _filter_status.Text,
+                Id = _filter_code.Text,
+                Status = SearchLayoutHelper.Value(_filter_status),ExactMatch=true,
                 ProgressFrom = AdvancedSearchPanel.ReadNumber(_filter_progress_from, "Tiến độ từ"),
                 ProgressTo = AdvancedSearchPanel.ReadNumber(_filter_progress_to, "Tiến độ đến"),
                 AllowanceFrom = AdvancedSearchPanel.ReadNumber(_filter_allowance_from, "Phụ cấp từ"),
                 AllowanceTo = AdvancedSearchPanel.ReadNumber(_filter_allowance_to, "Phụ cấp đến"),
                 BonusFrom = AdvancedSearchPanel.ReadNumber(_filter_bonus_from, "Thưởng từ"),
                 BonusTo = AdvancedSearchPanel.ReadNumber(_filter_bonus_to, "Thưởng đến"),
-                MatchAny = _advanced_search.MatchAny, ExcludeMatches = _advanced_search.ExcludeMatches
+                MatchAny = _advanced_search.MatchAny,
+                ExcludeMatches = _advanced_search.ExcludeMatches
             };
             _ = _service.SearchFiltered(_detail_source, _selected_project_id, filter);
             _applied_filter = filter;

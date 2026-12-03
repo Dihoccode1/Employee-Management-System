@@ -8,15 +8,15 @@ namespace GUI;
 // GUI đổi chế độ và trình bày dữ liệu; kiểm tra nghiệp vụ ở BUS, SQL nằm trong DAO.
 public sealed class ProjectForm : Form
 {
-    private readonly ProjectService _service;
-    private readonly ProjectLookupService _lookups;
-    private readonly DepartmentService? _department_service;
-    private readonly EmployeeService? _employee_service;
+    private readonly ProjectBUS _service;
+    private readonly ProjectLookupBUS _lookups;
+    private readonly DepartmentBUS? _department_service;
+    private readonly EmployeeBUS? _employee_service;
     private readonly DateTimePicker _start_date = DateBox(false), _deadline = DateBox(false), _end_date = DateBox(true);
     private readonly ComboBox _department = ChoiceBox(), _manager = ChoiceBox();
     private readonly TextBox _status = new() { MaxLength = 50 };
     private readonly ComboBox _search_department = ChoiceBox(), _search_manager = ChoiceBox();
-    private readonly TextBox _search_status = new() { MaxLength = 50, PlaceholderText = "Ví dụ: Đang thực hiện" };
+    private readonly ComboBox _search_status = SearchLayoutHelper.CreateList();
     private readonly DateTimePicker _search_start_from = DateBox(true), _search_start_to = DateBox(true);
     private ArrayList _cached_items = new();
     private ProjectSearchFilter? _applied_filter;
@@ -33,7 +33,7 @@ public sealed class ProjectForm : Form
     private readonly Button _btn_search = CreateButton("Tìm kiếm nâng cao");
     private readonly Button _btn_commit = CreateButton("Lưu dự án mới");
     private readonly Button _btn_new = CreateButton("Làm mới");
-    private readonly Button _btn_load = CreateButton("Tải lại");
+    private readonly Button _load_button = CreateButton("Tải lại");
     private readonly Label _mode_label = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(24, 90, 140), AutoEllipsis = true };
     private readonly Label _record_label = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.DimGray };
     private readonly TextBox _txt_code = new() { ReadOnly = true, TabStop = false, MaxLength = 25 };
@@ -58,12 +58,16 @@ public sealed class ProjectForm : Form
     private readonly TableLayoutPanel _layout = new() { Dock = DockStyle.Fill, Padding = new Padding(8), ColumnCount = 1, RowCount = 7 };
     private readonly ListView _project_list = new()
     {
-        Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true,
-        MultiSelect = false, HideSelection = false, GridLines = true
+        Dock = DockStyle.Fill,
+        View = View.Details,
+        FullRowSelect = true,
+        MultiSelect = false,
+        HideSelection = false,
+        GridLines = true
     };
 
-    public ProjectForm(ProjectService service, ProjectLookupService lookups,
-        DepartmentService? department_service = null, EmployeeService? employee_service = null)
+    public ProjectForm(ProjectBUS service, ProjectLookupBUS lookups,
+        DepartmentBUS? department_service = null, EmployeeBUS? employee_service = null)
     {
         _service = service;
         _lookups = lookups;
@@ -117,7 +121,7 @@ public sealed class ProjectForm : Form
         _content_panel.Controls.Add(_search_panel);
         _layout.Controls.Add(_content_panel, 0, 2);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        actions.Controls.AddRange([_btn_commit, _btn_new, _btn_load]);
+        actions.Controls.AddRange([_btn_commit, _btn_new, _load_button]);
         _layout.Controls.Add(actions, 0, 3);
         _quick_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         _quick_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -139,33 +143,14 @@ public sealed class ProjectForm : Form
 
     private void BuildSearchPanel()
     {
-        _search_panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 24));
-        _search_panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));
-        _search_panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
-        _search_panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        _search_panel.Controls.Add(new Label { Text = "Bỏ trống mục không cần lọc. Ngân sách tính bằng đồng; tích chọn ngày nếu cần lọc.", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
-        var fields = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 5 };
-        ConfigureFields(fields, 5, 36);
-        AddField(fields, "Mã dự án:", _search_code, 0, 0);
-        AddField(fields, "Tên dự án:", _search_name, 2, 0);
-        AddField(fields, "Phòng ban:", _search_department, 0, 1);
-        AddField(fields, "Người quản lý:", _search_manager, 2, 1);
-        AddField(fields, "Trạng thái:", _search_status, 0, 2);
-        AddField(fields, "Mô tả:", _search_description, 2, 2);
-        AddField(fields, "Ngân sách từ:", _search_budget_from, 0, 3);
-        AddField(fields, "Ngân sách đến:", _search_budget_to, 2, 3);
-        AddField(fields, "Bắt đầu từ:", _search_start_from, 0, 4);
-        AddField(fields, "Đến ngày:", _search_start_to, 2, 4);
-        _search_panel.Controls.Add(fields, 0, 1);
-        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        _search_match.Margin = new Padding(3, 5, 3, 3);
-        _btn_apply_search.BackColor = Color.FromArgb(22, 128, 96);
-        _btn_apply_search.ForeColor = Color.White;
-        _btn_apply_search.FlatStyle = FlatStyle.Flat;
-        _btn_apply_search.FlatAppearance.BorderSize = 0;
-        actions.Controls.AddRange([_search_match, _search_exclude, _btn_apply_search, _btn_clear_search]);
-        _search_panel.Controls.Add(actions, 0, 2);
-        _search_panel.Controls.Add(_search_summary, 0, 3);
+        var panel=new AdvancedSearchPanel(matches:_search_match,negate:_search_exclude,search_button:_btn_apply_search,clear_button:_btn_clear_search);
+        _search_budget_from.PlaceholderText="Từ; VD: 10.000.000";_search_budget_to.PlaceholderText="Đến; VD: 100.000.000";
+        panel.AddField("Mã dự án:",_search_code);panel.AddField("Tên dự án:",_search_name);
+        panel.AddField("Phòng ban:",_search_department);panel.AddField("Người quản lý:",_search_manager);
+        panel.AddField("Trạng thái:",_search_status);panel.AddField("Mô tả:",_search_description);
+        panel.AddField("Ngân sách từ/đến:",AdvancedSearchPanel.AddField(_search_budget_from,_search_budget_to));
+        panel.AddField("Bắt đầu từ/đến:",AdvancedSearchPanel.AddField(_search_start_from,_search_start_to));
+        SearchLayoutHelper.SetColumnSpan(_search_panel,panel,_search_summary);
     }
 
     private static Button CreateButton(string text) => new() { Text = text, AutoSize = true, MinimumSize = new Size(80, 30), Margin = new Padding(3) };
@@ -189,8 +174,8 @@ public sealed class ProjectForm : Form
         _btn_edit.Click += (_, _) => SwitchMode(ProjectAction.Edit);
         _btn_delete.Click += (_, _) => SwitchMode(ProjectAction.Delete);
         _btn_search.Click += (_, _) => SwitchMode(ProjectAction.Search);
-        _btn_commit.Click += async (_, _) => await CommitAsync();
-        _btn_load.Click += async (_, _) => await RunAsync(ReloadCoreAsync);
+        _btn_commit.Click += async (_, _) => await SaveAsync();
+        _load_button.Click += async (_, _) => await RunAsync(ReloadCoreAsync);
         _btn_new.Click += async (_, _) =>
         {
             if (_busy) return;
@@ -216,7 +201,7 @@ public sealed class ProjectForm : Form
         foreach (TextBox input in new[] { _search_code, _search_name, _search_description, _search_budget_from, _search_budget_to })
             input.KeyDown += (_, args) =>
             {
-                if (args.KeyCode != Keys.Enter) return;
+                if (args.KeyCode != Keys.Enter || args.SuppressKeyPress) return;
                 args.SuppressKeyPress = true;
                 ApplySearch();
             };
@@ -258,7 +243,7 @@ public sealed class ProjectForm : Form
         _layout.RowStyles[4].Height = search_mode ? 0 : 34;
         _quick_panel.Visible = !search_mode;
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
-        _btn_new.Enabled = _btn_load.Enabled = _project_list.Enabled = !_busy;
+        _btn_new.Enabled = _load_button.Enabled = _project_list.Enabled = !_busy;
         _btn_details.Enabled = !_busy && _project_list.SelectedItems.Count == 1;
         _btn_commit.Enabled = !_busy && (_current_action == ProjectAction.Add || has_selection);
         _btn_commit.Text = _current_action switch { ProjectAction.Edit => "Lưu thay đổi", ProjectAction.Delete => "Xác nhận xóa", _ => "Lưu dự án mới" };
@@ -334,13 +319,14 @@ public sealed class ProjectForm : Form
         if (IsDisposed) return;
         BindChoices(_department, departments);
         BindChoices(_manager, managers);
-        BindChoices(_search_department, [new Lookup { Id = "", Name = "Tất cả" }, .. departments]);
-        BindChoices(_search_manager, [new Lookup { Id = "", Name = "Tất cả" }, .. managers]);
+        BindChoices(_search_department, [new LookupItem { Id = "", Name = "Tất cả" }, .. departments]);
+        BindChoices(_search_manager, [new LookupItem { Id = "", Name = "Tất cả" }, .. managers]);
         _search_department.SelectedValue = department_id;
         _search_manager.SelectedValue = manager_id;
         var items = await _service.GetAllAsync();
         if (IsDisposed) return;
         _cached_items = new ArrayList(items);
+        SearchLayoutHelper.Load(_search_status,items.Select(m=>m.Status));
         RenderList(FilterCachedItems());
         if (_current_action == ProjectAction.Add) await RefreshNextIdCoreAsync();
     }
@@ -353,7 +339,7 @@ public sealed class ProjectForm : Form
         if (_current_action == ProjectAction.Add) _txt_code.Text = next_id;
     }
 
-    private async Task CommitAsync()
+    private async Task SaveAsync()
     {
         if (_busy || _current_action == ProjectAction.Search) return;
         if (_current_action != ProjectAction.Add && _selected_id.Length == 0)
@@ -370,10 +356,15 @@ public sealed class ProjectForm : Form
             else saved_id = await _service.SaveAsync(new Project
             {
                 Id = _current_action == ProjectAction.Add ? string.Empty : _selected_id,
-                Name = _txt_name.Text, Description = _txt_description.Text, Budget = _budget.Value,
-                StartDate = _start_date.Value.Date, Deadline = _deadline.Value.Date,
+                Name = _txt_name.Text,
+                Description = _txt_description.Text,
+                Budget = _budget.Value,
+                StartDate = _start_date.Value.Date,
+                Deadline = _deadline.Value.Date,
                 EndDate = _end_date.Checked ? _end_date.Value.Date : null,
-                DepartmentId = ChoiceId(_department), ManagerId = ChoiceId(_manager), Status = _status.Text
+                DepartmentId = ChoiceId(_department),
+                ManagerId = ChoiceId(_manager),
+                Status = _status.Text
             });
             await ReloadCoreAsync();
             if (!IsDisposed) MessageBox.Show(this, delete_mode ? $"Đã xóa dự án {saved_id}." : $"Đã lưu dự án {saved_id}.", "Thành công", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -410,14 +401,19 @@ public sealed class ProjectForm : Form
         {
             var filter = new ProjectSearchFilter
             {
-                Code = _search_code.Text, Name = _search_name.Text, Description = _search_description.Text,
+                Id = _search_code.Text,
+                Name = _search_name.Text,
+                Description = _search_description.Text,
                 BudgetFrom = ReadBudget(_search_budget_from, "Ngân sách từ"),
                 BudgetTo = ReadBudget(_search_budget_to, "Ngân sách đến"),
-                DepartmentId = ChoiceId(_search_department), ManagerId = ChoiceId(_search_manager),
-                Status = _search_status.Text,
+                DepartmentId = ChoiceId(_search_department),
+                ManagerId = ChoiceId(_search_manager),
+                Status = SearchLayoutHelper.Value(_search_status),
+                ExactMatch=true,
                 StartFrom = _search_start_from.Checked ? _search_start_from.Value.Date : null,
                 StartTo = _search_start_to.Checked ? _search_start_to.Value.Date : null,
-                MatchAny = _search_match.SelectedIndex == 1, ExcludeMatches = _search_exclude.Checked
+                MatchAny = _search_match.SelectedIndex == 1,
+                ExcludeMatches = _search_exclude.Checked
             };
             var result = _service.SearchFiltered(_cached_items, filter);
             _applied_filter = filter;
@@ -436,7 +432,7 @@ public sealed class ProjectForm : Form
         _search_description.Clear();
         _search_budget_from.Clear();
         _search_budget_to.Clear();
-        _search_status.Clear();
+        _search_status.SelectedValue="";
         _search_department.SelectedIndex = _search_manager.SelectedIndex = 0;
         _search_start_from.Checked = _search_start_to.Checked = false;
         _search_match.SelectedIndex = 0;
@@ -454,11 +450,12 @@ public sealed class ProjectForm : Form
         try
         {
             _project_list.Items.Clear();
-            foreach (object? obj in source)
-                if (obj is Project item)
+            foreach (object? instance in source)
+                if (instance is Project item)
                     _project_list.Items.Add(new ListViewItem([item.Id, item.Name, item.DepartmentName, item.ManagerName, item.Status,
                         item.Budget.ToString("N2"), item.StartDate.ToString("dd/MM/yyyy"), item.Deadline.ToString("dd/MM/yyyy"),
-                        item.EndDate?.ToString("dd/MM/yyyy") ?? "", item.Description]) { Tag = item });
+                        item.EndDate?.ToString("dd/MM/yyyy") ?? "", item.Description])
+                    { Tag = item });
         }
         finally { _project_list.EndUpdate(); _updating_list = false; }
         ResetEditor();
@@ -467,24 +464,22 @@ public sealed class ProjectForm : Form
 
     private static decimal? ReadBudget(TextBox input, string label)
     {
-        if (string.IsNullOrWhiteSpace(input.Text)) return null;
-        if (decimal.TryParse(input.Text.Trim(), NumberStyles.Number, CultureInfo.CurrentCulture, out decimal value)
-            || decimal.TryParse(input.Text.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out value)) return value;
-        input.Focus();
-        throw new ArgumentException($"{label} phải là số tiền hợp lệ, ví dụ 1000000.");
+        return AdvancedSearchPanel.ReadNumber(input,label);
     }
 
     private static DateTimePicker DateBox(bool optional) => new()
     {
-        Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy", ShowCheckBox = optional
+        Format = DateTimePickerFormat.Custom,
+        CustomFormat = "dd/MM/yyyy",
+        ShowCheckBox = optional
     };
 
     private static ComboBox ChoiceBox() => new() { DropDownStyle = ComboBoxStyle.DropDownList };
     private static string ChoiceId(ComboBox box) => box.SelectedValue as string ?? "";
-    private static void BindChoices(ComboBox box, List<Lookup> choices)
+    private static void BindChoices(ComboBox box, List<LookupItem> choices)
     {
-        box.DisplayMember = nameof(Lookup.Name);
-        box.ValueMember = nameof(Lookup.Id);
+        box.DisplayMember = nameof(LookupItem.Name);
+        box.ValueMember = nameof(LookupItem.Id);
         box.DataSource = choices;
         box.SelectedIndex = -1;
     }

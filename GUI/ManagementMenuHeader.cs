@@ -2,13 +2,13 @@ using System.Drawing.Drawing2D;
 
 namespace GUI;
 
-// Vẽ phần tên hệ thống ở trang chính do MainForm.cs tạo.
+// Vẽ phần tên hệ thống ở trang chính do ManHinhChinh.cs tạo.
 internal sealed class ManagementMenuHeader : Panel
 {
     // TƯ DUY: Khởi tạo thành phần hiển thị của trang chính.
     public ManagementMenuHeader()
     {
-        // Bước 1: Đặt cấu hình control trước khi vẽ nội dung.
+        // Bước 1: Đặt cấu hình điều khiển trước khi vẽ nội dung.
         BackColor = Color.FromArgb(247, 249, 251);
         Dock = DockStyle.Fill;
         Margin = Padding.Empty;
@@ -35,8 +35,8 @@ internal sealed class ManagementMenuHeader : Panel
         path.AddLine(brand_width, height, 0, height);
         path.CloseFigure();
 
-        using var navy = new SolidBrush(Color.FromArgb(36, 54, 71));
-        graphics.FillPath(navy, path);
+        using var dark_blue = new SolidBrush(Color.FromArgb(36, 54, 71));
+        graphics.FillPath(dark_blue, path);
         DrawLabels(graphics, height, brand_width);
     }
 

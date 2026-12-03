@@ -18,7 +18,7 @@ public abstract class ActionManagementFormBase : Form
     private readonly Button _btn_search = CreateButton("Tìm kiếm nâng cao");
     private readonly Button _btn_commit = CreateButton("Lưu");
     private readonly Button _btn_new = CreateButton("Làm mới");
-    private readonly Button _btn_reload = CreateButton("Tải lại");
+    private readonly Button _reload_button = CreateButton("Tải lại");
     private readonly TextBox _code_box = new() { Dock = DockStyle.Fill, ReadOnly = true, TabStop = false };
     private readonly Label _code_label = new() { Text = "Mã:", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
     private readonly Label _mode_label = new() { Dock = DockStyle.Fill, ForeColor = Color.FromArgb(24, 90, 140), TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true };
@@ -60,7 +60,7 @@ public abstract class ActionManagementFormBase : Form
         _search_box.Dock = DockStyle.Fill;
         _search_box.PlaceholderText = "Tìm mã, tên, trạng thái...";
         search.Controls.Add(_search_box, 1, 0);
-        search.Controls.Add(_btn_reload, 2, 0);
+        search.Controls.Add(_reload_button, 2, 0);
         _layout.Controls.Add(search, 0, 2);
         _editor.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140));
         _editor.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
@@ -85,6 +85,9 @@ public abstract class ActionManagementFormBase : Form
         _layout.Controls.Add(_grid, 0, 5);
         _layout.Controls.Add(_message_label, 0, 6);
         Controls.Add(_layout);
+        // Cửa sổ thấp vẫn chừa chỗ cho bảng; phần nhập liệu dài cuộn trong vùng riêng.
+        _layout.ClientSizeChanged += (_, _) => UpdateEditorHeight();
+        _advanced_search.AutoScroll = true;
         _btn_add.Click += async (_, _) =>
         {
             if (_busy) return;
@@ -103,8 +106,8 @@ public abstract class ActionManagementFormBase : Form
             _search_box.Clear();
             RenderRecords();
         };
-        _btn_commit.Click += async (_, _) => await CommitAsync();
-        _btn_reload.Click += async (_, _) => await RunAsync(ReloadCoreAsync);
+        _btn_commit.Click += async (_, _) => await SaveAsync();
+        _reload_button.Click += async (_, _) => await RunAsync(ReloadCoreAsync);
         _btn_new.Click += async (_, _) =>
         {
             if (_busy) return;
@@ -121,7 +124,10 @@ public abstract class ActionManagementFormBase : Form
 
     private static Button CreateButton(string text) => new()
     {
-        Text = text, AutoSize = true, MinimumSize = new Size(80, 30), Margin = new Padding(3)
+        Text = text,
+        AutoSize = true,
+        MinimumSize = new Size(80, 30),
+        Margin = new Padding(3)
     };
 
     private void SwitchMode(RecordAction action)
@@ -140,8 +146,8 @@ public abstract class ActionManagementFormBase : Form
         _advanced_search.Visible = search_mode;
         _advanced_search.Enabled = !_busy;
         if (search_mode) _advanced_search.BringToFront(); else _editor.BringToFront();
-        _layout.RowStyles[3].Height = search_mode ? _advanced_search.PanelHeight : _editor.RowCount * 36 + 8;
         _layout.RowStyles[4].Height = search_mode ? 0 : 40;
+        UpdateEditorHeight();
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
         _code_box.Visible = !search_mode;
         _code_label.Visible = !search_mode;
@@ -156,7 +162,9 @@ public abstract class ActionManagementFormBase : Form
         }
         _btn_commit.Text = _current_action switch
         {
-            RecordAction.Edit => "Lưu thay đổi", RecordAction.Delete => "Xác nhận xóa", _ => $"Lưu {_entity_name} mới"
+            RecordAction.Edit => "Lưu thay đổi",
+            RecordAction.Delete => "Xác nhận xóa",
+            _ => $"Lưu {_entity_name} mới"
         };
         _mode_label.Text = _current_action switch
         {
@@ -165,7 +173,7 @@ public abstract class ActionManagementFormBase : Form
             RecordAction.Search => $"Tìm kiếm {_entity_name}",
             _ => $"Thêm {_entity_name} mới"
         };
-        _btn_new.Enabled = _btn_reload.Enabled = _search_box.Enabled = _grid.Enabled = !_busy;
+        _btn_new.Enabled = _reload_button.Enabled = _search_box.Enabled = _grid.Enabled = !_busy;
         Button active = _current_action switch { RecordAction.Edit => _btn_edit, RecordAction.Delete => _btn_delete, RecordAction.Search => _btn_search, _ => _btn_add };
         foreach (Button button in new[] { _btn_add, _btn_edit, _btn_delete, _btn_search })
         {
@@ -195,6 +203,17 @@ public abstract class ActionManagementFormBase : Form
                 default: SetEditorReadOnly(input, read_only); break;
             }
         }
+    }
+
+    private void UpdateEditorHeight()
+    {
+        bool search = _current_action == RecordAction.Search;
+        int desired = search ? _advanced_search.PanelHeight : _editor.RowCount * 36 + 8;
+        int fixed_rows_height = 42 + 34 + 36 + (search ? 0 : 40) + 28 + _layout.Padding.Vertical;
+        int available = Math.Max(80, _layout.ClientSize.Height - fixed_rows_height - 150);
+        int height = Math.Min(desired, available);
+        if (Math.Abs(_layout.RowStyles[3].Height - height) >= 1)
+            _layout.RowStyles[3].Height = height;
     }
 
     private void ResetInputs(bool clear_selection = true)
@@ -251,7 +270,7 @@ public abstract class ActionManagementFormBase : Form
         if (_current_action == RecordAction.Add) _code_box.Text = next_id;
     }
 
-    private async Task CommitAsync()
+    private async Task SaveAsync()
     {
         if (_current_action == RecordAction.Search) return;
         if (_busy || (_current_action != RecordAction.Add && _selected_id.Length == 0)) return;
@@ -293,6 +312,21 @@ public abstract class ActionManagementFormBase : Form
             _busy = false;
             if (!IsDisposed) { UseWaitCursor = false; UpdateModePresentation(); }
         }
+    }
+
+    // Thêm thao tác xem vào hàng nút phía trên, ngay trước nút tìm kiếm.
+    protected Button AddActionButton(string text, Action action)
+    {
+        var button = CreateButton(text);
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 0;
+        button.BackColor = Color.FromArgb(44, 85, 119);
+        button.ForeColor = Color.White;
+        button.Click += (_, _) => { if (!_busy) action(); };
+        Control button_row = _btn_search.Parent!;
+        button_row.Controls.Add(button);
+        button_row.Controls.SetChildIndex(button, button_row.Controls.GetChildIndex(_btn_search));
+        return button;
     }
 
     protected void AddButton(string text, Func<Task> action)
@@ -343,7 +377,7 @@ public abstract class ActionManagementFormBase : Form
         {
             _editor.RowCount = row + 1;
             _editor.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-            _layout.RowStyles[3].Height = _editor.RowCount * 36 + 8;
+            UpdateEditorHeight();
         }
         _editor.Controls.Add(new Label { Text = label, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, column, row);
         input.Dock = DockStyle.Fill;
@@ -365,9 +399,9 @@ public abstract class ActionManagementFormBase : Form
         AddField(label, container);
     }
 
-    protected void AddColumn(string property, string header, string? format = null)
+    protected void AddColumn(string property, string title, string? format = null)
     {
-        var column = new DataGridViewTextBoxColumn { DataPropertyName = property, HeaderText = header };
+        var column = new DataGridViewTextBoxColumn { DataPropertyName = property, HeaderText = title };
         if (format is not null) column.DefaultCellStyle.Format = format;
         _grid.Columns.Add(column);
     }
@@ -375,16 +409,21 @@ public abstract class ActionManagementFormBase : Form
     protected static ComboBox ChoiceBox() => new() { DropDownStyle = ComboBoxStyle.DropDownList };
     protected static DateTimePicker DateBox(bool optional = false) => new()
     {
-        Format = DateTimePickerFormat.Custom, CustomFormat = "dd/MM/yyyy", ShowCheckBox = optional
+        Format = DateTimePickerFormat.Custom,
+        CustomFormat = "dd/MM/yyyy",
+        ShowCheckBox = optional
     };
     protected static NumericUpDown NumberBox(decimal maximum) => new()
     {
-        Minimum = 0, Maximum = maximum, DecimalPlaces = 2, ThousandsSeparator = true
+        Minimum = 0,
+        Maximum = maximum,
+        DecimalPlaces = 2,
+        ThousandsSeparator = true
     };
-    protected static void BindChoices(ComboBox box, List<Lookup> choices)
+    protected static void BindChoices(ComboBox box, List<LookupItem> choices)
     {
-        box.DisplayMember = nameof(Lookup.Name);
-        box.ValueMember = nameof(Lookup.Id);
+        box.DisplayMember = nameof(LookupItem.Name);
+        box.ValueMember = nameof(LookupItem.Id);
         box.DataSource = choices;
         box.SelectedIndex = -1;
     }
@@ -408,10 +447,10 @@ public abstract class ActionManagementFormBase : Form
         catch (ArgumentException ex) { MessageBox.Show(this, ex.Message, "Kiểm tra bộ lọc", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
-    protected static void BindSearchChoices(ComboBox box, List<Lookup> choices)
+    protected static void BindSearchChoices(ComboBox box, List<LookupItem> choices)
     {
         string previous_id = ChoiceId(box);
-        BindChoices(box, [new Lookup { Id = "", Name = "Tất cả" }, .. choices]);
+        BindChoices(box, [new LookupItem { Id = "", Name = "Tất cả" }, .. choices]);
         box.SelectedValue = previous_id;
     }
 

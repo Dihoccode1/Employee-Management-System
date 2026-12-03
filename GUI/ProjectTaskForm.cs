@@ -6,12 +6,13 @@ namespace GUI;
 
 public sealed class ProjectTaskForm : ActionManagementFormBase
 {
-    private readonly ProjectTaskService _service;
-    private readonly ProjectDetailService _details;
-    private readonly AssignmentService _assignments;
+    private readonly ProjectTaskBUS _service;
+    private readonly ProjectDetailBUS _details;
+    private readonly AssignmentBUS _assignments;
     private ArrayList _items = new();
     private ProjectTaskSearchFilter? _applied_filter;
-    private readonly TextBox _filter_code = new(), _filter_name = new(), _filter_type = new(), _filter_priority = new(), _filter_status = new();
+    private readonly TextBox _filter_code = new() {PlaceholderText="VD: CVIEC001"}, _filter_name = new() {PlaceholderText="VD: Kiểm thử"};
+    private readonly ComboBox _filter_type=SearchLayoutHelper.CreateList(), _filter_priority=SearchLayoutHelper.CreateList(), _filter_status=SearchLayoutHelper.CreateList();
     private readonly ComboBox _filter_detail = ChoiceBox();
     private readonly TextBox _filter_progress_from = new() { PlaceholderText = "Không giới hạn (0–100)" };
     private readonly TextBox _filter_progress_to = new() { PlaceholderText = "Không giới hạn (0–100)" };
@@ -30,7 +31,7 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
     private readonly TextBox _status_box = new() { MaxLength = 50 };
     private readonly TextBox _notes_box = new() { MaxLength = 2000 };
 
-    public ProjectTaskForm(ProjectTaskService service, ProjectDetailService details, AssignmentService assignments)
+    public ProjectTaskForm(ProjectTaskBUS service, ProjectDetailBUS details, AssignmentBUS assignments)
         : base("Quản lý công việc", "công việc")
     {
         _service = service;
@@ -70,10 +71,8 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
         _advanced_search.AddField("Trạng thái:", _filter_status);
         _advanced_search.AddField("Loại công việc:", _filter_type);
         _advanced_search.AddField("Mức ưu tiên:", _filter_priority);
-        _advanced_search.AddField("Tiến độ từ (%):", _filter_progress_from);
-        _advanced_search.AddField("Tiến độ đến (%):", _filter_progress_to);
-        _advanced_search.AddField("Bắt đầu từ:", _filter_start_from);
-        _advanced_search.AddField("Đến ngày:", _filter_start_to);
+        _advanced_search.AddField("Tiến độ từ/đến (%):", AdvancedSearchPanel.AddField(_filter_progress_from,_filter_progress_to));
+        _advanced_search.AddField("Bắt đầu từ/đến:", AdvancedSearchPanel.AddField(_filter_start_from,_filter_start_to));
         _filter_start_from.Checked = _filter_start_to.Checked = false;
         AddRecordDetails<ProjectTask>(ShowTaskDetailsAsync);
     }
@@ -92,7 +91,7 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
     protected override async Task LoadRecordsAsync()
     {
         var details = await _details.GetAllAsync();
-        var choices = details.Select(item => new Lookup
+        var choices = details.Select(item => new LookupItem
         {
             Id = item.Id,
             Name = $"Chi tiết #{item.Id} - {item.ProjectName}"
@@ -100,6 +99,10 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
         BindChoices(_project_detail_id_box, choices);
         BindSearchChoices(_filter_detail, choices);
         _items = new ArrayList(await _service.GetAllAsync());
+        var tasks=_items.Cast<ProjectTask>().ToList();
+        SearchLayoutHelper.Load(_filter_status,tasks.Select(m=>m.Status));
+        SearchLayoutHelper.Load(_filter_type,tasks.Select(m=>m.Type));
+        SearchLayoutHelper.Load(_filter_priority,tasks.Select(m=>m.Priority));
     }
 
     protected override void ApplySearch()
@@ -112,12 +115,18 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
     {
         var filter = new ProjectTaskSearchFilter
         {
-            Code = _filter_code.Text, Name = _filter_name.Text, ProjectDetailId = ChoiceId(_filter_detail),
-            Type = _filter_type.Text, Priority = _filter_priority.Text, Status = _filter_status.Text,
+            Id = _filter_code.Text,
+            Name = _filter_name.Text,
+            ProjectDetailId = ChoiceId(_filter_detail),
+            Type = SearchLayoutHelper.Value(_filter_type),
+            Priority = SearchLayoutHelper.Value(_filter_priority),
+            Status = SearchLayoutHelper.Value(_filter_status),ExactMatch=true,
             ProgressFrom = AdvancedSearchPanel.ReadNumber(_filter_progress_from, "Tiến độ từ"),
             ProgressTo = AdvancedSearchPanel.ReadNumber(_filter_progress_to, "Tiến độ đến"),
-            StartFrom = OptionalDate(_filter_start_from), StartTo = OptionalDate(_filter_start_to),
-            MatchAny = _advanced_search.MatchAny, ExcludeMatches = _advanced_search.ExcludeMatches
+            StartFrom = OptionalDate(_filter_start_from),
+            StartTo = OptionalDate(_filter_start_to),
+            MatchAny = _advanced_search.MatchAny,
+            ExcludeMatches = _advanced_search.ExcludeMatches
         };
         _ = _service.SearchFiltered(_items, filter);
         _applied_filter = filter;

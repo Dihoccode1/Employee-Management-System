@@ -1,6 +1,6 @@
 namespace BUS;
 
-// Kiểm tra dữ liệu dùng chung; không truy cập database.
+// Kiểm tra dữ liệu dùng chung; không truy cập cơ sở dữ liệu.
 internal static class SalaryValidation
 {
     public const decimal MaximumMoney = 9999999999999999.99m;

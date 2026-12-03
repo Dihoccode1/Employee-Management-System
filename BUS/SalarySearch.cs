@@ -3,7 +3,7 @@ using DAO;
 
 namespace BUS;
 
-// Tìm kiếm trên ArrayList dùng chung cho các form thông tin lương.
+// Tìm kiếm trên ArrayList dùng chung cho các màn hình thông tin lương.
 public static class SalarySearch
 {
     public static List<T> Search<T>(ArrayList source, SalarySearchFilter filter,
@@ -26,11 +26,11 @@ public static class SalarySearch
             decimal item_value = amount(item);
             bool matches_number = filter.Comparison switch
             {
-                SalarySearchOperator.Equal => item_value == value,
+                SalarySearchOperator.Grid => item_value == value,
                 SalarySearchOperator.NotEqual => item_value != value,
-                SalarySearchOperator.Greater => item_value > value,
+                SalarySearchOperator.GreaterThan => item_value > value,
                 SalarySearchOperator.GreaterOrEqual => item_value >= value,
-                SalarySearchOperator.Less => item_value < value,
+                SalarySearchOperator.LessThan => item_value < value,
                 SalarySearchOperator.LessOrEqual => item_value <= value,
                 _ => throw new ArgumentException("Toán tử tìm kiếm không hợp lệ.")
             };

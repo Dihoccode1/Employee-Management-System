@@ -3,7 +3,7 @@ using System.Drawing.Text;
 
 namespace GUI;
 
-// Hiển thị một mục chức năng trên trang chính của MainForm.cs.
+// Hiển thị một mục chức năng trên trang chính của ManHinhChinh.cs.
 internal sealed class ManagementMenuTile : Button
 {
     private readonly Bitmap _icon;
@@ -38,12 +38,12 @@ internal sealed class ManagementMenuTile : Button
             | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
     }
 
-    // Dùng cùng một vùng icon và hai dòng chữ cho mọi ô; nhãn một dòng không làm lệch icon.
+    // Dùng cùng một vùng bieu_tuong và hai dòng chữ cho mọi ô; nhãn một dòng không làm lệch bieu_tuong.
     protected override void OnPaint(PaintEventArgs args)
     {
-        Color background = _pressed ? FlatAppearance.MouseDownBackColor
+        Color background_color = _pressed ? FlatAppearance.MouseDownBackColor
             : _hovered ? FlatAppearance.MouseOverBackColor : BackColor;
-        using var brush = new SolidBrush(background);
+        using var brush = new SolidBrush(background_color);
         args.Graphics.FillRectangle(brush, ClientRectangle);
         using var border = new Pen(FlatAppearance.BorderColor);
         args.Graphics.DrawRectangle(border, 0, 0, Math.Max(0, Width - 1), Math.Max(0, Height - 1));
@@ -61,7 +61,7 @@ internal sealed class ManagementMenuTile : Button
         TextRenderer.DrawText(args.Graphics, Text, Font, label_bounds, Enabled ? ForeColor : SystemColors.GrayText,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         if (Focused && ShowFocusCues)
-            ControlPaint.DrawFocusRectangle(args.Graphics, Rectangle.Inflate(ClientRectangle, -4, -4), ForeColor, background);
+            ControlPaint.DrawFocusRectangle(args.Graphics, Rectangle.Inflate(ClientRectangle, -4, -4), ForeColor, background_color);
     }
 
     protected override void OnMouseEnter(EventArgs args)
@@ -114,16 +114,16 @@ internal sealed class ManagementMenuTile : Button
         using var graphics = Graphics.FromImage(icon);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
-        using var background = new SolidBrush(Color.FromArgb(38, accent));
-        graphics.FillEllipse(background, 3, 3, 66, 66);
-        using var foreground = new SolidBrush(accent);
+        using var background_color = new SolidBrush(Color.FromArgb(38, accent));
+        graphics.FillEllipse(background_color, 3, 3, 66, 66);
+        using var text_color = new SolidBrush(accent);
         using var font = new Font("Segoe MDL2 Assets", 32, GraphicsUnit.Pixel);
         using var alignment = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        graphics.DrawString(glyph, font, foreground, new RectangleF(3, 3, 66, 66), alignment);
+        graphics.DrawString(glyph, font, text_color, new RectangleF(3, 3, 66, 66), alignment);
         return icon;
     }
 
-    // TƯ DUY: Giải phóng tài nguyên do control hoặc form sở hữu.
+    // TƯ DUY: Giải phóng tài nguyên do điều khiển hoặc màn hình sở hữu.
     protected override void Dispose(bool disposing)
     {
         // Bước 1: Chỉ dọn tài nguyên thuộc cửa sổ đang đóng.

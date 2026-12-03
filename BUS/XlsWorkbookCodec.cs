@@ -14,7 +14,7 @@ namespace BUS;
 /// - Ghi chuẩn nhị phân Excel 97-2003 (OLE2 Compound Document + BIFF8) hỗ trợ tiếng Việt UTF-16LE.
 /// - Đọc được cả .xls nhị phân BIFF8, Excel 2003 XML (SpreadsheetML), HTML table .xls và CSV/TSV .xls.
 /// </summary>
-// Đọc và ghi Excel 97–2003 cho EmployeeExcelService.cs, gồm cả các định dạng văn bản được chấp nhận khi nhập.
+// Đọc và ghi Excel 97–2003 cho NhapXuatNhanVienExcelBUS.cs, gồm cả các định dạng văn bản được chấp nhận khi nhập.
 internal static partial class XlsWorkbookCodec
 {
     private const uint _free_sector = 0xFFFFFFFF;
@@ -23,19 +23,19 @@ internal static partial class XlsWorkbookCodec
     private const uint _difat_sector = 0xFFFFFFFC;
     private static readonly byte[] _ole2_magic = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
-    // TƯ DUY: Nhận đường dẫn, tên sheet và dữ liệu để ghi một file XLS.
+    // TƯ DUY: Nhận đường dẫn, tên trang_tinh và dữ liệu để ghi một tep XLS.
     public static void WriteXls(string file_path, string sheet_name, IReadOnlyList<IReadOnlyList<object?>> rows)
     {
-        // Bước 1: Mã hóa dữ liệu BIFF8 rồi bọc vào container OLE2.
+        // Bước 1: Mã hóa dữ liệu BIFF8 rồi bọc vào bo_chua OLE2.
         byte[] workbook_stream = BuildBiff8Workbook(sheet_name, rows);
         byte[] compound_bytes = WrapInOle2Container(workbook_stream);
         File.WriteAllBytes(file_path, compound_bytes);
     }
 
-    // TƯ DUY: Nhận đường dẫn và trả về các hàng đọc được từ file.
+    // TƯ DUY: Nhận đường dẫn và trả về các hàng đọc được từ tep.
     public static List<List<string>> ReadXlsRows(string file_path)
     {
-        // Bước 1: Xác định định dạng từ dữ liệu đầu file trước khi chọn cách đọc.
+        // Bước 1: Xác định định dạng từ dữ liệu đầu tep trước khi chọn cách đọc.
         byte[] raw_bytes = File.ReadAllBytes(file_path);
         if (raw_bytes.Length == 0)
             return [];
@@ -64,7 +64,7 @@ internal static partial class XlsWorkbookCodec
         return ParseDelimitedText(text);
     }
 
-    // TƯ DUY: Nhận tên sheet và các hàng, trả về phần dữ liệu BIFF8.
+    // TƯ DUY: Nhận tên trang_tinh và các hàng, trả về phần dữ liệu BIFF8.
     private static byte[] BuildBiff8Workbook(string sheet_name, IReadOnlyList<IReadOnlyList<object?>> rows)
     {
         // Bước 1: Chuẩn bị luồng nhị phân để ghi lần lượt các phần cơ bản.
@@ -119,7 +119,7 @@ internal static partial class XlsWorkbookCodec
         WriteRecord(writer, 0x003D, payload);
     }
 
-    // TƯ DUY: Ghi thông tin hiển thị của sheet.
+    // TƯ DUY: Ghi thông tin hiển thị của trang_tinh.
     private static void WriteWindow2(BinaryWriter writer)
     {
         // Bước 1: Lưu cờ hiển thị mặc định sau dữ liệu ô.
@@ -140,7 +140,7 @@ internal static partial class XlsWorkbookCodec
         bw.Write((ushort)200); // 10pt
         bw.Write((ushort)0);
         bw.Write((ushort)0x7FFF);
-        bw.Write((ushort)400); // regular
+        bw.Write((ushort)400); // thuong
         bw.Write((ushort)0);
         bw.Write((byte)0);
         bw.Write((byte)0);
@@ -186,32 +186,32 @@ internal static partial class XlsWorkbookCodec
     }
 
     // TƯ DUY: Nhận hàng, cột và giá trị số để ghi ô.
-    private static void WriteNumberCell(BinaryWriter writer, ushort row, ushort col, double value)
+    private static void WriteNumberCell(BinaryWriter writer, ushort row, ushort column, double value)
     {
         // Bước 1: Ghi vị trí trước phần số thực.
         using var ms = new MemoryStream(14);
         using var bw = new BinaryWriter(ms);
         bw.Write(row);
-        bw.Write(col);
+        bw.Write(column);
         bw.Write((ushort)15);
         bw.Write(value);
         WriteRecord(writer, 0x0203, ms.ToArray());
     }
 
     // TƯ DUY: Nhận hàng, cột và văn bản để ghi ô.
-    private static void WriteLabelCell(BinaryWriter writer, ushort row, ushort col, string text)
+    private static void WriteLabelCell(BinaryWriter writer, ushort row, ushort column, string text)
     {
         // Bước 1: Mã hóa nội dung Unicode theo giới hạn ô BIFF8.
         string safe = text.Length > 255 ? text[..255] : text;
-        byte[] utf16 = Encoding.Unicode.GetBytes(safe);
-        using var ms = new MemoryStream(9 + utf16.Length);
+        byte[] utf_16 = Encoding.Unicode.GetBytes(safe);
+        using var ms = new MemoryStream(9 + utf_16.Length);
         using var bw = new BinaryWriter(ms);
         bw.Write(row);
-        bw.Write(col);
+        bw.Write(column);
         bw.Write((ushort)15);
         bw.Write((ushort)safe.Length);
         bw.Write((byte)0x01); // UTF-16LE
-        bw.Write(utf16);
+        bw.Write(utf_16);
         WriteRecord(writer, 0x0204, ms.ToArray());
     }
 
@@ -224,72 +224,72 @@ internal static partial class XlsWorkbookCodec
         writer.Write(payload);
     }
 
-    // TƯ DUY: Nhận dữ liệu workbook và trả về file OLE2 hoàn chỉnh.
+    // TƯ DUY: Nhận dữ liệu workbook và trả về tep OLE2 hoàn chỉnh.
     private static byte[] WrapInOle2Container(byte[] workbook_stream)
     {
-        // Bước 1: Tính số sector và vị trí stream trước khi ghi đầu file.
-        const int sectorSize = 512;
-        int workbookSectorCount = workbook_stream.Length / sectorSize;
-        int fatSectorCount = Math.Max(1, (1 + workbookSectorCount + 127) / 128);
-        while (fatSectorCount * 128 < 1 + fatSectorCount + workbookSectorCount)
-            fatSectorCount++;
+        // Bước 1: Tính số sector và vị trí luong trước khi ghi đầu tep.
+        const int sector_size = 512;
+        int workbook_sector_count = workbook_stream.Length / sector_size;
+        int fat_sector_count = Math.Max(1, (1 + workbook_sector_count + 127) / 128);
+        while (fat_sector_count * 128 < 1 + fat_sector_count + workbook_sector_count)
+            fat_sector_count++;
 
-        int firstWorkbookSector = 1 + fatSectorCount;
-        using var output = new MemoryStream();
-        using var bw = new BinaryWriter(output);
+        int first_workbook_sector = 1 + fat_sector_count;
+        using var result = new MemoryStream();
+        using var bw = new BinaryWriter(result);
 
-        WriteOleHeader(bw, sectorSize, fatSectorCount);
-        WriteOleDirectory(bw, sectorSize, firstWorkbookSector, workbook_stream.Length);
-        WriteOleFat(bw, fatSectorCount, workbookSectorCount, firstWorkbookSector);
+        WriteOleHeader(bw, sector_size, fat_sector_count);
+        WriteOleDirectory(bw, sector_size, first_workbook_sector, workbook_stream.Length);
+        WriteOleFat(bw, fat_sector_count, workbook_sector_count, first_workbook_sector);
 
-        // Sectors firstWorkbookSector..: Workbook stream
+        // Sectors dau_so_tinh_vung..: Workbook luong
         bw.Write(workbook_stream);
         bw.Flush();
-        return output.ToArray();
+        return result.ToArray();
     }
 
     // TƯ DUY: Nhận dữ liệu một mục và ghi vào thư mục OLE2.
     private static void WriteDirectoryEntry(byte[] buffer, int offset, string name, byte object_type,
         uint start_sector, uint stream_size, int child_id)
     {
-        // Bước 1: Ghi tên, vị trí và độ dài vào các offset quy định.
+        // Bước 1: Ghi tên, vị trí và độ dài vào các do_lech quy định.
         byte[] name_bytes = Encoding.Unicode.GetBytes(name);
         name_bytes.CopyTo(buffer, offset);
         BitConverter.GetBytes((ushort)(name_bytes.Length + 2)).CopyTo(buffer, offset + 0x40);
         buffer[offset + 0x42] = object_type;
         buffer[offset + 0x43] = 1; // black node
-        BitConverter.GetBytes(-1).CopyTo(buffer, offset + 0x44); // left sibling
+        BitConverter.GetBytes(-1).CopyTo(buffer, offset + 0x44); // trai sibling
         BitConverter.GetBytes(-1).CopyTo(buffer, offset + 0x48); // right sibling
         BitConverter.GetBytes(child_id).CopyTo(buffer, offset + 0x4C);
         BitConverter.GetBytes(start_sector).CopyTo(buffer, offset + 0x74);
         BitConverter.GetBytes(stream_size).CopyTo(buffer, offset + 0x78);
     }
 
-    // TƯ DUY: Nhận file OLE2, trả về luồng workbook bên trong.
+    // TƯ DUY: Nhận tep OLE2, trả về luồng workbook bên trong.
     private static byte[] ExtractWorkbookStreamFromOle2(byte[] data)
     {
-        // Bước 1: Đọc kích thước và vị trí các bảng dựa trên phần đầu file.
+        // Bước 1: Đọc kích thước và vị trí các bảng dựa trên phần đầu tep.
         int sector_shift = BitConverter.ToUInt16(data, 0x1E);
         int mini_shift = BitConverter.ToUInt16(data, 0x20);
-        int sectorSize = 1 << sector_shift;
-        int miniSectorSize = 1 << mini_shift;
+        int sector_size = 1 << sector_shift;
+        int mini_sector_size = 1 << mini_shift;
         uint fat_count = BitConverter.ToUInt32(data, 0x2C);
-        uint firstDirectorySector = BitConverter.ToUInt32(data, 0x30);
-        uint miniCutoff = BitConverter.ToUInt32(data, 0x38);
-        uint firstMiniFatSector = BitConverter.ToUInt32(data, 0x3C);
-        uint firstDifatSector = BitConverter.ToUInt32(data, 0x44);
+        uint first_directory_sector = BitConverter.ToUInt32(data, 0x30);
+        uint mini_cutoff = BitConverter.ToUInt32(data, 0x38);
+        uint first_mini_fat_sector = BitConverter.ToUInt32(data, 0x3C);
+        uint first_difat_sector = BitConverter.ToUInt32(data, 0x44);
 
-        List<uint> fatSectorIds = ReadHeaderFatIds(data, fat_count);
-        int entriesPerSector = sectorSize / 4;
-        ReadAdditionalFatIds(data, sectorSize, entriesPerSector, firstDifatSector, fat_count, fatSectorIds);
-        List<uint> fat = ReadFatEntries(data, sectorSize, entriesPerSector, fatSectorIds);
-        byte[] directoryBytes = ReadChain(data, fat, firstDirectorySector, sectorSize, int.MaxValue);
-        ReadMiniStorage(data, fat, directoryBytes, sectorSize, firstMiniFatSector, out byte[]? miniStream, out List<uint> minifat);
-        return ReadWorkbookEntry(data, directoryBytes, fat, sectorSize, miniStream, minifat, miniSectorSize, miniCutoff);
+        List<uint> fat_sector_ids = ReadHeaderFatIds(data, fat_count);
+        int entries_per_sector = sector_size / 4;
+        ReadAdditionalFatIds(data, sector_size, entries_per_sector, first_difat_sector, fat_count, fat_sector_ids);
+        List<uint> fat = ReadFatEntries(data, sector_size, entries_per_sector, fat_sector_ids);
+        byte[] directory_bytes = ReadString(data, fat, first_directory_sector, sector_size, int.MaxValue);
+        ReadMiniStorage(data, fat, directory_bytes, sector_size, first_mini_fat_sector, out byte[]? mini_stream, out List<uint> minifat);
+        return ReadWorkbookEntry(data, directory_bytes, fat, sector_size, mini_stream, minifat, mini_sector_size, mini_cutoff);
     }
 
     // TƯ DUY: Nhận bảng FAT và vị trí bắt đầu, trả về byte trong chuỗi sector.
-    private static byte[] ReadChain(byte[] data, List<uint> fat, uint start_sector, int sectorSize, int max_bytes)
+    private static byte[] ReadString(byte[] data, List<uint> fat, uint start_sector, int sector_size, int max_bytes)
     {
         // Bước 1: Đi lần lượt theo mục FAT đến hết chuỗi hoặc đủ số byte.
         using var ms = new MemoryStream();
@@ -297,9 +297,9 @@ internal static partial class XlsWorkbookCodec
         int guard = 0;
         while (cursor < fat.Count && cursor != _end_of_chain && cursor != _free_sector && guard++ < 1_000_000)
         {
-            int pos = 512 + (int)cursor * sectorSize;
-            if (pos + sectorSize <= data.Length)
-                ms.Write(data, pos, sectorSize);
+            int pos = 512 + (int)cursor * sector_size;
+            if (pos + sector_size <= data.Length)
+                ms.Write(data, pos, sector_size);
             else if (pos < data.Length)
                 ms.Write(data, pos, data.Length - pos);
 
@@ -315,7 +315,7 @@ internal static partial class XlsWorkbookCodec
     }
 
     // TƯ DUY: Nhận mini FAT và vị trí đầu, trả về byte trong chuỗi sector nhỏ.
-    private static byte[] ReadMiniChain(byte[] miniStream, List<uint> minifat, uint start_sector, int miniSectorSize, int length)
+    private static byte[] ReadMiniStream(byte[] mini_stream, List<uint> minifat, uint start_sector, int mini_sector_size, int length)
     {
         // Bước 1: Giới hạn số byte theo độ dài dữ liệu được khai báo.
         using var ms = new MemoryStream(length);
@@ -323,11 +323,11 @@ internal static partial class XlsWorkbookCodec
         int guard = 0;
         while (cursor < minifat.Count && cursor != _end_of_chain && cursor != _free_sector && guard++ < 1_000_000)
         {
-            int pos = (int)cursor * miniSectorSize;
-            if (pos + miniSectorSize <= miniStream.Length)
-                ms.Write(miniStream, pos, miniSectorSize);
-            else if (pos < miniStream.Length)
-                ms.Write(miniStream, pos, miniStream.Length - pos);
+            int pos = (int)cursor * mini_sector_size;
+            if (pos + mini_sector_size <= mini_stream.Length)
+                ms.Write(mini_stream, pos, mini_sector_size);
+            else if (pos < mini_stream.Length)
+                ms.Write(mini_stream, pos, mini_stream.Length - pos);
 
             if (ms.Length >= length)
                 break;
@@ -340,11 +340,11 @@ internal static partial class XlsWorkbookCodec
         return result;
     }
 
-    // TƯ DUY: Nhận luồng BIFF8, trả về dữ liệu của sheet đầu.
+    // TƯ DUY: Nhận luồng BIFF8, trả về dữ liệu của trang_tinh đầu.
     private static List<List<string>> ParseBiff8Workbook(byte[] stream)
     {
         // Bước 1: Giải mã các bản ghi theo thứ tự xuất hiện.
-        // Bước 2: Đọc bảng định dạng trước, sau đó giải mã các ô thuộc sheet đầu.
+        // Bước 2: Đọc bảng định dạng trước, sau đó giải mã các ô thuộc trang_tinh đầu.
         List<(ushort id, byte[] payload)> records = ReadBiffRecords(stream);
         BiffFormats formats = ReadBiffFormats(records);
         SheetCells sheet = ReadFirstSheet(records, formats);
@@ -360,15 +360,15 @@ internal static partial class XlsWorkbookCodec
         while (pos + 4 <= stream.Length)
         {
             ushort id = BitConverter.ToUInt16(stream, pos);
-            ushort len = BitConverter.ToUInt16(stream, pos + 2);
+            ushort length = BitConverter.ToUInt16(stream, pos + 2);
             pos += 4;
-            if (id == 0 && len == 0 && pos > 16)
+            if (id == 0 && length == 0 && pos > 16)
                 break;
-            int take = Math.Min(len, stream.Length - pos);
-            byte[] payload = new byte[take];
-            Buffer.BlockCopy(stream, pos, payload, 0, take);
+            int get_value = Math.Min(length, stream.Length - pos);
+            byte[] payload = new byte[get_value];
+            Buffer.BlockCopy(stream, pos, payload, 0, get_value);
             list.Add((id, payload));
-            pos += take;
+            pos += get_value;
         }
         return list;
     }
@@ -386,10 +386,10 @@ internal static partial class XlsWorkbookCodec
         }
 
         // Bước 2: Đọc từng chuỗi theo số mục khai báo và vị trí hiện tại.
-        int uniqueCount = BitConverter.ToInt32(slices[0], 4);
-        List<string> result = new List<string>(uniqueCount);
+        int unique_count = BitConverter.ToInt32(slices[0], 4);
+        List<string> result = new List<string>(unique_count);
         SharedStringReader reader = new SharedStringReader(slices);
-        for (int stringIndex = 0; stringIndex < uniqueCount && reader.HasNextString(); stringIndex++)
+        for (int string_index = 0; string_index < unique_count && reader.HasNextString(); string_index++)
         {
             result.Add(reader.ReadString());
         }
@@ -401,7 +401,7 @@ internal static partial class XlsWorkbookCodec
     private sealed class SharedStringReader
     {
         private readonly List<byte[]> _slices;
-        private int _sliceIndex;
+        private int _slice_index;
         private int _offset = 8;
 
         // TƯ DUY: Nhận các đoạn dữ liệu và khởi tạo vị trí đọc chuỗi.
@@ -415,88 +415,88 @@ internal static partial class XlsWorkbookCodec
         public bool HasNextString()
         {
             // Bước 1: Ở đoạn cuối, cần đủ ba byte cho số ký tự và cờ.
-            return _sliceIndex < _slices.Count &&
-                (_sliceIndex != _slices.Count - 1 || _offset + 3 <= _slices[_sliceIndex].Length);
+            return _slice_index < _slices.Count &&
+                (_slice_index != _slices.Count - 1 || _offset + 3 <= _slices[_slice_index].Length);
         }
 
         // TƯ DUY: Đọc chuỗi hiện tại và đưa vị trí đọc sang chuỗi tiếp theo.
         public string ReadString()
         {
             // Bước 1: Đọc số ký tự, cách mã hóa và độ dài thông tin định dạng.
-            int characterCount = ReadUInt16();
+            int character_count = ReadUInt16();
             byte flags = ReadByte();
-            bool usesUnicode = (flags & 0x01) != 0;
-            int formattingRuns = (flags & 0x08) != 0 ? ReadUInt16() : 0;
-            int extensionLength = (flags & 0x04) != 0 ? (int)ReadUInt32() : 0;
+            bool uses_unicode = (flags & 0x01) != 0;
+            int formatting_runs = (flags & 0x08) != 0 ? ReadUInt16() : 0;
+            int extension_length = (flags & 0x04) != 0 ? (int)ReadUInt32() : 0;
 
             // Bước 2: Giữ nội dung chuỗi và bỏ thông tin định dạng đi kèm.
-            string text = ReadCharacters(characterCount, usesUnicode);
-            SkipFormatting(formattingRuns * 4 + extensionLength);
+            string text = ReadCharacters(character_count, uses_unicode);
+            SkipFormatting(formatting_runs * 4 + extension_length);
             return text;
         }
 
         // TƯ DUY: Nhận số ký tự và cờ Unicode, trả về nội dung của chuỗi.
-        private string ReadCharacters(int characterCount, bool usesUnicode)
+        private string ReadCharacters(int character_count, bool uses_unicode)
         {
             // Bước 1: Đọc lần lượt và đổi mã hóa nếu chuyển sang đoạn mới.
-            var sb = new StringBuilder(characterCount);
-            int remaining = characterCount;
+            var sb = new StringBuilder(character_count);
+            int remaining = character_count;
             while (remaining > 0)
             {
-                if (!MoveToCharacterData(ref usesUnicode))
+                if (!MoveToCharacterData(ref uses_unicode))
                 {
                     break;
                 }
 
-                int bytesPerCharacter = usesUnicode ? 2 : 1;
-                int availableCharacters = (_slices[_sliceIndex].Length - _offset) / bytesPerCharacter;
-                int charactersToRead = Math.Min(remaining, availableCharacters);
-                if (charactersToRead <= 0)
+                int bytes_per_character = uses_unicode ? 2 : 1;
+                int available_characters = (_slices[_slice_index].Length - _offset) / bytes_per_character;
+                int characters_to_read = Math.Min(remaining, available_characters);
+                if (characters_to_read <= 0)
                     break;
 
-                if (usesUnicode)
-                    sb.Append(Encoding.Unicode.GetString(_slices[_sliceIndex], _offset, charactersToRead * 2));
+                if (uses_unicode)
+                    sb.Append(Encoding.Unicode.GetString(_slices[_slice_index], _offset, characters_to_read * 2));
                 else
-                    sb.Append(Encoding.Latin1.GetString(_slices[_sliceIndex], _offset, charactersToRead));
+                    sb.Append(Encoding.Latin1.GetString(_slices[_slice_index], _offset, characters_to_read));
 
-                _offset += charactersToRead * bytesPerCharacter;
-                remaining -= charactersToRead;
+                _offset += characters_to_read * bytes_per_character;
+                remaining -= characters_to_read;
             }
             return sb.ToString();
         }
 
         // TƯ DUY: Cập nhật cờ Unicode khi chuyển đoạn và báo còn dữ liệu để đọc.
-        private bool MoveToCharacterData(ref bool usesUnicode)
+        private bool MoveToCharacterData(ref bool uses_unicode)
         {
             // Bước 1: Tiếp tục dùng cờ cũ nếu đoạn hiện tại còn dữ liệu.
-            if (_offset < _slices[_sliceIndex].Length)
+            if (_offset < _slices[_slice_index].Length)
             {
                 return true;
             }
 
             // Bước 2: Đọc cờ ở đầu đoạn nối tiếp nếu còn đoạn.
-            _sliceIndex++;
+            _slice_index++;
             _offset = 0;
-            if (_sliceIndex >= _slices.Count)
+            if (_slice_index >= _slices.Count)
             {
                 return false;
             }
-            usesUnicode = (ReadByte() & 0x01) != 0;
+            uses_unicode = (ReadByte() & 0x01) != 0;
             return true;
         }
 
         // TƯ DUY: Nhận số byte định dạng rồi đưa vị trí đọc qua số byte đó.
-        private void SkipFormatting(int bytesToSkip)
+        private void SkipFormatting(int bytes_to_skip)
         {
             // Bước 1: Bỏ phần còn lại trong từng đoạn rồi chuyển sang đoạn kế tiếp.
-            while (bytesToSkip > 0 && _sliceIndex < _slices.Count)
+            while (bytes_to_skip > 0 && _slice_index < _slices.Count)
             {
-                int step = Math.Min(bytesToSkip, _slices[_sliceIndex].Length - _offset);
+                int step = Math.Min(bytes_to_skip, _slices[_slice_index].Length - _offset);
                 _offset += step;
-                bytesToSkip -= step;
-                if (bytesToSkip > 0)
+                bytes_to_skip -= step;
+                if (bytes_to_skip > 0)
                 {
-                    _sliceIndex++;
+                    _slice_index++;
                     _offset = 0;
                 }
             }
@@ -506,12 +506,12 @@ internal static partial class XlsWorkbookCodec
         private byte ReadByte()
         {
             // Bước 1: Qua đầu đoạn sau khi đã hết byte của đoạn hiện tại.
-            while (_offset >= _slices[_sliceIndex].Length)
+            while (_offset >= _slices[_slice_index].Length)
             {
-                _sliceIndex++;
+                _slice_index++;
                 _offset = 0;
             }
-            return _slices[_sliceIndex][_offset++];
+            return _slices[_slice_index][_offset++];
         }
 
         // TƯ DUY: Đọc hai byte và trả về số nguyên 16 bit.
@@ -535,16 +535,16 @@ internal static partial class XlsWorkbookCodec
         if (pos + 3 > buffer.Length)
             return string.Empty;
 
-        int characterCount = BitConverter.ToUInt16(buffer, pos);
+        int character_count = BitConverter.ToUInt16(buffer, pos);
         byte flags = buffer[pos + 2];
         pos += 3;
-        bool usesUnicode = (flags & 0x01) != 0;
+        bool uses_unicode = (flags & 0x01) != 0;
         if ((flags & 0x08) != 0) pos += 2;
         if ((flags & 0x04) != 0) pos += 4;
 
-        int byte_count = characterCount * (usesUnicode ? 2 : 1);
+        int byte_count = character_count * (uses_unicode ? 2 : 1);
         int safe_bytes = Math.Min(byte_count, Math.Max(0, buffer.Length - pos));
-        string text = usesUnicode
+        string text = uses_unicode
             ? Encoding.Unicode.GetString(buffer, pos, safe_bytes)
             : Encoding.Latin1.GetString(buffer, pos, safe_bytes);
         pos += safe_bytes;
@@ -555,12 +555,12 @@ internal static partial class XlsWorkbookCodec
     private static double DecodeRk(uint rk)
     {
         // Bước 1: Đọc các bit cờ để chọn số nguyên, số thực và hệ số chia.
-        bool div100 = (rk & 0x01) != 0;
-        bool is_int = (rk & 0x02) != 0;
-        double value = is_int
+        bool scale_100 = (rk & 0x01) != 0;
+        bool is_integer = (rk & 0x02) != 0;
+        double value = is_integer
             ? ((int)(rk & 0xFFFFFFFC)) >> 2
             : BitConverter.Int64BitsToDouble(((long)(rk & 0xFFFFFFFC)) << 32);
-        return div100 ? value / 100.0 : value;
+        return scale_100 ? value / 100.0 : value;
     }
 
     // TƯ DUY: Nhận số, kiểu ô và hệ ngày, trả về chuỗi hiển thị.
@@ -588,19 +588,19 @@ internal static partial class XlsWorkbookCodec
         if (fmt_id is (>= 14 and <= 22) or (>= 45 and <= 47))
             return true;
 
-        if (custom_formats.TryGetValue(fmt_id, out string? fmt))
-            return fmt.Contains('y', StringComparison.OrdinalIgnoreCase) && fmt.Contains('d', StringComparison.OrdinalIgnoreCase);
+        if (custom_formats.TryGetValue(fmt_id, out string? format))
+            return format.Contains('y', StringComparison.OrdinalIgnoreCase) && format.Contains('d', StringComparison.OrdinalIgnoreCase);
 
         return false;
     }
 
     // TƯ DUY: Nhận tọa độ và giá trị ô, cập nhật lưới và giới hạn hàng cột.
-    private static void SetCell(Dictionary<(int row, int col), string> cells, int row, int col, string value, ref int max_row, ref int max_col)
+    private static void SetCell(Dictionary<(int row, int column), string> cells, int row, int column, string value, ref int max_row, ref int max_col)
     {
         // Bước 1: Lưu giá trị đồng thời cập nhật vị trí xa nhất đã đọc.
-        cells[(row, col)] = value;
+        cells[(row, column)] = value;
         if (row > max_row) max_row = row;
-        if (col > max_col) max_col = col;
+        if (column > max_col) max_col = column;
     }
 
     // TƯ DUY: Nhận XML bảng tính, trả về các hàng ở bảng đầu tiên.
@@ -609,13 +609,13 @@ internal static partial class XlsWorkbookCodec
         // Bước 1: Tìm phần tử bảng rồi đọc các hàng theo thứ tự.
         var doc = XDocument.Parse(xml_text);
         XNamespace ss = "urn:schemas-microsoft-com:office:spreadsheet";
-        XElement? worksheet = doc.Root?.Element(ss + "Worksheet") ?? doc.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Worksheet");
-        XElement? table = worksheet?.Element(ss + "Table") ?? worksheet?.Elements().FirstOrDefault(e => e.Name.LocalName == "Table");
-        if (table is null)
+        XElement? sheet = doc.Root?.Element(ss + "Worksheet") ?? doc.Root?.Elements().FirstOrDefault(e => e.Name.LocalName == "Worksheet");
+        XElement? grid = sheet?.Element(ss + "Table") ?? sheet?.Elements().FirstOrDefault(e => e.Name.LocalName == "Table");
+        if (grid is null)
             return [];
 
         var result = new List<List<string>>();
-        foreach (XElement row_el in table.Elements().Where(e => e.Name.LocalName == "Row"))
+        foreach (XElement row_el in grid.Elements().Where(e => e.Name.LocalName == "Row"))
         {
             List<string> row = ReadSpreadsheetMlRow(row_el);
             result.Add(row);
@@ -673,30 +673,30 @@ internal static partial class XlsWorkbookCodec
         var result = new List<List<string>>();
         using var reader = new StringReader(text);
         char? separator = null;
-        string? line;
-        while ((line = reader.ReadLine()) is not null)
+        string? row;
+        while ((row = reader.ReadLine()) is not null)
         {
-            if (string.IsNullOrWhiteSpace(line))
+            if (string.IsNullOrWhiteSpace(row))
                 continue;
-            separator ??= line.Contains('\t') ? '\t' : ',';
-            result.Add(SplitCsvLine(line, separator.Value));
+            separator ??= row.Contains('\t') ? '\t' : ',';
+            result.Add(SplitCsvLine(row, separator.Value));
         }
         return result;
     }
 
     // TƯ DUY: Nhận một dòng và dấu phân cách, trả về danh sách giá trị.
-    private static List<string> SplitCsvLine(string line, char separator)
+    private static List<string> SplitCsvLine(string row, char separator)
     {
         // Bước 1: Giữ dấu phân cách bên trong cặp ngoặc kép như nội dung ô.
         var fields = new List<string>();
         var current = new StringBuilder();
         bool in_quotes = false;
-        for (int i = 0; i < line.Length; i++)
+        for (int i = 0; i < row.Length; i++)
         {
-            char ch = line[i];
+            char ch = row[i];
             if (ch == '"')
             {
-                if (in_quotes && i + 1 < line.Length && line[i + 1] == '"')
+                if (in_quotes && i + 1 < row.Length && row[i + 1] == '"')
                 {
                     current.Append('"');
                     i++;
@@ -758,60 +758,60 @@ internal static partial class XlsWorkbookCodec
         WriteNormalStyle(writer);
     }
 
-    // TƯ DUY: Nhận tên sheet và luồng, ghi mục sheet rồi điền lại địa chỉ của nó.
+    // TƯ DUY: Nhận tên trang_tinh và luồng, ghi mục trang_tinh rồi điền lại địa chỉ của nó.
     private static void WriteSheetPointer(BinaryWriter writer, MemoryStream stream, string sheet_name)
     {
         // Bước 1: Giới hạn tên theo BIFF8 trước khi ghi mục vào phần cấu hình.
-        string safeSheetName = string.IsNullOrWhiteSpace(sheet_name) ? "NhanVien" : sheet_name.Trim();
-        if (safeSheetName.Length > 31)
-            safeSheetName = safeSheetName[..31];
+        string safe_sheet_name = string.IsNullOrWhiteSpace(sheet_name) ? "Employee" : sheet_name.Trim();
+        if (safe_sheet_name.Length > 31)
+            safe_sheet_name = safe_sheet_name[..31];
 
-        // Giữ vị trí offset để điền địa chỉ BOF của sheet sau khi ghi xong Globals.
-        byte[] sheetNameBytes = Encoding.Unicode.GetBytes(safeSheetName);
-        long sheetPointerPosition = stream.Position + 4;
-        using (var sheetEntryStream = new MemoryStream())
-        using (var sheetEntryWriter = new BinaryWriter(sheetEntryStream))
+        // Giữ vị trí do_lech để điền địa chỉ BOF của trang_tinh sau khi ghi xong Globals.
+        byte[] sheet_name_bytes = Encoding.Unicode.GetBytes(safe_sheet_name);
+        long sheet_pointer_position = stream.Position + 4;
+        using (var sheet_entry_stream = new MemoryStream())
+        using (var sheet_entry_writer = new BinaryWriter(sheet_entry_stream))
         {
-            sheetEntryWriter.Write((uint)0); // lbPlyPos placeholder
-            sheetEntryWriter.Write((ushort)0); // grbit visible worksheet
-            sheetEntryWriter.Write((byte)safeSheetName.Length);
-            sheetEntryWriter.Write((byte)0x01); // UTF-16LE
-            sheetEntryWriter.Write(sheetNameBytes);
-            WriteRecord(writer, 0x0085, sheetEntryStream.ToArray()); // BOUNDSHEET
+            sheet_entry_writer.Write((uint)0); // lbPlyPos placeholder
+            sheet_entry_writer.Write((ushort)0); // grbit visible trang_tinh
+            sheet_entry_writer.Write((byte)safe_sheet_name.Length);
+            sheet_entry_writer.Write((byte)0x01); // UTF-16LE
+            sheet_entry_writer.Write(sheet_name_bytes);
+            WriteRecord(writer, 0x0085, sheet_entry_stream.ToArray()); // BOUNDSHEET
         }
 
         WriteRecord(writer, 0x000A, []); // EOF Globals
 
-        uint sheetStartOffset = (uint)stream.Position;
-        long endPosition = stream.Position;
-        stream.Position = sheetPointerPosition;
-        writer.Write(sheetStartOffset);
-        stream.Position = endPosition;
+        uint sheet_start_offset = (uint)stream.Position;
+        long end_position = stream.Position;
+        stream.Position = sheet_pointer_position;
+        writer.Write(sheet_start_offset);
+        stream.Position = end_position;
     }
 
-    // TƯ DUY: Nhận dữ liệu hàng và ghi kích thước của sheet.
+    // TƯ DUY: Nhận dữ liệu hàng và ghi kích thước của trang_tinh.
     private static void WriteSheetDimensions(BinaryWriter writer, IReadOnlyList<IReadOnlyList<object?>> rows)
     {
         // Bước 1: Đếm số cột lớn nhất để khai báo vùng chứa dữ liệu.
         // 2. Worksheet Substream
         WriteBof(writer, 0x0010);
 
-        int maximumColumnCount = 0;
+        int maximum_column_count = 0;
         foreach (IReadOnlyList<object?> row in rows)
         {
-            if (row.Count > maximumColumnCount)
-                maximumColumnCount = row.Count;
+            if (row.Count > maximum_column_count)
+                maximum_column_count = row.Count;
         }
 
-        using (var dimensionsStream = new MemoryStream())
-        using (var dimensionsWriter = new BinaryWriter(dimensionsStream))
+        using (var dimensions_stream = new MemoryStream())
+        using (var dimensions_writer = new BinaryWriter(dimensions_stream))
         {
-            dimensionsWriter.Write((uint)0);
-            dimensionsWriter.Write((uint)rows.Count);
-            dimensionsWriter.Write((ushort)0);
-            dimensionsWriter.Write((ushort)maximumColumnCount);
-            dimensionsWriter.Write((ushort)0);
-            WriteRecord(writer, 0x0200, dimensionsStream.ToArray()); // DIMENSIONS
+            dimensions_writer.Write((uint)0);
+            dimensions_writer.Write((uint)rows.Count);
+            dimensions_writer.Write((ushort)0);
+            dimensions_writer.Write((ushort)maximum_column_count);
+            dimensions_writer.Write((ushort)0);
+            WriteRecord(writer, 0x0200, dimensions_stream.ToArray()); // DIMENSIONS
         }
     }
 
@@ -828,12 +828,12 @@ internal static partial class XlsWorkbookCodec
                 if (value is null)
                     continue;
 
-                if (value is decimal dec_val)
-                    WriteNumberCell(writer, (ushort)row_index, (ushort)col_index, (double)dec_val);
+                if (value is decimal dec_value)
+                    WriteNumberCell(writer, (ushort)row_index, (ushort)col_index, (double)dec_value);
                 else if (value is double dbl_val)
                     WriteNumberCell(writer, (ushort)row_index, (ushort)col_index, dbl_val);
-                else if (value is int int_val)
-                    WriteNumberCell(writer, (ushort)row_index, (ushort)col_index, int_val);
+                else if (value is int int_value)
+                    WriteNumberCell(writer, (ushort)row_index, (ushort)col_index, int_value);
                 else if (value is DateTime dt_val)
                     WriteLabelCell(writer, (ushort)row_index, (ushort)col_index, dt_val.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture));
                 else
@@ -843,164 +843,164 @@ internal static partial class XlsWorkbookCodec
     }
 
     // TƯ DUY: Nhận kích thước sector và số sector FAT để ghi phần đầu OLE2.
-    private static void WriteOleHeader(BinaryWriter bw, int sectorSize, int fatSectorCount)
+    private static void WriteOleHeader(BinaryWriter bw, int sector_size, int fat_sector_count)
     {
-        // Bước 1: Điền vị trí các bảng và dấu hiệu định dạng vào đúng offset.
-        // OLE2 Header (512 bytes)
-        byte[] header = new byte[sectorSize];
-        _ole2_magic.CopyTo(header, 0);
-        BitConverter.GetBytes((ushort)0x003E).CopyTo(header, 0x18);
-        BitConverter.GetBytes((ushort)0x0003).CopyTo(header, 0x1A);
-        BitConverter.GetBytes((ushort)0xFFFE).CopyTo(header, 0x1C);
-        BitConverter.GetBytes((ushort)9).CopyTo(header, 0x1E);
-        BitConverter.GetBytes((ushort)6).CopyTo(header, 0x20);
-        BitConverter.GetBytes((uint)fatSectorCount).CopyTo(header, 0x2C);
-        BitConverter.GetBytes((uint)0).CopyTo(header, 0x30); // Directory at sector 0
-        BitConverter.GetBytes((uint)4096).CopyTo(header, 0x38);
-        BitConverter.GetBytes(_end_of_chain).CopyTo(header, 0x3C);
-        BitConverter.GetBytes((uint)0).CopyTo(header, 0x40);
-        BitConverter.GetBytes(_end_of_chain).CopyTo(header, 0x44);
-        BitConverter.GetBytes((uint)0).CopyTo(header, 0x48);
+        // Bước 1: Điền vị trí các bảng và dấu hiệu định dạng vào đúng do_lech.
+        // OLE2 Header (512 cac_byte)
+        byte[] title = new byte[sector_size];
+        _ole2_magic.CopyTo(title, 0);
+        BitConverter.GetBytes((ushort)0x003E).CopyTo(title, 0x18);
+        BitConverter.GetBytes((ushort)0x0003).CopyTo(title, 0x1A);
+        BitConverter.GetBytes((ushort)0xFFFE).CopyTo(title, 0x1C);
+        BitConverter.GetBytes((ushort)9).CopyTo(title, 0x1E);
+        BitConverter.GetBytes((ushort)6).CopyTo(title, 0x20);
+        BitConverter.GetBytes((uint)fat_sector_count).CopyTo(title, 0x2C);
+        BitConverter.GetBytes((uint)0).CopyTo(title, 0x30); // Directory at sector 0
+        BitConverter.GetBytes((uint)4096).CopyTo(title, 0x38);
+        BitConverter.GetBytes(_end_of_chain).CopyTo(title, 0x3C);
+        BitConverter.GetBytes((uint)0).CopyTo(title, 0x40);
+        BitConverter.GetBytes(_end_of_chain).CopyTo(title, 0x44);
+        BitConverter.GetBytes((uint)0).CopyTo(title, 0x48);
 
         for (int index = 0; index < 109; index++)
         {
-            uint val = index < fatSectorCount ? (uint)(1 + index) : _free_sector;
-            BitConverter.GetBytes(val).CopyTo(header, 0x4C + index * 4);
+            uint value = index < fat_sector_count ? (uint)(1 + index) : _free_sector;
+            BitConverter.GetBytes(value).CopyTo(title, 0x4C + index * 4);
         }
-        bw.Write(header);
+        bw.Write(title);
     }
 
     // TƯ DUY: Nhận kích thước và vị trí dữ liệu để ghi thư mục OLE2.
-    private static void WriteOleDirectory(BinaryWriter bw, int sectorSize, int firstWorkbookSector, int workbookLength)
+    private static void WriteOleDirectory(BinaryWriter bw, int sector_size, int first_workbook_sector, int workbook_length)
     {
         // Bước 1: Ghi mục gốc, mục Workbook và các mục trống theo đúng vị trí.
-        // Sector 0: Directory Sector (4 entries x 128 bytes)
-        byte[] directorySector = new byte[sectorSize];
-        WriteDirectoryEntry(directorySector, 0, "Root Entry", 5, _end_of_chain, 0, child_id: 1);
-        WriteDirectoryEntry(directorySector, 128, "Workbook", 2, (uint)firstWorkbookSector, (uint)workbookLength, child_id: -1);
-        for (int slot = 2; slot < 4; slot++)
+        // Sector 0: Directory Sector (4 entries x 128 cac_byte)
+        byte[] directory_sector = new byte[sector_size];
+        WriteDirectoryEntry(directory_sector, 0, "Root Entry", 5, _end_of_chain, 0, child_id: 1);
+        WriteDirectoryEntry(directory_sector, 128, "Workbook", 2, (uint)first_workbook_sector, (uint)workbook_length, child_id: -1);
+        for (int empty_cell = 2; empty_cell < 4; empty_cell++)
         {
-            int offset = slot * 128;
-            BitConverter.GetBytes(-1).CopyTo(directorySector, offset + 0x44);
-            BitConverter.GetBytes(-1).CopyTo(directorySector, offset + 0x48);
-            BitConverter.GetBytes(-1).CopyTo(directorySector, offset + 0x4C);
+            int offset = empty_cell * 128;
+            BitConverter.GetBytes(-1).CopyTo(directory_sector, offset + 0x44);
+            BitConverter.GetBytes(-1).CopyTo(directory_sector, offset + 0x48);
+            BitConverter.GetBytes(-1).CopyTo(directory_sector, offset + 0x4C);
         }
-        bw.Write(directorySector);
+        bw.Write(directory_sector);
     }
 
-    // TƯ DUY: Nhận thông tin sector để ghi bảng FAT của container.
-    private static void WriteOleFat(BinaryWriter bw, int fatSectorCount, int workbookSectorCount, int firstWorkbookSector)
+    // TƯ DUY: Nhận thông tin sector để ghi bảng FAT của bo_chua.
+    private static void WriteOleFat(BinaryWriter bw, int fat_sector_count, int workbook_sector_count, int first_workbook_sector)
     {
         // Bước 1: Đánh dấu các sector hệ thống và nối các sector của workbook theo thứ tự.
-        // Sectors 1..fatSectorCount: FAT
-        int total_fat_slots = fatSectorCount * 128;
+        // Sectors 1..fat_vung_so_luong: FAT
+        int total_fat_slots = fat_sector_count * 128;
         uint[] fat = new uint[total_fat_slots];
         Array.Fill(fat, _free_sector);
         fat[0] = _end_of_chain;
-        for (int index = 0; index < fatSectorCount; index++)
+        for (int index = 0; index < fat_sector_count; index++)
             fat[1 + index] = _fat_sector;
-        for (int index = 0; index < workbookSectorCount; index++)
-            fat[firstWorkbookSector + index] = index == workbookSectorCount - 1 ? _end_of_chain : (uint)(firstWorkbookSector + index + 1);
+        for (int index = 0; index < workbook_sector_count; index++)
+            fat[first_workbook_sector + index] = index == workbook_sector_count - 1 ? _end_of_chain : (uint)(first_workbook_sector + index + 1);
 
-        foreach (uint entry in fat)
-            bw.Write(entry);
+        foreach (uint item in fat)
+            bw.Write(item);
     }
 
     // TƯ DUY: Nhận phần đầu OLE2, trả về các sector FAT khai báo trực tiếp.
     private static List<uint> ReadHeaderFatIds(byte[] data, uint fat_count)
     {
         // Bước 1: Bỏ các mục trống và dừng khi đủ số sector khai báo.
-        var fatSectorIds = new List<uint>();
-        for (int index = 0; index < 109 && fatSectorIds.Count < fat_count; index++)
+        var fat_sector_ids = new List<uint>();
+        for (int index = 0; index < 109 && fat_sector_ids.Count < fat_count; index++)
         {
             uint sector_id = BitConverter.ToUInt32(data, 0x4C + index * 4);
             if (sector_id != _free_sector)
-                fatSectorIds.Add(sector_id);
+                fat_sector_ids.Add(sector_id);
         }
-        return fatSectorIds;
+        return fat_sector_ids;
     }
 
     // TƯ DUY: Nhận thông tin DIFAT và bổ sung các sector FAT vượt sức chứa phần đầu.
-    private static void ReadAdditionalFatIds(byte[] data, int sectorSize, int entriesPerSector,
-        uint firstDifatSector, uint fat_count, List<uint> fatSectorIds)
+    private static void ReadAdditionalFatIds(byte[] data, int sector_size, int entries_per_sector,
+        uint first_difat_sector, uint fat_count, List<uint> fat_sector_ids)
     {
         // Bước 1: Mỗi sector DIFAT chỉ tới sector tiếp theo ở mục cuối.
-        uint difatSector = firstDifatSector;
-        while (difatSector != _end_of_chain && difatSector != _free_sector && fatSectorIds.Count < fat_count)
+        uint difat_sector = first_difat_sector;
+        while (difat_sector != _end_of_chain && difat_sector != _free_sector && fat_sector_ids.Count < fat_count)
         {
-            int pos = 512 + (int)difatSector * sectorSize;
-            if (pos + sectorSize > data.Length)
+            int pos = 512 + (int)difat_sector * sector_size;
+            if (pos + sector_size > data.Length)
                 break;
 
-            for (int index = 0; index < entriesPerSector - 1 && fatSectorIds.Count < fat_count; index++)
+            for (int index = 0; index < entries_per_sector - 1 && fat_sector_ids.Count < fat_count; index++)
             {
                 uint sector_id = BitConverter.ToUInt32(data, pos + index * 4);
                 if (sector_id != _free_sector)
-                    fatSectorIds.Add(sector_id);
+                    fat_sector_ids.Add(sector_id);
             }
-            difatSector = BitConverter.ToUInt32(data, pos + (entriesPerSector - 1) * 4);
+            difat_sector = BitConverter.ToUInt32(data, pos + (entries_per_sector - 1) * 4);
         }
     }
 
     // TƯ DUY: Nhận các sector FAT, trả về bảng liên kết để đọc chuỗi sector.
-    private static List<uint> ReadFatEntries(byte[] data, int sectorSize, int entriesPerSector, List<uint> fatSectorIds)
+    private static List<uint> ReadFatEntries(byte[] data, int sector_size, int entries_per_sector, List<uint> fat_sector_ids)
     {
-        // Bước 1: Bỏ sector nằm ngoài file và đọc các mục hợp lệ theo đúng thứ tự.
-        var fat = new List<uint>(fatSectorIds.Count * entriesPerSector);
-        foreach (uint sector_id in fatSectorIds)
+        // Bước 1: Bỏ sector nằm ngoài tep và đọc các mục hợp lệ theo đúng thứ tự.
+        var fat = new List<uint>(fat_sector_ids.Count * entries_per_sector);
+        foreach (uint sector_id in fat_sector_ids)
         {
-            int pos = 512 + (int)sector_id * sectorSize;
-            if (pos + sectorSize > data.Length)
+            int pos = 512 + (int)sector_id * sector_size;
+            if (pos + sector_size > data.Length)
                 continue;
-            for (int index = 0; index < entriesPerSector; index++)
+            for (int index = 0; index < entries_per_sector; index++)
                 fat.Add(BitConverter.ToUInt32(data, pos + index * 4));
         }
         return fat;
     }
 
-    // TƯ DUY: Nhận thư mục và bảng FAT, trả về dữ liệu mini stream nếu có.
-    private static void ReadMiniStorage(byte[] data, List<uint> fat, byte[] directoryBytes, int sectorSize,
-        uint firstMiniFatSector, out byte[]? miniStream, out List<uint> minifat)
+    // TƯ DUY: Nhận thư mục và bảng FAT, trả về dữ liệu mini luong nếu có.
+    private static void ReadMiniStorage(byte[] data, List<uint> fat, byte[] directory_bytes, int sector_size,
+        uint first_mini_fat_sector, out byte[]? mini_stream, out List<uint> minifat)
     {
         // Bước 1: Đọc mini FAT rồi dùng mục gốc để xác định vị trí dữ liệu nhỏ.
-        miniStream = null;
+        mini_stream = null;
         minifat = new List<uint>();
-        if (firstMiniFatSector != _end_of_chain && firstMiniFatSector != _free_sector)
+        if (first_mini_fat_sector != _end_of_chain && first_mini_fat_sector != _free_sector)
         {
-            byte[] miniFatBytes = ReadChain(data, fat, firstMiniFatSector, sectorSize, int.MaxValue);
-            for (int pos = 0; pos + 4 <= miniFatBytes.Length; pos += 4)
-                minifat.Add(BitConverter.ToUInt32(miniFatBytes, pos));
+            byte[] mini_fat_bytes = ReadString(data, fat, first_mini_fat_sector, sector_size, int.MaxValue);
+            for (int pos = 0; pos + 4 <= mini_fat_bytes.Length; pos += 4)
+                minifat.Add(BitConverter.ToUInt32(mini_fat_bytes, pos));
         }
 
-        uint root_start = BitConverter.ToUInt32(directoryBytes, 0x74);
-        int root_size = (int)Math.Min(int.MaxValue, BitConverter.ToUInt32(directoryBytes, 0x78));
-        if (root_start != _end_of_chain && root_start != _free_sector && root_size > 0)
-            miniStream = ReadChain(data, fat, root_start, sectorSize, root_size);
+        uint root_start = BitConverter.ToUInt32(directory_bytes, 0x74);
+        int origin_size = (int)Math.Min(int.MaxValue, BitConverter.ToUInt32(directory_bytes, 0x78));
+        if (root_start != _end_of_chain && root_start != _free_sector && origin_size > 0)
+            mini_stream = ReadString(data, fat, root_start, sector_size, origin_size);
     }
 
     // TƯ DUY: Nhận thư mục và dữ liệu OLE2, trả về luồng Workbook hoặc báo lỗi.
-    private static byte[] ReadWorkbookEntry(byte[] data, byte[] directoryBytes, List<uint> fat, int sectorSize,
-        byte[]? miniStream, List<uint> minifat, int miniSectorSize, uint miniCutoff)
+    private static byte[] ReadWorkbookEntry(byte[] data, byte[] directory_bytes, List<uint> fat, int sector_size,
+        byte[]? mini_stream, List<uint> minifat, int mini_sector_size, uint mini_cutoff)
     {
         // Bước 1: Tìm mục Workbook hoặc Book và chọn cách đọc phù hợp với kích thước.
-        for (int entry_offset = 0; entry_offset + 128 <= directoryBytes.Length; entry_offset += 128)
+        for (int entry_offset = 0; entry_offset + 128 <= directory_bytes.Length; entry_offset += 128)
         {
-            ushort name_len = BitConverter.ToUInt16(directoryBytes, entry_offset + 0x40);
-            byte type = directoryBytes[entry_offset + 0x42];
+            ushort name_len = BitConverter.ToUInt16(directory_bytes, entry_offset + 0x40);
+            byte type = directory_bytes[entry_offset + 0x42];
             if (type != 2 || name_len < 2 || name_len > 64)
                 continue;
 
-            string entry_name = Encoding.Unicode.GetString(directoryBytes, entry_offset, name_len - 2);
+            string entry_name = Encoding.Unicode.GetString(directory_bytes, entry_offset, name_len - 2);
             if (!entry_name.Equals("Workbook", StringComparison.OrdinalIgnoreCase)
                 && !entry_name.Equals("Book", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            uint start = BitConverter.ToUInt32(directoryBytes, entry_offset + 0x74);
-            long size = BitConverter.ToUInt32(directoryBytes, entry_offset + 0x78);
-            if (size < miniCutoff && miniStream is not null && minifat.Count > 0)
-                return ReadMiniChain(miniStream, minifat, start, miniSectorSize, (int)size);
+            uint start = BitConverter.ToUInt32(directory_bytes, entry_offset + 0x74);
+            long size = BitConverter.ToUInt32(directory_bytes, entry_offset + 0x78);
+            if (size < mini_cutoff && mini_stream is not null && minifat.Count > 0)
+                return ReadMiniStream(mini_stream, minifat, start, mini_sector_size, (int)size);
 
-            return ReadChain(data, fat, start, sectorSize, (int)size);
+            return ReadString(data, fat, start, sector_size, (int)size);
         }
 
         throw new InvalidDataException("Tệp .xls không chứa luồng dữ liệu Workbook hợp lệ.");
@@ -1030,7 +1030,7 @@ internal static partial class XlsWorkbookCodec
         return formats;
     }
 
-    // TƯ DUY: Nhận bản ghi và định dạng, trả về lưới ô của sheet đầu tiên.
+    // TƯ DUY: Nhận bản ghi và định dạng, trả về lưới ô của trang_tinh đầu tiên.
     private static SheetCells ReadFirstSheet(List<(ushort id, byte[] payload)> records, BiffFormats formats)
     {
         // Bước 1: Chỉ chuyển bản ghi dữ liệu của sheet đầu cho bộ đọc ô.
@@ -1045,7 +1045,7 @@ internal static partial class XlsWorkbookCodec
         return sheet;
     }
 
-    // TƯ DUY: Nhận bản ghi và trạng thái sheet, trả về true nếu bản ghi nằm trong sheet đầu.
+    // TƯ DUY: Nhận bản ghi và trạng thái trang_tinh, trả về true nếu bản ghi nằm trong trang_tinh đầu.
     private static bool IsInFirstSheet(SheetCells sheet, ushort id, byte[] payload)
     {
         // Bước 1: Theo dõi độ sâu của cặp bản ghi mở và đóng trước khi đọc ô.
@@ -1072,7 +1072,7 @@ internal static partial class XlsWorkbookCodec
         return sheet.InFirstSheet;
     }
 
-    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của sheet.
+    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của trang_tinh.
     private static void ReadSharedStringCell(SheetCells sheet, BiffFormats formats, byte[] payload)
     {
         // Bước 1: Đọc vị trí ô rồi lấy nội dung qua chỉ số trong bảng chuỗi.
@@ -1082,40 +1082,40 @@ internal static partial class XlsWorkbookCodec
         SetCell(sheet.Values, r, c, sst_index >= 0 && sst_index < formats.SharedStrings.Count ? formats.SharedStrings[sst_index] : string.Empty, ref sheet.MaximumRow, ref sheet.MaximumColumn);
     }
 
-    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của sheet.
+    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của trang_tinh.
     private static void ReadTextCell(SheetCells sheet, byte[] payload)
     {
         // Bước 1: Đọc chuỗi Unicode có sẵn trong bản ghi nhãn.
         int r = BitConverter.ToUInt16(payload, 0);
         int c = BitConverter.ToUInt16(payload, 2);
         int pos = 6;
-        string val = ReadBiff8UnicodeString16(payload, ref pos);
-        SetCell(sheet.Values, r, c, val, ref sheet.MaximumRow, ref sheet.MaximumColumn);
+        string value = ReadBiff8UnicodeString16(payload, ref pos);
+        SetCell(sheet.Values, r, c, value, ref sheet.MaximumRow, ref sheet.MaximumColumn);
     }
 
-    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của sheet.
+    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của trang_tinh.
     private static void ReadNumberCell(SheetCells sheet, BiffFormats formats, byte[] payload)
     {
         // Bước 1: Đọc số thực và hiển thị theo định dạng gốc.
         int r = BitConverter.ToUInt16(payload, 0);
         int c = BitConverter.ToUInt16(payload, 2);
         int xf = BitConverter.ToUInt16(payload, 4);
-        double num = BitConverter.ToDouble(payload, 6);
-        SetCell(sheet.Values, r, c, FormatNumericCell(num, xf, formats.CellFormats, formats.CustomFormats, formats.Uses1904Dates), ref sheet.MaximumRow, ref sheet.MaximumColumn);
+        double number = BitConverter.ToDouble(payload, 6);
+        SetCell(sheet.Values, r, c, FormatNumericCell(number, xf, formats.CellFormats, formats.CustomFormats, formats.Uses1904Dates), ref sheet.MaximumRow, ref sheet.MaximumColumn);
     }
 
-    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của sheet.
+    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của trang_tinh.
     private static void ReadPackedNumberCell(SheetCells sheet, BiffFormats formats, byte[] payload)
     {
         // Bước 1: Giải mã số nén RK trước khi áp dụng định dạng.
         int r = BitConverter.ToUInt16(payload, 0);
         int c = BitConverter.ToUInt16(payload, 2);
         int xf = BitConverter.ToUInt16(payload, 4);
-        double num = DecodeRk(BitConverter.ToUInt32(payload, 6));
-        SetCell(sheet.Values, r, c, FormatNumericCell(num, xf, formats.CellFormats, formats.CustomFormats, formats.Uses1904Dates), ref sheet.MaximumRow, ref sheet.MaximumColumn);
+        double number = DecodeRk(BitConverter.ToUInt32(payload, 6));
+        SetCell(sheet.Values, r, c, FormatNumericCell(number, xf, formats.CellFormats, formats.CustomFormats, formats.Uses1904Dates), ref sheet.MaximumRow, ref sheet.MaximumColumn);
     }
 
-    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của sheet.
+    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của trang_tinh.
     private static void ReadPackedNumberGroup(SheetCells sheet, BiffFormats formats, byte[] payload)
     {
         // Bước 1: Mỗi mục số trong nhóm tương ứng với một cột kế tiếp.
@@ -1124,14 +1124,14 @@ internal static partial class XlsWorkbookCodec
         int rk_count = (payload.Length - 6) / 6;
         for (int i = 0; i < rk_count; i++)
         {
-            int off = 4 + i * 6;
-            int xf = BitConverter.ToUInt16(payload, off);
-            double num = DecodeRk(BitConverter.ToUInt32(payload, off + 2));
-            SetCell(sheet.Values, r, col_first + i, FormatNumericCell(num, xf, formats.CellFormats, formats.CustomFormats, formats.Uses1904Dates), ref sheet.MaximumRow, ref sheet.MaximumColumn);
+            int offset = 4 + i * 6;
+            int xf = BitConverter.ToUInt16(payload, offset);
+            double number = DecodeRk(BitConverter.ToUInt32(payload, offset + 2));
+            SetCell(sheet.Values, r, col_first + i, FormatNumericCell(number, xf, formats.CellFormats, formats.CustomFormats, formats.Uses1904Dates), ref sheet.MaximumRow, ref sheet.MaximumColumn);
         }
     }
 
-    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của sheet.
+    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của trang_tinh.
     private static void ReadFormulaCell(SheetCells sheet, BiffFormats formats, byte[] payload)
     {
         // Bước 1: Ghi số trực tiếp hoặc nhớ vị trí ô để nhận chuỗi kế tiếp.
@@ -1142,25 +1142,25 @@ internal static partial class XlsWorkbookCodec
             sheet.PendingFormulaCell = payload[6] == 0 ? (r, c) : (-1, -1);
         else
         {
-            double num = BitConverter.ToDouble(payload, 6);
-            SetCell(sheet.Values, r, c, FormatNumericCell(num, xf, formats.CellFormats, formats.CustomFormats, formats.Uses1904Dates), ref sheet.MaximumRow, ref sheet.MaximumColumn);
+            double number = BitConverter.ToDouble(payload, 6);
+            SetCell(sheet.Values, r, c, FormatNumericCell(number, xf, formats.CellFormats, formats.CustomFormats, formats.Uses1904Dates), ref sheet.MaximumRow, ref sheet.MaximumColumn);
         }
     }
 
-    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của sheet.
+    // TƯ DUY: Nhận một bản ghi ô và cập nhật lưới kết quả của trang_tinh.
     private static void ReadFormulaText(SheetCells sheet, byte[] payload)
     {
         // Bước 1: Gắn chuỗi kết quả vào ô công thức đang chờ.
         int pos = 0;
-        string val = ReadBiff8UnicodeString16(payload, ref pos);
-        SetCell(sheet.Values, sheet.PendingFormulaCell.row, sheet.PendingFormulaCell.col, val, ref sheet.MaximumRow, ref sheet.MaximumColumn);
+        string value = ReadBiff8UnicodeString16(payload, ref pos);
+        SetCell(sheet.Values, sheet.PendingFormulaCell.row, sheet.PendingFormulaCell.column, value, ref sheet.MaximumRow, ref sheet.MaximumColumn);
         sheet.PendingFormulaCell = (-1, -1);
     }
 
     // TƯ DUY: Nhận mã bản ghi và dữ liệu, chọn hàm đọc đúng loại ô.
     private static void ReadCellRecord(SheetCells sheet, BiffFormats formats, ushort id, byte[] payload)
     {
-        // Bước 1: Kiểm tra độ dài tối thiểu trước khi đọc offset của từng kiểu ô.
+        // Bước 1: Kiểm tra độ dài tối thiểu trước khi đọc do_lech của từng kiểu ô.
         if (id == 0x00FD && payload.Length >= 10)
         {
             ReadSharedStringCell(sheet, formats, payload);
@@ -1213,7 +1213,7 @@ internal static partial class XlsWorkbookCodec
         {
             var row = new List<string>(sheet.MaximumColumn + 1);
             for (int c = 0; c <= sheet.MaximumColumn; c++)
-                row.Add(sheet.Values.TryGetValue((r, c), out string? val) ? val : string.Empty);
+                row.Add(sheet.Values.TryGetValue((r, c), out string? value) ? value : string.Empty);
             rows.Add(row);
         }
         return rows;
@@ -1228,15 +1228,15 @@ internal static partial class XlsWorkbookCodec
         public bool Uses1904Dates { get; set; }
     }
 
-    // Giữ các ô đã đọc và vị trí hiện tại khi theo dõi sheet trong workbook.
+    // Giữ các ô đã đọc và vị trí hiện tại khi theo dõi trang_tinh trong workbook.
     private sealed class SheetCells
     {
-        public Dictionary<(int row, int col), string> Values = new Dictionary<(int row, int col), string>();
+        public Dictionary<(int row, int column), string> Values = new Dictionary<(int row, int column), string>();
         public int MaximumRow = -1;
         public int MaximumColumn = -1;
         public int Depth;
         public bool InFirstSheet;
         public bool Finished;
-        public (int row, int col) PendingFormulaCell = (-1, -1);
+        public (int row, int column) PendingFormulaCell = (-1, -1);
     }
 }

@@ -48,8 +48,8 @@ internal sealed class StatisticsChart : Control
         float maximum = (float)rows.Max(row => Math.Max(row.First, Math.Max(row.Second, row.Third)));
         if (maximum <= 0) { DrawEmpty(graphics, "Không có giá trị dương để vẽ biểu đồ"); return; }
         maximum *= 1.12f;
-        float plot_top = Height < 210 ? 38 : 55;
-        var plot = new RectangleF(74, plot_top, Math.Max(20, Width - 92), Math.Max(15, Height - plot_top - 65));
+        float top_drawing_area = Height < 210 ? 38 : 55;
+        var drawing_area = new RectangleF(74, top_drawing_area, Math.Max(20, Width - 92), Math.Max(15, Height - top_drawing_area - 65));
         using var grid_pen = new Pen(Color.FromArgb(225, 230, 235));
         using var small_font = new Font(Font.FontFamily, 8);
         using var right_format = new StringFormat { Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Center };
@@ -57,26 +57,26 @@ internal sealed class StatisticsChart : Control
         int tick_count = Height < 210 ? 2 : 4;
         for (int tick = 0; tick <= tick_count; tick++)
         {
-            float y = plot.Bottom - plot.Height * tick / tick_count;
-            graphics.DrawLine(grid_pen, plot.Left, y, plot.Right, y);
+            float y = drawing_area.Bottom - drawing_area.Height * tick / tick_count;
+            graphics.DrawLine(grid_pen, drawing_area.Left, y, drawing_area.Right, y);
             graphics.DrawString(ShortMoney(maximum * tick / tick_count), small_font, Brushes.DimGray, new RectangleF(0, y - 10, 67, 20), right_format);
         }
-        float group_width = plot.Width / rows.Count;
+        float group_width = drawing_area.Width / rows.Count;
         float bar_width = Math.Max(1, Math.Min(25, group_width * .22f));
         for (int index = 0; index < rows.Count; index++)
         {
             var row = rows[index];
             decimal[] amounts = row.Values;
-            float center = plot.Left + group_width * (index + .5f);
-            for (int series = 0; series < 3; series++)
+            float center = drawing_area.Left + group_width * (index + .5f);
+            for (int text_value = 0; text_value < 3; text_value++)
             {
-                float height = Math.Max(0, (float)amounts[series] / maximum * plot.Height);
-                using var brush = new SolidBrush(Palette[series]);
-                graphics.FillRectangle(brush, center + (series - 1.5f) * bar_width, plot.Bottom - height, bar_width - .5f, height);
+                float height = Math.Max(0, (float)amounts[text_value] / maximum * drawing_area.Height);
+                using var brush = new SolidBrush(Palette[text_value]);
+                graphics.FillRectangle(brush, center + (text_value - 1.5f) * bar_width, drawing_area.Bottom - height, bar_width - .5f, height);
             }
             // Thưa nhãn khi nhiều kỳ; bảng phía trên luôn giữ đầy đủ số liệu.
-            if (index % Math.Max(1, (int)Math.Ceiling(rows.Count / Math.Max(1f, plot.Width / 65))) == 0)
-                graphics.DrawString(row.Label, small_font, Brushes.DimGray, new RectangleF(center - 43, plot.Bottom + 5, 86, 29), center_format);
+            if (index % Math.Max(1, (int)Math.Ceiling(rows.Count / Math.Max(1f, drawing_area.Width / 65))) == 0)
+                graphics.DrawString(row.Label, small_font, Brushes.DimGray, new RectangleF(center - 43, drawing_area.Bottom + 5, 86, 29), center_format);
         }
         string[] labels = dashboard.Columns;
         float legend_width = (Width - 24) / 3f;
@@ -108,25 +108,25 @@ internal sealed class StatisticsChart : Control
         if (diameter < 35) return;
         var pie = new RectangleF(12, 12, diameter, diameter);
         if (stacked) pie.X = (Width - diameter) / 2;
-        float angle = -90;
+        float origin = -90;
         for (int index = 0; index < slices.Count; index++)
         {
-            float sweep = (float)(slices[index].Amount / total * 360);
+            float sweep_angle = (float)(slices[index].Amount / total * 360);
             using var brush = new SolidBrush(Palette[index]);
-            graphics.FillPie(brush, pie.X, pie.Y, pie.Width, pie.Height, angle, sweep);
-            angle += sweep;
+            graphics.FillPie(brush, pie.X, pie.Y, pie.Width, pie.Height, origin, sweep_angle);
+            origin += sweep_angle;
         }
         using var small_font = new Font(Font.FontFamily, 8.5f);
         float legend_x = stacked ? 10 : pie.Right + 15;
         float legend_y = stacked ? pie.Bottom + 10 : 20;
-        float line_height = Math.Min(23, Math.Max(13, (Height - legend_y - 30) / slices.Count));
+        float row_height = Math.Min(23, Math.Max(13, (Height - legend_y - 30) / slices.Count));
         for (int index = 0; index < slices.Count; index++)
         {
             using var brush = new SolidBrush(Palette[index]);
-            float y = legend_y + index * line_height;
+            float y = legend_y + index * row_height;
             graphics.FillRectangle(brush, legend_x, y + 3, 10, 10);
             graphics.DrawString($"{slices[index].Name}: {slices[index].Amount / total:P1}", small_font, Brushes.DimGray,
-                new RectangleF(legend_x + 16, y, Width - legend_x - 20, line_height));
+                new RectangleF(legend_x + 16, y, Width - legend_x - 20, row_height));
         }
         graphics.DrawString($"Tổng: {total.ToString(dashboard.NumberFormat)} {dashboard.Unit}", small_font, Brushes.DimGray, 12, Height - 21);
     }

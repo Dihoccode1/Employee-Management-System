@@ -6,7 +6,7 @@ namespace GUI;
 
 public sealed class EmployeeLookupForm : Form
 {
-    private readonly EmployeeService _employee_service;
+    private readonly EmployeeBUS _employee_service;
     private readonly ArrayList _employees;
     private readonly TextBox _search_box = new() { Dock = DockStyle.Top, PlaceholderText = "Tìm theo mã hoặc họ tên" };
     private readonly ListView _employee_list = new()
@@ -17,7 +17,7 @@ public sealed class EmployeeLookupForm : Form
         MultiSelect = false
     };
 
-    public EmployeeLookupForm(EmployeeService employee_service, List<Employee> employees)
+    public EmployeeLookupForm(EmployeeBUS employee_service, List<Employee> employees)
     {
         _employee_service = employee_service;
         _employees = new ArrayList(employees);
@@ -43,7 +43,7 @@ public sealed class EmployeeLookupForm : Form
         TableColumnLayout.Apply(this);
     }
 
-    // Form gọi lấy kết quả một lần qua LookupSelectionStore (static). Lần mở tiếp theo không dùng lại lựa chọn cũ.
+    // Form gọi lấy kết quả một lần qua KhoLuaChonTraCuu (static). Lần mở tiếp theo không dùng lại lựa chọn cũ.
     public static Employee? TakeSelection() => LookupSelectionStore.TakeEmployee();
 
     private void ConfirmSelection()
@@ -61,11 +61,11 @@ public sealed class EmployeeLookupForm : Form
         try
         {
             _employee_list.Items.Clear();
-            foreach (Employee employee in _employee_service.Search(_employees, _search_box.Text))
+            foreach (Employee emp in _employee_service.Search(_employees, _search_box.Text))
             {
-                _employee_list.Items.Add(new ListViewItem([employee.Id, employee.FullName])
+                _employee_list.Items.Add(new ListViewItem([emp.Id, emp.FullName])
                 {
-                    Tag = employee
+                    Tag = emp
                 });
             }
         }

@@ -11,7 +11,7 @@ namespace GUI;
 /// <summary>Form tra cứu Phòng ban: lọc trên ArrayList ở BUS và trả kết quả qua biến static dùng một lần.</summary>
 public sealed class DepartmentLookupForm : Form
 {
-    private readonly DepartmentService _department_service;
+    private readonly DepartmentBUS _department_service;
     private readonly ArrayList _departments;
     private readonly TextBox _search_box = new() { Dock = DockStyle.Top, PlaceholderText = "Tìm theo mã, tên hoặc mô tả phòng ban..." };
     private readonly ListView _department_list = new()
@@ -22,7 +22,7 @@ public sealed class DepartmentLookupForm : Form
         MultiSelect = false
     };
 
-    public DepartmentLookupForm(DepartmentService department_service, List<Department> departments)
+    public DepartmentLookupForm(DepartmentBUS department_service, List<Department> departments)
     {
         _department_service = department_service;
         _departments = new ArrayList(departments);

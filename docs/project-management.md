@@ -31,8 +31,8 @@ Ngân sách, phụ cấp, thưởng không âm và tối đa 2 chữ số thập
 Ví dụ với Chi tiết dự án:
 
 1. DAO/ProjectDetail.cs: các thuộc tính chứa dữ liệu. Allowance là phụ cấp, Bonus là thưởng, CompletionPercentage là tiến độ.
-2. DAO/ProjectDetailDao.cs: đọc/ghi bảng ProjectDetails bằng SQL có tham số. IProjectDetailDao mô tả các hàm DAO phải có.
-3. BUS/ProjectDetailService.cs: kiểm tra dữ liệu rồi gọi DAO. SaveAsync thêm mới khi Id rỗng; mã như CTDA001 xác định bản ghi cần cập nhật.
+2. DAO/ProjectDetailDAO.cs: đọc/ghi bảng ProjectDetails bằng SQL có tham số. IProjectDetailDao mô tả các hàm DAO phải có.
+3. BUS/ProjectDetailBUS.cs: kiểm tra dữ liệu rồi gọi DAO. SaveAsync thêm mới khi Id rỗng; mã như CTDA001 xác định bản ghi cần cập nhật.
 4. GUI/ProjectDetailForm.cs: tạo ô nhập, lấy dữ liệu từ các ô và gọi BUS.
 
 Luồng khi bấm Lưu:
@@ -66,14 +66,14 @@ Tên bảng tiếng Anh:
 Kiểm thử BUS dùng DAO giả, không cần cài thêm thư viện test:
 
 ```powershell
-dotnet run --project tests/ProjectManagement.Tests
+dotnet run --project tests/HumanResourceManagement.Tests
 ```
 
 Kiểm thử tích hợp trên SQL Server LocalDB riêng:
 
 ```powershell
 SqlLocalDB create CodexEMSProjectTests -s
-dotnet run --project tests/ProjectManagement.Tests -- --sql
+dotnet run --project tests/HumanResourceManagement.Tests -- --sql
 ```
 
 Nếu instance đã có, dùng SqlLocalDB start CodexEMSProjectTests. Bộ test tạo database với tên EMS_ProjectTests_ kèm GUID và tự xóa khi xong; không đọc HRM_CONNECTION_STRING của ứng dụng.
@@ -82,7 +82,7 @@ Nếu máy dùng SQL Server thay cho LocalDB, chọn instance kiểm thử bằn
 
 ```powershell
 $env:HRM_TEST_SQL_SERVER = '.\SQL0405'
-dotnet run --project tests/ProjectManagement.Tests -- --sql
+dotnet run --project tests/HumanResourceManagement.Tests -- --sql
 ```
 
 Bộ test tạo database riêng trên instance này, chạy các script đến migration 09 và kiểm tra CRUD/khóa ngoại trước khi tự dọn database thử.

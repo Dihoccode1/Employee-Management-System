@@ -2,7 +2,7 @@ USE HumanResourceManagement;
 GO
 SET XACT_ABORT ON;
 
--- Script nâng cấp an toàn cho CSDL đã chạy 01_CreateDatabase.sql trước đó:
+-- Script nâng cấp an toàn cho CSDL đã chạy 01_TaoCoSoDuLieu.sql trước đó:
 -- bổ sung thuộc tính ERD cho Nhân sự, giữ nguyên khóa Id làm FK cho Hợp đồng/Dự án/Chấm công,
 -- đồng thời tạo bảng tham số nghiệp vụ dbo.SystemParameters và seed tham số mặc định.
 

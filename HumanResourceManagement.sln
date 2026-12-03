@@ -12,7 +12,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GUI", "GUI\GUI.csproj", "{B
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Web", "Web\Web.csproj", "{9886D34F-12D6-4EC9-9E08-B2A7F9806985}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ProjectManagement.Tests", "tests\ProjectManagement.Tests\ProjectManagement.Tests.csproj", "{130F3161-A256-4689-8986-4868D4AB4552}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "HumanResourceManagement.Tests", "tests\HumanResourceManagement.Tests\HumanResourceManagement.Tests.csproj", "{130F3161-A256-4689-8986-4868D4AB4552}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
