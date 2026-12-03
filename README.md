@@ -4,89 +4,89 @@
 
 ## Cấu trúc
 
-Tên file, lớp, hàm, biến và thuộc tính do dự án tự định nghĩa dùng tiếng Việt không dấu. Ví dụ: `NhanVienBUS.ThemAsync`, `NhanVienDAO.ThemAsync`, `NhanVien.HoTen`. Các tên theo quy ước .NET/Razor, lớp `MyConnection` theo yêu cầu đồ án, tên bảng/cột SQL và khóa JSON của API được giữ để tương thích. Mở solution `QuanLyNhanSu.sln`; dữ liệu thật vẫn dùng database `HumanResourceManagement`.
+Tên file, thư mục, lớp, hàm, biến và thuộc tính do dự án tự định nghĩa dùng tiếng Anh. Lớp/hàm/thuộc tính dùng PascalCase; biến và trường dữ liệu nội bộ dùng snake_case. Ví dụ: `EmployeeBUS.AddAsync`, `EmployeeDAO.AddAsync`, `Employee.FullName`. Comment và nội dung giao diện giữ tiếng Việt. Lớp `MyConnection`, tên bảng/cột SQL, mã dữ liệu và khóa JSON của API được giữ để tương thích. Mở solution `HumanResourceManagement.sln`; dữ liệu thật vẫn dùng database `HumanResourceManagement`.
 
-Mỗi thực thể có bộ **GUI (`ManHinh....cs`) → BUS (`...BUS.cs`) → DAO (`...DAO.cs`)** và model dữ liệu trong DAO, kết nối SQL Server bằng **MyConnection**. Xem [bảng file theo từng thực thể](tai_lieu/kien-truc.md#file-theo-từng-thực-thể). Form chấm công giữ hai danh sách main–sub; thêm/sửa/xóa trạng thái nằm trong form Trạng thái chấm công riêng.
+Mỗi thực thể có bộ **GUI (`...Form.cs`) → BUS (`...BUS.cs`) → DAO (`...DAO.cs`)** và model dữ liệu trong DAO, kết nối SQL Server bằng **MyConnection**. Xem [bảng file theo từng thực thể](docs/architecture.md#file-theo-từng-thực-thể). Form chấm công giữ hai danh sách main–sub; thêm/sửa/xóa trạng thái nằm trong form Trạng thái chấm công riêng.
 
 ```text
-QuanLyNhanSu.sln
+HumanResourceManagement.sln
 Directory.Build.props
 GUI/
   GUI.csproj
-  ChuongTrinh.cs
-  ManHinhChinh.cs
-  ManHinhChinh.Designer.cs
-  ManHinhNhanVien.cs
-  ManHinhBangLuong.cs
-  ManHinhChonNhanVien.cs
+  Program.cs
+  MainForm.cs
+  MainForm.Designer.cs
+  EmployeeForm.cs
+  PayrollForm.cs
+  EmployeeLookupForm.cs
   ...                              # Các form và file hỗ trợ khác
 BUS/
   BUS.csproj
-  NhanVienBUS.cs
-  BangLuongBUS.cs
-  BoTaoDichVu.cs
-  KiemTraDuLieuLuong.cs
-  NhapXuatNhanVienExcelBUS.cs
+  EmployeeBUS.cs
+  PayrollBUS.cs
+  ServiceFactory.cs
+  SalaryValidation.cs
+  EmployeeExcelBUS.cs
   ...
 DAO/
   DAO.csproj
-  NhanVien.cs                      # Model: dữ liệu của nhân viên
-  NhanVienDAO.cs                   # Truy vấn nhân viên
-  BangLuong.cs
-  BangLuongDAO.cs
+  Employee.cs                      # Model: dữ liệu của nhân viên
+  EmployeeDAO.cs                   # Truy vấn nhân viên
+  Payroll.cs
+  PayrollDAO.cs
   MyConnection.cs
-  HoTroThamSoSQL.cs
+  SqlParameterHelper.cs
   ...                              # Model, DAO, interface và helper
 Web/
   Web.csproj
-  ChuongTrinh.cs
-  KiemTraWeb.http
-  DieuKhien/
-    DieuKhienNhanVien.cs
-    DieuKhienBangLuong.cs
-  CauHinh/
-  MoRong/
-  MoHinh/
+  Program.cs
+  Web.http
+  Controllers/
+    EmployeesController.cs
+    PayrollController.cs
+  Configuration/
+  Extensions/
+  Models/
   Properties/
   Pages/
-    BangLuong.cshtml                 # Giao diện bảng lương bằng Razor
-    BangLuong.cshtml.cs              # Handler GET/POST bằng C#
+    Payroll.cshtml                 # Giao diện bảng lương bằng Razor
+    Payroll.cshtml.cs              # Handler GET/POST bằng C#
     Shared/
   wwwroot/
     css/
     js/
-co_so_du_lieu/                     # Script SQL Server
-tai_lieu/                          # ERD, kiến trúc, hướng dẫn
-kiem_thu/QuanLyNhanSu.KiemThu/
+database/                     # Script SQL Server
+docs/                          # ERD, kiến trúc, hướng dẫn
+tests/HumanResourceManagement.Tests/
 ```
 
-GUI, BUS và DAO đặt file trực tiếp trong từng project theo cách tổ chức của Pharma-Pos. Mỗi thực thể có ba file xử lý chính và một model, ví dụ `ManHinhNhanVien.cs` → `NhanVienBUS.cs` → `NhanVienDAO.cs`, kèm `DAO/NhanVien.cs`. Các file hỗ trợ cũng đặt trực tiếp trong lớp sử dụng chúng. Danh sách đầy đủ nằm trong [kiến trúc](tai_lieu/kien-truc.md).
+GUI, BUS và DAO đặt file trực tiếp trong từng project theo cách tổ chức của Pharma-Pos. Mỗi thực thể có ba file xử lý chính và một model, ví dụ `EmployeeForm.cs` → `EmployeeBUS.cs` → `EmployeeDAO.cs`, kèm `DAO/Employee.cs`. Các file hỗ trợ cũng đặt trực tiếp trong lớp sử dụng chúng. Danh sách đầy đủ nằm trong [kiến trúc](docs/architecture.md).
 
 `bin/` và `obj/` do .NET tạo khi build, được Git bỏ qua và ẩn trong Explorer của VS Code.
 
 ## Sơ đồ cơ sở dữ liệu (ERD)
 
-[![Sơ đồ ERD quản lý nhân sự](tai_lieu/diagrams/ERD_quan_ly_nhan_su.png)](tai_lieu/diagrams/ERD_quan_ly_nhan_su.png)
+[![Sơ đồ ERD quản lý nhân sự](docs/diagrams/human_resources_erd.png)](docs/diagrams/human_resources_erd.png)
 
 Nhấn vào hình để xem ảnh lớn.
 
-[ERD quản lý nhân sự — file draw.io](tai_lieu/diagrams/ERD_QLNS.drawio)
+[ERD quản lý nhân sự — file draw.io](docs/diagrams/ERD_HumanResources.drawio)
 
-Tải file và mở bằng draw.io/diagrams.net để xem hoặc chỉnh sửa. Sơ đồ gốc được giữ làm tài liệu tham khảo. Quản lý dự án triển khai theo các điều chỉnh đã thống nhất: quan hệ một–nhiều từ Dự án đến Phân công, bỏ khóa ngoại ngược và bỏ điểm đánh giá đóng góp. Xem [hướng dẫn quản lý dự án](tai_lieu/quan-ly-du-an.md).
+Tải file và mở bằng draw.io/diagrams.net để xem hoặc chỉnh sửa. Sơ đồ gốc được giữ làm tài liệu tham khảo. Quản lý dự án triển khai theo các điều chỉnh đã thống nhất: quan hệ một–nhiều từ Dự án đến Phân công, bỏ khóa ngoại ngược và bỏ điểm đánh giá đóng góp. Xem [hướng dẫn quản lý dự án](docs/project-management.md).
 
 ## Chạy ứng dụng
 
-Khi thêm nhân viên hoặc nhập nhân viên từ Excel, DAO tự tạo hợp đồng không xác định thời hạn, lấy ngày bắt đầu và lương cơ bản từ hồ sơ nhân viên. Hai bản ghi được lưu trong cùng giao dịch; nếu tạo hợp đồng lỗi thì nhân viên cũng không được lưu. Sửa hồ sơ không tạo thêm hay ghi đè hợp đồng đã có. Với nhân viên cũ chưa có hợp đồng, chạy `co_so_du_lieu/13_BoSungHopDongNhanVien.sql`; script chạy lại không sinh trùng.
+Khi thêm nhân viên hoặc nhập nhân viên từ Excel, DAO tự tạo hợp đồng không xác định thời hạn, lấy ngày bắt đầu và lương cơ bản từ hồ sơ nhân viên. Hai bản ghi được lưu trong cùng giao dịch; nếu tạo hợp đồng lỗi thì nhân viên cũng không được lưu. Sửa hồ sơ không tạo thêm hay ghi đè hợp đồng đã có. Với nhân viên cũ chưa có hợp đồng, chạy `database/13_EmployeeContractBackfill.sql`; script chạy lại không sinh trùng.
 
 1. Cài .NET 10 SDK, SQL Server và IDE hỗ trợ .NET 10/WinForms.
-2. Database hiện tại dùng khóa chuỗi như `Employee_ID = NV001`, `Department_ID = PB001`, `Payroll_ID = BL001`. Nếu đã có cấu trúc này thì dùng trực tiếp, không chạy lại các script schema cũ. Với database mới, chạy lần lượt `01_TaoCoSoDuLieu.sql`, `02_DuLieuMau.sql`, `03_QuanLyDuAn.sql`, `05_ThongTinLuong.sql`, `07_CapNhatNhanSuVaThamSo.sql`, rồi `09_KhoaNghiepVuDuyNhat.sql` trong thư mục `co_so_du_lieu/`. Dữ liệu mẫu từ script 04 hoặc 06 cần nạp trước script 09.
-3. Chạy thêm `co_so_du_lieu/14_ChiTietNguonBangLuong.sql`, rồi `co_so_du_lieu/15_QuyDinhPhat.sql` sau script 09 (áp dụng cả database đang có dữ liệu). Các script bổ sung lý do phạt, ghi chú phụ cấp chức vụ, nguồn tính lương, bảng `PenaltyRules` và khóa ngoại `Payroll.PenaltyRule_ID`; chạy lại không sinh trùng.
+2. Database hiện tại dùng khóa chuỗi như `Employee_ID = NV001`, `Department_ID = PB001`, `Payroll_ID = BL001`. Nếu đã có cấu trúc này thì dùng trực tiếp, không chạy lại các script schema cũ. Với database mới, chạy lần lượt `01_CreateDatabase.sql`, `02_SeedData.sql`, `03_ProjectManagement.sql`, `05_SalaryInformation.sql`, `07_HumanResourcesAndSettingsUpgrade.sql`, rồi `09_SingleBusinessKeys.sql` trong thư mục `database/`. Dữ liệu mẫu từ script 04 hoặc 06 cần nạp trước script 09.
+3. Chạy thêm `database/14_PayrollSourceDetails.sql`, rồi `database/15_PenaltyRules.sql` sau script 09 (áp dụng cả database đang có dữ liệu). Các script bổ sung lý do phạt, ghi chú phụ cấp chức vụ, nguồn tính lương, bảng `PenaltyRules` và khóa ngoại `Payroll.PenaltyRule_ID`; chạy lại không sinh trùng.
 4. Mở PowerShell tại thư mục solution:
 
 ```powershell
 $env:HRM_CONNECTION_STRING = 'Server=localhost;Database=HumanResourceManagement;Integrated Security=True;Encrypt=True;TrustServerCertificate=True'
-dotnet restore QuanLyNhanSu.sln
-dotnet build QuanLyNhanSu.sln --no-restore
+dotnet restore HumanResourceManagement.sln
+dotnet build HumanResourceManagement.sln --no-restore
 dotnet run --project GUI
 ```
 
@@ -103,25 +103,25 @@ Hoặc mở solution trong Visual Studio, đặt GUI làm Startup Project. Cần
 Kiểm thử BUS, không cần SQL Server:
 
 ```powershell
-dotnet run --project kiem_thu/QuanLyNhanSu.KiemThu
+dotnet run --project tests/HumanResourceManagement.Tests
 ```
 
-Hướng dẫn đọc code và kiểm thử SQL nằm trong [tai_lieu/quan-ly-du-an.md](tai_lieu/quan-ly-du-an.md).
+Hướng dẫn đọc code và kiểm thử SQL nằm trong [docs/project-management.md](docs/project-management.md).
 
 Kiểm tra mở rộng trước demo (tự tạo và dọn database kiểm thử riêng, không ghi vào dữ liệu demo):
 
 ```powershell
 $env:HRM_TEST_SQL_SERVER = '.\SQL0405'
-dotnet run --project kiem_thu/QuanLyNhanSu.KiemThu -- --demo-audit
+dotnet run --project tests/HumanResourceManagement.Tests -- --demo-audit
 ```
 
 Đối chiếu chỉ đọc các service với database đang cấu hình trong `HRM_CONNECTION_STRING`, tính thử công/lương và xuất kiểm tra Excel/PDF:
 
 ```powershell
-dotnet run --project kiem_thu/QuanLyNhanSu.KiemThu -- --live-read
+dotnet run --project tests/HumanResourceManagement.Tests -- --live-read
 ```
 
-Các tệp kiểm tra được lưu trong `kiem_thu/QuanLyNhanSu.KiemThu/bin/Debug/net10.0/DemoAuditFiles` và không đưa lên Git. Nhập nhân viên từ Excel kiểm tra toàn bộ lô ở BUS rồi dùng một transaction trong DAO; lỗi kiểm tra hoặc SQL không để lại các dòng đã nhập dở dang. Hàm tổng hợp từ chấm công ngày vẫn đọc `STANDARD_WORK_HOURS` từ SQL Server; màn hình chấm công tháng cho nhập số trực tiếp. Khi sửa công tháng, cần tính lại bảng lương và lưu để cập nhật kết quả đã ghi trước đó.
+Các tệp kiểm tra được lưu trong `tests/HumanResourceManagement.Tests/bin/Debug/net10.0/DemoAuditFiles` và không đưa lên Git. Nhập nhân viên từ Excel kiểm tra toàn bộ lô ở BUS rồi dùng một transaction trong DAO; lỗi kiểm tra hoặc SQL không để lại các dòng đã nhập dở dang. Hàm tổng hợp từ chấm công ngày vẫn đọc `STANDARD_WORK_HOURS` từ SQL Server; màn hình chấm công tháng cho nhập số trực tiếp. Khi sửa công tháng, cần tính lại bảng lương và lưu để cập nhật kết quả đã ghi trước đó.
 
 Ô **Họ và tên** khớp nguyên từ hoặc cụm từ liên tiếp, không phân biệt hoa/thường: tìm `An` không trả về `Anh`, `Khang`, `Trang` hay phần họ `Thanh`. Có thể nhập `Văn An` để tìm cả cụm; tìm kiếm giữ phân biệt dấu tiếng Việt.
 
@@ -137,7 +137,7 @@ Bấm **Thông tin lương** ở thanh bên sẽ mở thẳng **Bảng lương**
 
 Mười màn hình Chấm công ngày, Chấm công tháng, Bảng lương, Quy định phụ cấp, Phụ cấp nhân viên, Quy định thưởng, Quy định phạt, Khen thưởng nhân viên, Trạng thái chấm công và Thông tin phạt đều có **Thêm / Sửa / Xóa / Tìm kiếm nâng cao**. Nút đang chọn màu xanh lá; các nút lưu/xác nhận nằm riêng bên dưới. Sửa/Xóa cần chọn dòng, Xóa chuyển thông tin sang chỉ đọc và có bước xác nhận. Mã `CC`, `CCT`, `BL`, `QDPC`, `PCNV`, `QDT`, `QDP`, `KT`, `TTCC` tự hiện và không cho nhập; SQL Server sinh mã chính thức khi lưu qua DAO dùng `MyConnection`.
 
-Tab **Thông tin phạt** hiển thị các kỳ lương có tiền phạt, gồm mã bảng lương, mã/tên nhân viên, tháng/năm, quy định, số tiền, lý do, thực nhận và trạng thái bảng lương. **Thêm** chọn một bảng lương đã có và chưa bị phạt; **Sửa** đổi khoản phạt của kỳ được chọn; **Xóa** chỉ bỏ khoản phạt và hoàn lại tiền vào thực nhận, vẫn giữ bảng lương. Chọn quy định để gợi ý mức phạt; có thể nhập lý do cho nhiều lỗi và để không gắn quy định. Tìm kiếm hỗ trợ nhân viên, kỳ lương, khoảng tiền, lý do, quy định và trạng thái. Dữ liệu dùng chung các cột phạt trong `Payroll`, qua `ManHinhThongTinPhat → ThongTinPhatBUS → ThongTinPhatDAO → MyConnection`, không tạo thêm bảng hay mã phạt. Thay đổi chỉ cập nhật phần phạt, thực nhận và nguồn quy định; có kiểm tra bản ghi đã thay đổi để tránh ghi đè. Các tab đã mở cần bấm **Tải lại** để xem số tiền mới.
+Tab **Thông tin phạt** hiển thị các kỳ lương có tiền phạt, gồm mã bảng lương, mã/tên nhân viên, tháng/năm, quy định, số tiền, lý do, thực nhận và trạng thái bảng lương. **Thêm** chọn một bảng lương đã có và chưa bị phạt; **Sửa** đổi khoản phạt của kỳ được chọn; **Xóa** chỉ bỏ khoản phạt và hoàn lại tiền vào thực nhận, vẫn giữ bảng lương. Chọn quy định để gợi ý mức phạt; có thể nhập lý do cho nhiều lỗi và để không gắn quy định. Tìm kiếm hỗ trợ nhân viên, kỳ lương, khoảng tiền, lý do, quy định và trạng thái. Dữ liệu dùng chung các cột phạt trong `Payroll`, qua `PenaltyInfoForm → PenaltyInfoBUS → PenaltyInfoDAO → MyConnection`, không tạo thêm bảng hay mã phạt. Thay đổi chỉ cập nhật phần phạt, thực nhận và nguồn quy định; có kiểm tra bản ghi đã thay đổi để tránh ghi đè. Các tab đã mở cần bấm **Tải lại** để xem số tiền mới.
 
 **Tính lương** và **Kiểm tra công** dùng ở chế độ Thêm/Sửa. Chấm công tháng cho gõ mã nhân viên có gợi ý và tự hiện tên; chọn số ngày đi làm (có nửa ngày), nhập số ngày nghỉ và giờ tăng ca. Ngày công chuẩn tự tính bằng số ngày trong tháng trừ Chủ nhật; ngày công tính lương = đi làm + nghỉ hưởng lương. BUS bắt buộc đi làm + nghỉ hưởng lương + nghỉ không lương = công chuẩn. Nghỉ có phép gồm nghỉ hưởng lương và nghỉ có phép không lương: có phép - hưởng lương + không phép = không lương. Sai tổng, mã NV không có hoặc trùng kỳ đều bị chặn; lưu trực tiếp số nhập, không cần và không ghi đè chấm công ngày. Tìm nâng cao nằm ngay trong form, hỗ trợ AND/OR/NOT. Tất cả màn hình tìm nâng cao dùng bố cục hai cột như Bảng lương: các trường riêng theo nội dung, danh sách chọn từ dữ liệu, khoảng số/ngày từ–đến, không dùng ô phép so sánh chung. Có thể chỉ nhập một cận hoặc bỏ trống tiêu chí. Chấm công ngày giữ hai bảng trạng thái–chấm công; bộ lọc nhân viên/mã/khoảng ngày luôn nằm trong trạng thái đang chọn. Tất cả bộ lọc xử lý `ArrayList` tại BUS.
 
@@ -149,11 +149,11 @@ Nguồn tính được lưu cùng bảng lương ở mỗi lần Thêm/Sửa, n�
 
 Tab **Quy định phạt** quản lý mã `QDP`, tên, lý do/mô tả, mức tiền và ngày hiệu lực. Script 15 tạo bốn quy định minh họa: đi trễ dưới 30 phút (100.000đ), từ 30 phút (200.000đ), về sớm không có phép (150.000đ), không tuân thủ nội quy (300.000đ). Trong **Bảng lương**, chọn quy định để điền mức tiền và lý do; có thể điều chỉnh khoản áp dụng và ghi rõ lý do thực tế. Chọn **Không chọn / nhập tiền phạt thủ công** để lưu khoản không gắn quy định. Quy định chưa có hiệu lực trong kỳ sẽ bị từ chối; quy định đang được bảng lương tham chiếu không xóa được. Bản lương cũ giữ nguyên số tiền và chưa tự gán quy định. Chi tiết, PDF và Excel hiển thị mã/tên quy định cùng mức tham khảo đã lưu.
 
-Để bổ sung lý do cho bộ dữ liệu mẫu đã nạp từ script 10/11, chạy `co_so_du_lieu/16_BoSungLyDoPhatMau.sql` sau script 15. Script thêm quy định **Nghỉ không phép — 100.000đ/ngày**, chỉ gắn lý do khi công ngày, công tháng và khoản phạt khớp công thức tạo mẫu. Lý do ghi rõ số ngày, ngày nghỉ và nguồn minh họa. Riêng `BL004` được bổ sung tình huống **Vi phạm nội quy mức nhắc nhở** theo yêu cầu, đánh dấu rõ là minh họa, áp dụng mức đã nhập 100.000đ. Script giữ tiền phạt, lương thực nhận, lý do đã nhập và bản chụp nguồn; chạy lại không tạo trùng.
+Để bổ sung lý do cho bộ dữ liệu mẫu đã nạp từ script 10/11, chạy `database/16_PenaltyReasonSeed.sql` sau script 15. Script thêm quy định **Nghỉ không phép — 100.000đ/ngày**, chỉ gắn lý do khi công ngày, công tháng và khoản phạt khớp công thức tạo mẫu. Lý do ghi rõ số ngày, ngày nghỉ và nguồn minh họa. Riêng `BL004` được bổ sung tình huống **Vi phạm nội quy mức nhắc nhở** theo yêu cầu, đánh dấu rõ là minh họa, áp dụng mức đã nhập 100.000đ. Script giữ tiền phạt, lương thực nhận, lý do đã nhập và bản chụp nguồn; chạy lại không tạo trùng.
 
-Script `co_so_du_lieu/17_Them120NhanVienBiPhat.sql` bổ sung **120 nhân viên trước đó chưa bị phạt**, loại trừ **NV501**, mỗi người một kỳ trong 09–11/2026. Có 10 nhóm, mỗi nhóm 12 người: đi trễ nhẹ/nặng, về sớm, nghỉ không phép, nhiều lỗi kết hợp, nghỉ hai ngày, vi phạm nội quy. Mỗi lỗi ghi mã quy định, mã công ngày, ngày lỗi và tiền riêng. Khi nhiều loại lỗi, `PenaltyRule_ID` để trống và lý do liệt kê đầy đủ từng mã; tổng phạt là tổng các lỗi. Script điều chỉnh giờ/trạng thái công ngày, tổng hợp lại công tháng, bỏ thưởng chuyên cần khi không còn đủ điều kiện và tính lại lương theo công thức BUS. Các khoản phạt cũ và NV501 giữ nguyên. Chạy lại nhận diện danh sách đã có trong metadata `HRM_PenaltyDemo120` của bảng Payroll, không tăng thêm 120 người hoặc chèn dấu kỹ thuật vào lý do.
+Script `database/17_PenaltySampleEmployees.sql` bổ sung **120 nhân viên trước đó chưa bị phạt**, loại trừ **NV501**, mỗi người một kỳ trong 09–11/2026. Có 10 nhóm, mỗi nhóm 12 người: đi trễ nhẹ/nặng, về sớm, nghỉ không phép, nhiều lỗi kết hợp, nghỉ hai ngày, vi phạm nội quy. Mỗi lỗi ghi mã quy định, mã công ngày, ngày lỗi và tiền riêng. Khi nhiều loại lỗi, `PenaltyRule_ID` để trống và lý do liệt kê đầy đủ từng mã; tổng phạt là tổng các lỗi. Script điều chỉnh giờ/trạng thái công ngày, tổng hợp lại công tháng, bỏ thưởng chuyên cần khi không còn đủ điều kiện và tính lại lương theo công thức BUS. Các khoản phạt cũ và NV501 giữ nguyên. Chạy lại nhận diện danh sách đã có trong metadata `HRM_PenaltyDemo120` của bảng Payroll, không tăng thêm 120 người hoặc chèn dấu kỹ thuật vào lý do.
 
-Chạy `co_so_du_lieu/18_BoNhanDuLieuTrongLyDoPhat.sql` để bỏ nhãn tạo dữ liệu khỏi các lý do và mô tả quy định của bản đã nạp. Script chuyển danh sách 120 người sang metadata, giữ nguyên số tiền và giữ xuất xứ giả lập trong `HRM_PenaltyDataOrigin`. Đây là thay đổi trình bày, không biến dữ liệu tạo phục vụ đồ án thành chứng từ sự kiện thực tế.
+Chạy `database/18_PenaltyReasonDisplay.sql` để bỏ nhãn tạo dữ liệu khỏi các lý do và mô tả quy định của bản đã nạp. Script chuyển danh sách 120 người sang metadata, giữ nguyên số tiền và giữ xuất xứ giả lập trong `HRM_PenaltyDataOrigin`. Đây là thay đổi trình bày, không biến dữ liệu tạo phục vụ đồ án thành chứng từ sự kiện thực tế.
 
 Trong cửa sổ **Xem chi tiết**, bấm **Xuất PDF** hoặc **Xuất Excel** cạnh nút Đóng rồi chọn nơi lưu. PDF chứa thông tin nhân viên, kỳ lương, từng khoản tiền cùng giải thích và tự ngắt trang khi có nhiều dự án. Excel `.xlsx` có hai trang **TongQuan** và **ChungTuNguon**, giữ số tiền dạng số, đầy đủ mã chứng từ, dự án và lý do. Cả hai dùng đúng dữ liệu đã nạp trong cửa sổ, giữ cảnh báo đối chiếu của bản ghi cũ.
 
@@ -180,7 +180,7 @@ Sau khi database đã dùng khóa chuỗi theo script 09, mở **Thông tin lư�
 
 Ô **Tháng** và **Năm** trong Bảng lương cho nhập trực tiếp, có ví dụ khi trống. Chọn CCT sẽ điền sẵn kỳ; có thể sửa tháng (1–12) và năm (1753–9999), quý tự tính theo tháng. Khi tính/lưu sau đổi kỳ, giao diện chọn đúng CCT của cùng nhân viên trong kỳ mới và cập nhật ô CCT; nếu kỳ đó chưa có công thì báo lỗi. Đổi kỳ xóa kết quả lương xem trước cũ; không sửa dữ liệu chấm công đã lưu.
 
-Khi **Thêm mới**, `KiemTraKyThemMoi` trong BUS chặn kỳ thực tế vượt **tháng hiện tại theo giờ Việt Nam**; tháng hiện tại và tháng cũ vẫn được thêm. So cả năm/tháng, không gắn cố định mốc thời gian. Giới hạn theo tháng nên ngày cuối tháng hiện tại vẫn hợp lệ, kể cả khi chưa đến ngày đó. Quy tắc dùng chung cho WinForms, Web/API và nhập nhân viên từ Excel; không áp dụng cho Sửa, tìm kiếm/thống kê hoặc dữ liệu đã lưu.
+Khi **Thêm mới**, `CreationPeriodValidation` trong BUS chặn kỳ thực tế vượt **tháng hiện tại theo giờ Việt Nam**; tháng hiện tại và tháng cũ vẫn được thêm. So cả năm/tháng, không gắn cố định mốc thời gian. Giới hạn theo tháng nên ngày cuối tháng hiện tại vẫn hợp lệ, kể cả khi chưa đến ngày đó. Quy tắc dùng chung cho WinForms, Web/API và nhập nhân viên từ Excel; không áp dụng cho Sửa, tìm kiếm/thống kê hoặc dữ liệu đã lưu.
 
 | Nhóm dữ liệu | Quy tắc khi thêm |
 |---|---|
@@ -197,11 +197,11 @@ Quy tắc demo trong BUS:
 - Lương thực nhận = lương cơ bản hiện hành × công tính lương / công chuẩn + thưởng + phụ cấp − phạt. BUS lấy CurrentBaseSalary từ hồ sơ nhân viên, cộng thưởng ghi trong kỳ và phụ cấp còn hiệu lực. Bảng lương đã lưu giữ nguyên số tiền; tính lại kỳ cũ sẽ dùng mức lương hiện hành trong hồ sơ. Khoản có dự án được xếp vào nhóm dự án. Giờ tăng ca hiện dùng để xem tổng công, chưa quy đổi thành tiền.
 - Mã bản ghi do SQL Server sinh. Công chuẩn, công tính lương và tiền thực nhận tự tính; các thành phần công tháng được nhập/chọn. Các màn hình lương dùng `AND`, `OR`, `NOT`; Bảng lương có bộ lọc nhiều tiêu chí riêng, các màn hình còn lại giữ bộ lọc tương ứng.
 
-Với database mới, có thể nạp `co_so_du_lieu/06_DuLieuMinhHoa.sql` sau script `03` và trước script `09`. Database local đã có dữ liệu thì dùng trực tiếp các bản ghi hiện tại.
+Với database mới, có thể nạp `database/06_DemoSeed.sql` sau script `03` và trước script `09`. Database local đã có dữ liệu thì dùng trực tiếp các bản ghi hiện tại.
 
-Để mở rộng bộ dữ liệu đã chuyển sang khóa chuỗi, sao lưu database rồi chạy [co_so_du_lieu/10_DuLieuMinhHoaMoRong.sql](co_so_du_lieu/10_DuLieuMinhHoaMoRong.sql). Script bổ sung lên **165 nhân viên, 165 hợp đồng, 20 phòng ban, 8 chức vụ và 40 dự án**; mỗi dự án có 3 chi tiết, mỗi chi tiết có 2 công việc, mỗi công việc có 3 người được phân công. Dữ liệu là giả lập, email dùng miền `.example`. Script giữ bản ghi hiện có, bổ sung các ngày còn thiếu theo lịch thứ Hai–thứ Bảy trong **09–11/2026**, tổng hợp lại công tháng và tính lại bảng lương theo công thức BUS hiện tại (lương cơ bản từ hồ sơ nhân viên, tăng ca chỉ thống kê giờ). Phụ cấp chức vụ, tiền phạt và trạng thái đã nhập trong bảng lương cũ được giữ; số tiền thực nhận được cập nhật theo dữ liệu công, thưởng và phụ cấp mới. Chạy lại không sinh trùng. Các danh mục quy định và tham số hệ thống giữ nguyên.
+Để mở rộng bộ dữ liệu đã chuyển sang khóa chuỗi, sao lưu database rồi chạy [database/10_ExpandedDemoSeed.sql](database/10_ExpandedDemoSeed.sql). Script bổ sung lên **165 nhân viên, 165 hợp đồng, 20 phòng ban, 8 chức vụ và 40 dự án**; mỗi dự án có 3 chi tiết, mỗi chi tiết có 2 công việc, mỗi công việc có 3 người được phân công. Dữ liệu là giả lập, email dùng miền `.example`. Script giữ bản ghi hiện có, bổ sung các ngày còn thiếu theo lịch thứ Hai–thứ Bảy trong **09–11/2026**, tổng hợp lại công tháng và tính lại bảng lương theo công thức BUS hiện tại (lương cơ bản từ hồ sơ nhân viên, tăng ca chỉ thống kê giờ). Phụ cấp chức vụ, tiền phạt và trạng thái đã nhập trong bảng lương cũ được giữ; số tiền thực nhận được cập nhật theo dữ liệu công, thưởng và phụ cấp mới. Chạy lại không sinh trùng. Các danh mục quy định và tham số hệ thống giữ nguyên.
 
-Để nâng tiếp từ bộ 165 nhân viên lên **500 nhân viên, 500 hợp đồng, 55 phòng ban và 90 dự án**, sao lưu database rồi chạy [co_so_du_lieu/11_DuLieu500NhanVien.sql](co_so_du_lieu/11_DuLieu500NhanVien.sql) sau script 10. Bộ mới giữ 8 chức vụ, có 270 chi tiết dự án, 540 công việc, 4 người/công việc (2.160 phân công). Cả 55 phòng đều có nhân viên và ít nhất một dự án. Công ngày, công tháng, phụ cấp, thưởng và bảng lương kỳ 09–11/2026 được bổ sung, tính lại theo cùng quy tắc trên. Script chạy lại không sinh trùng; sau khi mở rộng lên 500 người, không chạy lại script 10 vì mục tiêu của script 10 là bộ 165 người.
+Để nâng tiếp từ bộ 165 nhân viên lên **500 nhân viên, 500 hợp đồng, 55 phòng ban và 90 dự án**, sao lưu database rồi chạy [database/11_Expanded500DemoSeed.sql](database/11_Expanded500DemoSeed.sql) sau script 10. Bộ mới giữ 8 chức vụ, có 270 chi tiết dự án, 540 công việc, 4 người/công việc (2.160 phân công). Cả 55 phòng đều có nhân viên và ít nhất một dự án. Công ngày, công tháng, phụ cấp, thưởng và bảng lương kỳ 09–11/2026 được bổ sung, tính lại theo cùng quy tắc trên. Script chạy lại không sinh trùng; sau khi mở rộng lên 500 người, không chạy lại script 10 vì mục tiêu của script 10 là bộ 165 người.
 
 ## Màn hình thống kê tổng hợp
 
@@ -225,9 +225,9 @@ Sau khi tạo database và đặt `HRM_CONNECTION_STRING` như trên:
 dotnet run --project Web
 ```
 
-Mở `http://localhost:5080` để vào thẳng bảng lương nhân viên. Web dùng **ASP.NET Core Razor Pages**: `Pages/BangLuong.cshtml` dựng giao diện và `Pages/BangLuong.cshtml.cs` xử lý GET/POST bằng C#, theo cách tổ chức của mẫu Web_CSharp. Trang giữ bố cục bảng lương WinForms, dùng chung BUS → DAO → MyConnection. Các API vẫn có thể gọi riêng bằng `Web/KiemTraWeb.http`; `GET /health` kiểm tra tiến trình, không kiểm tra database.
+Mở `http://localhost:5080` để vào thẳng bảng lương nhân viên. Web dùng **ASP.NET Core Razor Pages**: `Pages/Payroll.cshtml` dựng giao diện và `Pages/Payroll.cshtml.cs` xử lý GET/POST bằng C#, theo cách tổ chức của mẫu Web_CSharp. Trang giữ bố cục bảng lương WinForms, dùng chung BUS → DAO → MyConnection. Các API vẫn có thể gọi riêng bằng `Web/Web.http`; `GET /health` kiểm tra tiến trình, không kiểm tra database.
 
-Web vẫn mở được khi chưa cấu hình database và hiển thị thông báo ngay trên trang; API bảng lương trả HTTP 503. Xem [hướng dẫn web/API](tai_lieu/api-web.md) để cấu hình và sử dụng trang bảng lương.
+Web vẫn mở được khi chưa cấu hình database và hiển thị thông báo ngay trên trang; API bảng lương trả HTTP 503. Xem [hướng dẫn web/API](docs/web-api.md) để cấu hình và sử dụng trang bảng lương.
 
 ## Quy ước
 
@@ -238,4 +238,4 @@ Web vẫn mở được khi chưa cấu hình database và hiển thị thông b
 - Model trong DAO chứa dữ liệu truyền giữa các lớp; truy vấn SQL nằm trong các file Dao.cs.
 - Thêm chức năng theo thứ tự model → DAO → BUS → GUI.
 - Theo yêu cầu môn học, tìm kiếm trên `ArrayList` sẽ nằm trong BUS; biến `static` phục vụ chọn dữ liệu giữa các Form sẽ nằm trong GUI.
-- Xem [kiến trúc](tai_lieu/kien-truc.md) và [đối chiếu yêu cầu đồ án](tai_lieu/yeu-cau-do-an.md) trước khi triển khai.
+- Xem [kiến trúc](docs/architecture.md) và [đối chiếu yêu cầu đồ án](docs/project-requirements.md) trước khi triển khai.

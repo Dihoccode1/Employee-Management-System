@@ -6,19 +6,19 @@ namespace DAO;
 // Mỗi DAO tự mở và giải phóng kết nối khi thực hiện truy vấn.
 public sealed class MyConnection
 {
-    private readonly string _chuoi_ket_noi;
+    private readonly string _connection_string;
 
     // TƯ DUY: Nhận chuỗi kết nối để khởi tạo đối tượng tạo kết nối cho các DAO.
-    public MyConnection(string chuoi_ket_noi)
+    public MyConnection(string connection_string)
     {
         // Bước 1: Lưu chuỗi kết nối để dùng lại mỗi khi DAO cần một kết nối mới.
-        _chuoi_ket_noi = chuoi_ket_noi;
+        _connection_string = connection_string;
     }
 
     // TƯ DUY: Dùng chuỗi đã lưu và trả về một kết nối SQL Server mới ở trạng thái đóng.
-    public SqlConnection TaoKetNoi()
+    public SqlConnection CreateConnection()
     {
         // Bước 1: Tạo kết nối riêng để DAO mở khi cần thực hiện truy vấn.
-        return new SqlConnection(_chuoi_ket_noi);
+        return new SqlConnection(_connection_string);
     }
 }
