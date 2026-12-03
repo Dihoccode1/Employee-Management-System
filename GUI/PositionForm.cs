@@ -9,6 +9,8 @@ namespace GUI;
 public sealed class PositionForm : Form
 {
     private readonly PositionBUS _service;
+    private readonly EmployeeBUS _employee_service;
+    private ArrayList _employees = new();
     private ArrayList _cached_items = new();
     private PositionSearchFilter? _applied_filter;
     private PositionAction _current_action = PositionAction.Add;
@@ -55,15 +57,25 @@ public sealed class PositionForm : Form
         HideSelection = false,
         GridLines = true
     };
+    private readonly ListView _employee_list = new()
+    {
+        Name = "PositionEmployees", Dock = DockStyle.Fill, View = View.Details,
+        FullRowSelect = true, MultiSelect = false, HideSelection = false, GridLines = true
+    };
+    private readonly GroupBox _employee_panel = new()
+    {
+        Dock = DockStyle.Fill, Text = "Nhân viên — chọn một chức vụ ở bảng trên (nhấp đúp nhân viên để xem chi tiết)"
+    };
 
     public PositionForm(string? connection_string = null)
     {
         string connection = connection_string ?? Environment.GetEnvironmentVariable("HRM_CONNECTION_STRING")
             ?? "Server=localhost;Database=HumanResourceManagement;Integrated Security=True;TrustServerCertificate=True";
         _service = ServiceFactory.CreatePositionService(connection);
-        Text = "Quản lý Chức vụ";
+        _employee_service = ServiceFactory.CreateEmployeeService(connection);
+        Text = "Chức vụ (Main–Sub)";
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(1000, 650);
+        ClientSize = new Size(1000, 680);
         MinimumSize = new Size(720, 460);
         Font = new Font("Segoe UI", 9.5f);
         _search_match.Items.AddRange(["Khớp tất cả thông tin", "Khớp ít nhất một thông tin"]);
@@ -72,6 +84,12 @@ public sealed class PositionForm : Form
         _position_list.Columns.Add("Tên chức vụ", 210);
         _position_list.Columns.Add("Phụ cấp chức vụ (đ)", 160, HorizontalAlignment.Right);
         _position_list.Columns.Add("Mô tả", 285);
+        _position_list.Name = "PositionList";
+        foreach (var column in new (string Name, int Width)[]
+        {
+            ("Mã NV", 95), ("Họ và tên", 210), ("Phòng ban", 160),
+            ("Ngày vào làm", 120), ("Điện thoại", 130), ("Email", 210), ("Trạng thái", 140)
+        }) _employee_list.Columns.Add(column.Name, column.Width);
         BuildLayout();
         HookEvents();
         SwitchMode(PositionAction.Add);
@@ -111,7 +129,22 @@ public sealed class PositionForm : Form
         _quick_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         AddField(_quick_panel, "Tìm nhanh:", _quick_search, 0, 0);
         _layout.Controls.Add(_quick_panel, 0, 4);
-        _layout.Controls.Add(_position_list, 0, 5);
+        // Main: chức vụ. Sub: nhân viên liên kết bằng PositionId của chức vụ đang chọn.
+        var main_sub = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty
+        };
+        main_sub.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
+        main_sub.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+        var position_panel = new GroupBox
+        {
+            Dock = DockStyle.Fill, Text = "Danh sách chức vụ — chọn một dòng để xem nhân viên"
+        };
+        position_panel.Controls.Add(_position_list);
+        _employee_panel.Controls.Add(_employee_list);
+        main_sub.Controls.Add(position_panel, 0, 0);
+        main_sub.Controls.Add(_employee_panel, 0, 1);
+        _layout.Controls.Add(main_sub, 0, 5);
         _layout.Controls.Add(_record_label, 0, 6);
         Controls.Add(_layout);
     }
@@ -160,7 +193,17 @@ public sealed class PositionForm : Form
         _quick_search.TextChanged += (_, _) => RenderList(FilterCachedItems());
         _position_list.SelectedIndexChanged += (_, _) =>
         {
-            if (!_updating_list && !_busy) SelectFromList();
+            if (_updating_list || _busy) return;
+            // Xem nhân viên được ở cả bốn chế độ, kể cả khi chưa bật Sửa/Xóa chức vụ.
+            RenderEmployees();
+            SelectFromList();
+        };
+        _employee_list.DoubleClick += (_, _) => OpenSelectedEmployeeDetails();
+        _employee_list.KeyDown += (_, args) =>
+        {
+            if (args.KeyCode != Keys.Enter || args.SuppressKeyPress) return;
+            args.SuppressKeyPress = true;
+            OpenSelectedEmployeeDetails();
         };
         foreach (TextBox input in new[] { _search_code, _search_name, _search_description, _search_allowance_from, _search_allowance_to })
             input.KeyDown += (_, args) =>
@@ -196,7 +239,7 @@ public sealed class PositionForm : Form
         _layout.RowStyles[4].Height = search_mode ? 0 : 34;
         _quick_panel.Visible = !search_mode;
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
-        _btn_new.Enabled = _load_button.Enabled = _position_list.Enabled = !_busy;
+        _btn_new.Enabled = _load_button.Enabled = _position_list.Enabled = _employee_list.Enabled = !_busy;
         _btn_commit.Enabled = !_busy && (_current_action == PositionAction.Add || has_selection);
         _btn_commit.Text = _current_action switch { PositionAction.Edit => "Lưu thay đổi", PositionAction.Delete => "Xác nhận xóa", _ => "Lưu chức vụ mới" };
         _mode_label.Text = _current_action switch
@@ -233,6 +276,7 @@ public sealed class PositionForm : Form
             if (clear_selection) _position_list.SelectedItems.Clear();
         }
         finally { _updating_list = false; }
+        RenderEmployees();
         UpdateModePresentation();
     }
 
@@ -256,6 +300,9 @@ public sealed class PositionForm : Form
     {
         var items = await _service.GetAllAsync();
         if (IsDisposed) return;
+        var employees = await _employee_service.GetAllAsync();
+        if (IsDisposed) return;
+        _employees = new ArrayList(employees);
         _cached_items = new ArrayList(items);
         RenderList(FilterCachedItems());
         if (_current_action == PositionAction.Add) await RefreshNextIdCoreAsync();
@@ -377,6 +424,42 @@ public sealed class PositionForm : Form
     private static decimal? ReadAllowance(TextBox input, string label)
     {
         return AdvancedSearchPanel.ReadNumber(input,label);
+    }
+
+    private void RenderEmployees()
+    {
+        if (IsDisposed) return;
+        var position = _position_list.SelectedItems.Count == 1
+            ? _position_list.SelectedItems[0].Tag as Position : null;
+        // Tái sử dụng bộ lọc BUS; GUI không viết SQL hoặc tự suy luận liên kết bằng tên chức vụ.
+        var items = position is null ? new ArrayList() : _employee_service.SearchFiltered(
+            _employees, new EmployeeSearchFilter { PositionId = position.Id });
+        _employee_list.BeginUpdate();
+        try
+        {
+            _employee_list.Items.Clear();
+            foreach (Employee item in items)
+            {
+                item.SynchronizeFullName();
+                _employee_list.Items.Add(new ListViewItem([
+                    item.Id, item.FullName, item.DepartmentName, item.HireDate.ToString("dd/MM/yyyy"),
+                    item.PhoneNumber, item.Email ?? "", item.Status
+                ]) { Tag = item });
+            }
+        }
+        finally { _employee_list.EndUpdate(); }
+        _employee_panel.Text = position is null
+            ? "Nhân viên — chọn một chức vụ ở bảng trên (nhấp đúp nhân viên để xem chi tiết)"
+            : $"Nhân viên — {position.Id} - {position.Name}: {items.Count} người (nhấp đúp để xem chi tiết)";
+    }
+
+    private void OpenSelectedEmployeeDetails()
+    {
+        if (_busy || _employee_list.SelectedItems.Count != 1 || _employee_list.SelectedItems[0].Tag is not Employee employee)
+            return;
+
+        using var dialog = new EmployeeDetailsDialog(employee);
+        dialog.ShowDialog(TopLevelControl ?? this);
     }
 
     private enum PositionAction { Add, Edit, Delete, Search }

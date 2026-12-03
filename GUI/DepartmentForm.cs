@@ -60,7 +60,7 @@ public sealed class DepartmentForm : Form
     };
     private readonly GroupBox _employee_panel = new()
     {
-        Dock = DockStyle.Fill, Text = "Nhân viên — chọn một phòng ban ở bảng trên"
+        Dock = DockStyle.Fill, Text = "Nhân viên — chọn một phòng ban ở bảng trên (nhấp đúp nhân viên để xem chi tiết)"
     };
 
     public DepartmentForm(string? connection_string = null)
@@ -189,6 +189,13 @@ public sealed class DepartmentForm : Form
             RenderEmployees();
             SelectFromList();
         };
+        _employee_list.DoubleClick += (_, _) => OpenSelectedEmployeeDetails();
+        _employee_list.KeyDown += (_, args) =>
+        {
+            if (args.KeyCode != Keys.Enter || args.SuppressKeyPress) return;
+            args.SuppressKeyPress = true;
+            OpenSelectedEmployeeDetails();
+        };
         foreach (TextBox input in new[] { _search_code, _search_name, _search_description })
             input.KeyDown += (_, args) =>
             {
@@ -220,7 +227,7 @@ public sealed class DepartmentForm : Form
         _layout.RowStyles[4].Height = search_mode ? 0 : 34;
         _quick_panel.Visible = !search_mode;
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
-        _btn_new.Enabled = _load_button.Enabled = _department_list.Enabled = !_busy;
+        _btn_new.Enabled = _load_button.Enabled = _department_list.Enabled = _employee_list.Enabled = !_busy;
         _btn_commit.Enabled = !_busy && (_current_action == DepartmentAction.Add || has_selection);
         _btn_commit.Text = _current_action switch { DepartmentAction.Edit => "Lưu thay đổi", DepartmentAction.Delete => "Xác nhận xóa", _ => "Lưu phòng ban mới" };
         _mode_label.Text = _current_action switch
@@ -409,8 +416,17 @@ public sealed class DepartmentForm : Form
         }
         finally { _employee_list.EndUpdate(); }
         _employee_panel.Text = department is null
-            ? "Nhân viên — chọn một phòng ban ở bảng trên"
-            : $"Nhân viên — {department.Id} - {department.Name}: {items.Count} người";
+            ? "Nhân viên — chọn một phòng ban ở bảng trên (nhấp đúp nhân viên để xem chi tiết)"
+            : $"Nhân viên — {department.Id} - {department.Name}: {items.Count} người (nhấp đúp để xem chi tiết)";
+    }
+
+    private void OpenSelectedEmployeeDetails()
+    {
+        if (_busy || _employee_list.SelectedItems.Count != 1 || _employee_list.SelectedItems[0].Tag is not Employee employee)
+            return;
+
+        using var dialog = new EmployeeDetailsDialog(employee);
+        dialog.ShowDialog(TopLevelControl ?? this);
     }
 
     private enum DepartmentAction { Add, Edit, Delete, Search }

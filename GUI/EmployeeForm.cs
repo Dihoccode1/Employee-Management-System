@@ -71,6 +71,7 @@ public sealed class EmployeeForm : Form
     private readonly Button _btn_advanced_search = CreateButton("Tìm kiếm nâng cao");
     private readonly Button _btn_commit = CreateButton("Lưu nhân viên mới");
     private readonly Button _btn_new = CreateButton("Làm mới");
+    private readonly Button _btn_details = CreateButton("Xem chi tiết");
     private readonly Button _btn_import_xls = CreateButton("Nhập Excel (.xls)");
     private readonly Button _btn_export_xls = CreateButton("Xuất Excel (.xls)");
     private readonly Button _load_button = CreateButton("Tải lại");
@@ -122,6 +123,7 @@ public sealed class EmployeeForm : Form
         ClientSize = new Size(1180, 720);
         MinimumSize = new Size(760, 560);
         Font = new Font("Segoe UI", 9.5f);
+        _btn_details.Name = "ViewDetailsEmployee";
 
         InitializeDropdowns();
         InitializeListColumns();
@@ -212,7 +214,7 @@ public sealed class EmployeeForm : Form
         _content_panel.Controls.Add(editor);
         origin.Controls.Add(_content_panel, 0, 2);
         var utilities = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        utilities.Controls.AddRange([_btn_commit, _btn_new, _load_button, _btn_import_xls, _btn_export_xls]);
+        utilities.Controls.AddRange([_btn_commit, _btn_new, _btn_details, _load_button, _btn_import_xls, _btn_export_xls]);
         origin.Controls.Add(utilities, 0, 3);
         var quick_search = _quick_search_panel;
         quick_search.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
@@ -350,6 +352,30 @@ public sealed class EmployeeForm : Form
             EmployeeAction.Search => _btn_advanced_search,
             _ => _btn_add
         });
+        UpdateDetailsButtonState();
+    }
+
+    private void UpdateDetailsButtonState()
+    {
+        _btn_details.Enabled = !_is_committing
+            && _employee_list.SelectedItems.Count == 1
+            && _employee_list.SelectedItems[0].Tag is Employee;
+    }
+
+    private void OpenSelectedEmployeeDetails()
+    {
+        if (_is_committing)
+            return;
+
+        if (_employee_list.SelectedItems.Count != 1 || _employee_list.SelectedItems[0].Tag is not Employee employee)
+        {
+            MessageBox.Show(this, "Vui lòng chọn một nhân viên trong bảng bên dưới để xem chi tiết.",
+                "Xem chi tiết nhân viên", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        using var dialog = new EmployeeDetailsDialog(employee);
+        dialog.ShowDialog(TopLevelControl ?? this);
     }
 
     private async Task CommitCurrentActionAsync()
@@ -421,11 +447,17 @@ public sealed class EmployeeForm : Form
 
         _btn_export_xls.Click += (_, _) => ExportExcel();
         _btn_import_xls.Click += async (_, _) => await ImportExcelAsync();
+        _btn_details.Click += (_, _) => OpenSelectedEmployeeDetails();
 
         _employee_list.SelectedIndexChanged += (_, _) =>
         {
-            if (!_updating_inputs && !_is_committing) SelectFromList();
+            if (!_updating_inputs && !_is_committing)
+            {
+                UpdateDetailsButtonState();
+                SelectFromList();
+            }
         };
+        _employee_list.DoubleClick += (_, _) => OpenSelectedEmployeeDetails();
     }
 
     private void ResetEmployeeEditor(bool clear_selection = true)
