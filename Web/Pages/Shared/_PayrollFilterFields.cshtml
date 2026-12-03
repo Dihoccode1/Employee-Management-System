@@ -1,8 +1,0 @@
-@model Web.Models.PayrollPageFilter
-@* Mang bộ lọc qua form sửa/xóa mà không cho chúng tham gia dữ liệu tính lương. *@
-<input type="hidden" name="filter.Keyword" value="@Model.Keyword" />
-<input type="hidden" name="filter.UseAmount" value="@Model.UseAmount.ToString().ToLowerInvariant()" />
-<input type="hidden" name="filter.Join" value="@Model.Join" />
-<input type="hidden" name="filter.Comparison" value="@Model.Comparison" />
-<input type="hidden" name="filter.Amount" value="@(Model.Amount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty)" />
-<input type="hidden" name="filter.Negate" value="@Model.Negate.ToString().ToLowerInvariant()" />

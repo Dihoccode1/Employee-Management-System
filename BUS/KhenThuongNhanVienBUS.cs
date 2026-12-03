@@ -1,6 +1,6 @@
 using System.Collections;
 using DAO;
-using static BUS.SalaryValidation;
+using static BUS.KiemTraDuLieuLuong;
 
 namespace BUS;
 
@@ -8,144 +8,174 @@ namespace BUS;
 // Async là hàm bất đồng bộ; await chờ kết quả mà không chặn luồng giao diện.
 public sealed class KhenThuongNhanVienBUS
 {
-    private readonly KhenThuongNhanVienDAO _dao_khen_thuong;
-    private readonly RewardRuleDao _dao_quy_dinh;
-    private readonly PayrollInputsDao _dao_du_lieu_luong;
+    private readonly KhenThuongNhanVienDAO dao_khen_thuong;
+    private readonly QuyDinhThuongDAO dao_quy_dinh;
+    private readonly DuLieuTinhLuongDAO dao_du_lieu_luong;
     // Danh sách trong bộ nhớ, tương tự dssv của mẫu quản lý sinh viên.
-    private ArrayList _danh_sach = new ArrayList();
+    private ArrayList danh_sach = new ArrayList();
 
-    // Nhận DAO từ ServiceFactory; BUS dùng DAO để truy cập dữ liệu, không viết SQL tại đây.
+    // Nhận DAO từ BoTaoDichVu; BUS dùng DAO để truy cập dữ liệu, không viết SQL tại đây.
     public KhenThuongNhanVienBUS(KhenThuongNhanVienDAO dao_khen_thuong,
-        RewardRuleDao dao_quy_dinh, PayrollInputsDao dao_du_lieu_luong)
+        QuyDinhThuongDAO dao_quy_dinh, DuLieuTinhLuongDAO dao_du_lieu_luong)
     {
-        _dao_khen_thuong = dao_khen_thuong;
-        _dao_quy_dinh = dao_quy_dinh;
-        _dao_du_lieu_luong = dao_du_lieu_luong;
+        this.dao_khen_thuong = dao_khen_thuong;
+        this.dao_quy_dinh = dao_quy_dinh;
+        this.dao_du_lieu_luong = dao_du_lieu_luong;
+    }
+
+    // Giống DsSV trong mẫu: danh sách đã đọc vào BUS.
+    public ArrayList DanhSach
+    {
+        get { return danh_sach; }
+    }
+
+    // ĐỌC: gọi DAO rồi nạp ArrayList, giống doc_dssv().
+    public void DocDanhSach()
+    {
+        danh_sach = new ArrayList(dao_khen_thuong.DocDanhSach());
+    }
+
+    // THÊM: kiểm tra, ghi SQL để lấy mã tự sinh rồi thêm đối tượng vào ArrayList.
+    public void Them(KhenThuongNhanVien khen_thuong)
+    {
+        ArgumentNullException.ThrowIfNull(khen_thuong);
+        KiemTraKyThemMoi.Ngay(khen_thuong.NgayThuong,"Ngày thưởng");
+        KiemTraVaChuanHoa(khen_thuong);
+        if (TonTaiMa(khen_thuong.Ma))
+            throw new ArgumentException("Trùng mã khen thưởng.");
+        if (!string.IsNullOrEmpty(khen_thuong.Ma))
+            throw new ArgumentException("Thêm khen thưởng mới phải để trống mã.");
+        khen_thuong.Ma = dao_khen_thuong.Them(khen_thuong);
+        danh_sach.Add(khen_thuong);
+    }
+
+    // SỬA: nhận vị trí và đối tượng mới, giống sua(vitri, sv) trong mẫu.
+    public void Sua(int vi_tri, KhenThuongNhanVien khen_thuong)
+    {
+        KiemTraVaChuanHoa(khen_thuong);
+        KiemTraViTri(vi_tri, khen_thuong.Ma);
+        dao_khen_thuong.Sua(khen_thuong);
+        danh_sach.RemoveAt(vi_tri);
+        danh_sach.Insert(vi_tri, khen_thuong);
+    }
+
+    // XÓA: nhận đối tượng, xóa SQL thành công rồi mới bỏ khỏi danh sách.
+    public void Xoa(KhenThuongNhanVien khen_thuong)
+    {
+        int vi_tri = TimViTri(khen_thuong.Ma);
+        dao_khen_thuong.Xoa(khen_thuong.Ma);
+        danh_sach.RemoveAt(vi_tri);
     }
 
     // Đọc danh sách các khoản thưởng nhân viên.
-    public async Task<List<EmployeeReward>> LayDanhSachAsync()
+    public async Task<List<KhenThuongNhanVien>> LayDanhSachAsync()
     {
-        List<EmployeeReward> ket_qua = await _dao_khen_thuong.DocDanhSachAsync();
-        _danh_sach = new ArrayList(ket_qua);
+        List<KhenThuongNhanVien> ket_qua = await dao_khen_thuong.DocDanhSachAsync();
+        danh_sach = new ArrayList(ket_qua);
         return ket_qua;
     }
 
     // Xem trước mã KT kế tiếp; SQL Server cấp mã khi lưu.
     public Task<string> XemMaTiepTheoAsync()
     {
-        return _dao_khen_thuong.XemMaTiepTheoAsync();
+        return dao_khen_thuong.XemMaTiepTheoAsync();
     }
 
     // Lấy danh sách quy định để điền vào ô chọn quy định thưởng.
-    public Task<List<RewardRule>> LayQuyDinhThuongAsync()
+    public Task<List<QuyDinhThuong>> LayQuyDinhThuongAsync()
     {
-        return _dao_quy_dinh.GetAllAsync();
+        return dao_quy_dinh.LayDanhSachAsync();
     }
 
     // Lấy mã/tên dự án, dùng khi lập khoản thưởng gắn với dự án.
-    public Task<List<Lookup>> LayDanhSachDuAnAsync()
+    public Task<List<MucTraCuu>> LayDanhSachDuAnAsync()
     {
-        return _dao_du_lieu_luong.GetProjectsAsync();
+        return dao_du_lieu_luong.LayDuAnAsync();
     }
 
-    // HÀM 1 - THÊM: chỉ nhận khoản thưởng chưa có mã; trả mã KT do SQL Server cấp.
-    public async Task<string> ThemAsync(EmployeeReward khen_thuong)
+    // Phần nối với Web/WinForms; gọi đúng các hàm đơn giản ở trên trên luồng nền.
+    public async Task<string> ThemAsync(KhenThuongNhanVien khen_thuong)
+    {
+        await Task.Run(() => Them(khen_thuong));
+        return khen_thuong.Ma;
+    }
+
+    public async Task<string> SuaAsync(KhenThuongNhanVien khen_thuong)
     {
         ArgumentNullException.ThrowIfNull(khen_thuong);
-        if (khen_thuong.Id != string.Empty)
-            throw new ArgumentException("Thêm khen thưởng mới phải để trống mã.");
-        EmployeeReward thuong_hop_le = await KiemTraVaChuanHoaAsync(khen_thuong);
-        string ma = await _dao_khen_thuong.ThemAsync(thuong_hop_le);
-        _danh_sach.Add(thuong_hop_le with { Id = ma }); // SQL lưu thành công mới thêm vào danh sách.
-        return ma;
+        KiemTraMaBatBuoc(khen_thuong.Ma, "khoản khen thưởng cần sửa");
+        await LayDanhSachAsync();
+        int vi_tri = TimViTri(khen_thuong.Ma);
+        await Task.Run(() => Sua(vi_tri, khen_thuong));
+        return khen_thuong.Ma;
     }
 
-    // HÀM 2 - SỬA: mã phải được chọn; kiểm tra xong mới cập nhật và trả lại mã đó.
-    public async Task<string> SuaAsync(EmployeeReward khen_thuong)
+    public async Task XoaAsync(string ma)
     {
-        ArgumentNullException.ThrowIfNull(khen_thuong);
-        PositiveId(khen_thuong.Id, "khoản thưởng cần sửa"); // Ngăn sửa với mã rỗng.
-        EmployeeReward thuong_hop_le = await KiemTraVaChuanHoaAsync(khen_thuong);
-        string ma = await _dao_khen_thuong.SuaAsync(thuong_hop_le);
-        CapNhatDanhSach(thuong_hop_le);
-        return ma;
+        KiemTraMaBatBuoc(ma, "khoản khen thưởng");
+        await LayDanhSachAsync();
+        KhenThuongNhanVien khen_thuong = (KhenThuongNhanVien)danh_sach[TimViTri(ma)]!;
+        await Task.Run(() => Xoa(khen_thuong));
     }
 
-    // HÀM 3 - XÓA: nhận mã khoản thưởng, kiểm tra không trống rồi yêu cầu DAO xóa.
-    public async Task XoaAsync(string ma_khen_thuong)
+    // TÌM KIẾM: trả danh sách khen thưởng có tên nhân viên chứa từ cần tìm.
+    public ArrayList TimKiem(string ten)
     {
-        if (string.IsNullOrWhiteSpace(ma_khen_thuong))
-            throw new ArgumentException("Hãy chọn khoản thưởng.");
-        await _dao_khen_thuong.XoaAsync(ma_khen_thuong);
-        XoaKhoiDanhSach(ma_khen_thuong);
+        ArrayList ket_qua = new ArrayList();
+        ten = ten.Trim();
+        foreach (KhenThuongNhanVien khen_thuong in danh_sach)
+            if (khen_thuong.TenNhanVien.Contains(ten, StringComparison.OrdinalIgnoreCase))
+                ket_qua.Add(khen_thuong);
+        return ket_qua;
     }
 
-    // HÀM 4 - TÌM KIẾM: duyệt ArrayList đã đọc, thấy mã thì trả true, không thấy trả false.
-    public bool TimKiem(string ma)
+    // Kiểm tra mã đã có trong danh sách, dùng để phát hiện trùng mã khi thêm.
+    public bool TonTaiMa(string ma)
     {
-        foreach (EmployeeReward khen_thuong in _danh_sach)
+        foreach (KhenThuongNhanVien khen_thuong in danh_sach)
         {
-            if (khen_thuong.Id == ma)
+            if (khen_thuong.Ma == ma)
                 return true;
         }
         return false;
     }
 
-    // Giống sửa sinh viên trong mẫu: tìm bản cũ rồi thay bằng bản mới.
-    private void CapNhatDanhSach(EmployeeReward thuong_moi)
+    // Tìm vị trí khi giao diện chỉ truyền mã bản ghi.
+    private int TimViTri(string ma)
     {
-        for (int i = 0; i < _danh_sach.Count; i++)
+        for (int i = 0; i < danh_sach.Count; i++)
         {
-            EmployeeReward thuong_cu = (EmployeeReward)_danh_sach[i]!;
-            if (thuong_cu.Id == thuong_moi.Id)
-            {
-                _danh_sach[i] = thuong_moi;
-                return;
-            }
+            KhenThuongNhanVien khen_thuong = (KhenThuongNhanVien)danh_sach[i]!;
+            if (khen_thuong.Ma == ma)
+                return i;
         }
-        _danh_sach.Add(thuong_moi);
+        throw new InvalidOperationException("Không tìm thấy khoản khen thưởng cần sửa hoặc xóa.");
     }
 
-    // Chỉ cập nhật danh sách sau khi lệnh xóa SQL hoàn tất.
-    private void XoaKhoiDanhSach(string ma)
+    // Sửa đúng dòng đang chọn, không cho đổi mã của bản ghi.
+    private void KiemTraViTri(int vi_tri, string ma)
     {
-        for (int i = _danh_sach.Count - 1; i >= 0; i--)
-        {
-            EmployeeReward khen_thuong = (EmployeeReward)_danh_sach[i]!;
-            if (khen_thuong.Id == ma)
-                _danh_sach.RemoveAt(i);
-        }
+        if (vi_tri < 0 || vi_tri >= danh_sach.Count)
+            throw new ArgumentException("Vị trí khen thưởng không hợp lệ.");
+        KhenThuongNhanVien ban_ghi_cu = (KhenThuongNhanVien)danh_sach[vi_tri]!;
+        if (ban_ghi_cu.Ma != ma)
+            throw new ArgumentException("Không được đổi mã khi sửa khen thưởng.");
     }
 
     // Dùng chung cho Thêm và Sửa: kiểm tra số tiền, quy định, ngày thưởng và chuỗi nhập.
-    private async Task<EmployeeReward> KiemTraVaChuanHoaAsync(EmployeeReward khen_thuong)
+    private void KiemTraVaChuanHoa(KhenThuongNhanVien khen_thuong)
     {
-        PositiveId(khen_thuong.EmployeeId, "nhân viên");
-        PositiveId(khen_thuong.RewardRuleId, "quy định thưởng");
-        Number(khen_thuong.RewardAmount, "Số tiền thưởng", MaximumMoney);
-        // Tìm quy định có mã đang chọn; nếu đã bị xóa thì dừng và báo lỗi.
-        List<RewardRule> danh_sach_quy_dinh = await _dao_quy_dinh.GetAllAsync();
-        RewardRule? quy_dinh = null;
-        foreach (RewardRule muc in danh_sach_quy_dinh)
-        {
-            if (muc.Id == khen_thuong.RewardRuleId)
-            {
-                quy_dinh = muc;
-                break;
-            }
-        }
-        if (quy_dinh == null)
-            throw new InvalidOperationException("Quy định thưởng không còn tồn tại.");
+        ArgumentNullException.ThrowIfNull(khen_thuong);
+        KiemTraMaBatBuoc(khen_thuong.MaNhanVien, "nhân viên");
+        KiemTraMaBatBuoc(khen_thuong.MaQuyDinhThuong, "quy định thưởng");
+        KiemTraSo(khen_thuong.SoTienThuong, "Số tiền thưởng", ToiDaTien);
+        DateTime ngay_hieu_luc = dao_khen_thuong.LayNgayHieuLucQuyDinh(khen_thuong.MaQuyDinhThuong);
         // Không cho thưởng trước ngày quy định bắt đầu có hiệu lực.
-        if (khen_thuong.RewardDate.Date < quy_dinh.EffectiveDate.Date)
+        if (khen_thuong.NgayThuong.Date < ngay_hieu_luc.Date)
             throw new ArgumentException("Ngày thưởng phải từ ngày áp dụng quy định trở đi.");
 
-        // Trả bản sao đã làm sạch cho hàm Thêm/Sửa; ở đây chưa ghi database.
-        return khen_thuong with
-        {
-            Reason = CleanText(khen_thuong.Reason, "Lý do", 500),
-            PaymentStatus = CleanText(khen_thuong.PaymentStatus, "Trạng thái chi trả", 50, true)
-        };
+        // Làm sạch chuỗi trước khi lưu ở hàm Thêm/Sửa; ở đây chưa ghi cơ sở dữ liệu.
+        khen_thuong.LyDo = LamSachChuoi(khen_thuong.LyDo, "Lý do", 500);
+        khen_thuong.TrangThaiChiTra = LamSachChuoi(khen_thuong.TrangThaiChiTra, "Trạng thái chi trả", 50, true);
     }
 }

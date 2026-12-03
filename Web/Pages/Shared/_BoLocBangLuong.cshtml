@@ -1,0 +1,8 @@
+@model Web.MoHinh.BoLocTrangBangLuong
+@* Mang bộ lọc qua form sửa/xóa mà không cho chúng tham gia dữ liệu tính lương. *@
+<input type="hidden" name="filter.TuKhoa" value="@Model.TuKhoa" />
+<input type="hidden" name="filter.DungDieuKienSo" value="@Model.DungDieuKienSo.ToString().ToLowerInvariant()" />
+<input type="hidden" name="filter.Ghep" value="@Model.Ghep" />
+<input type="hidden" name="filter.SoSanh" value="@Model.SoSanh" />
+<input type="hidden" name="filter.SoTien" value="@(Model.SoTien?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty)" />
+<input type="hidden" name="filter.PhuDinh" value="@Model.PhuDinh.ToString().ToLowerInvariant()" />

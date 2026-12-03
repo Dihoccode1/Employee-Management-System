@@ -4,17 +4,17 @@ using Microsoft.Data.SqlClient;
 namespace DAO;
 
 // DAO phụ cấp nhân viên: đọc dữ liệu bằng SqlDataReader, ghi bằng SqlCommand như mẫu QLSV.
-// MyConnection tạo kết nối; using tự đóng kết nối/reader/lệnh kể cả khi có lỗi.
+// MyConnection tạo kết nối; using tự đóng kết nối/bo_doc/lệnh kể cả khi có lỗi.
 // @TênThamSố chứa dữ liệu nhập, SQL Server tự sinh mã khi INSERT.
 public sealed class PhuCapNhanVienDAO
 {
-    private readonly MyConnection _ket_noi;
-    private readonly SalarySql _du_lieu_chung;
+    private readonly MyConnection ket_noi;
+    private readonly TruyVanLuong du_lieu_chung;
 
     public PhuCapNhanVienDAO(MyConnection ket_noi)
     {
-        _ket_noi = ket_noi;
-        _du_lieu_chung = new SalarySql(ket_noi);
+        this.ket_noi = ket_noi;
+        du_lieu_chung = new TruyVanLuong(ket_noi);
     }
 
     private const string CauLenhDoc = """
@@ -45,17 +45,30 @@ public sealed class PhuCapNhanVienDAO
         WHERE EmployeeAllowance_ID = @Id;
         """;
 
-    // Đọc danh sách: mở kết nối, chạy SELECT, duyệt từng dòng rồi trả danh sách về BUS.
-    public async Task<List<EmployeeSeniorityAllowance>> DocDanhSachAsync()
+    // Bản đọc đơn giản cho DocDanhSach() của BUS, giống doc_dssv() trong mẫu.
+    public List<PhuCapNhanVien> DocDanhSach()
     {
-        List<EmployeeSeniorityAllowance> danh_sach = new List<EmployeeSeniorityAllowance>();
-        using SqlConnection ket_noi = _ket_noi.CreateConnection();
+        List<PhuCapNhanVien> danh_sach = new List<PhuCapNhanVien>();
+        using SqlConnection ket_noi = this.ket_noi.TaoKetNoi();
+        ket_noi.Open();
+        using SqlCommand lenh = new SqlCommand(CauLenhDoc, ket_noi);
+        using SqlDataReader bo_doc = lenh.ExecuteReader();
+        while (bo_doc.Read())
+            danh_sach.Add(DocMotDong(bo_doc));
+        return danh_sach;
+    }
+
+    // Đọc danh sách: mở kết nối, chạy SELECT, duyệt từng dòng rồi trả danh sách về BUS.
+    public async Task<List<PhuCapNhanVien>> DocDanhSachAsync()
+    {
+        List<PhuCapNhanVien> danh_sach = new List<PhuCapNhanVien>();
+        using SqlConnection ket_noi = this.ket_noi.TaoKetNoi();
         await ket_noi.OpenAsync();
         using SqlCommand lenh = new SqlCommand(CauLenhDoc, ket_noi);
         using SqlDataReader bo_doc = await lenh.ExecuteReaderAsync();
         while (await bo_doc.ReadAsync())
         {
-            EmployeeSeniorityAllowance phu_cap = DocMotDong(bo_doc);
+            PhuCapNhanVien phu_cap = DocMotDong(bo_doc);
             danh_sach.Add(phu_cap);
         }
         return danh_sach;
@@ -64,61 +77,61 @@ public sealed class PhuCapNhanVienDAO
     // Xem mã PCNV kế tiếp; chỉ đọc sequence, chưa cấp hoặc tiêu thụ mã.
     public Task<string> XemMaTiepTheoAsync()
     {
-        return _du_lieu_chung.GetNextIdPreviewAsync("dbo.EmployeeSeniorityAllowances_KeySequence", "PCNV");
+        return du_lieu_chung.XemMaTiepTheoAsync("dbo.EmployeeSeniorityAllowances_KeySequence", "PCNV");
     }
 
     // HÀM 1 - THÊM: mở kết nối, gán dữ liệu, INSERT và trả mã do SQL Server sinh.
-    public async Task<string> ThemAsync(EmployeeSeniorityAllowance phu_cap)
+    public string Them(PhuCapNhanVien phu_cap)
     {
-        using SqlConnection ket_noi = _ket_noi.CreateConnection();
-        await ket_noi.OpenAsync();
+        using SqlConnection ket_noi = this.ket_noi.TaoKetNoi();
+        ket_noi.Open();
         using SqlCommand lenh = new SqlCommand(CauLenhThem, ket_noi);
         GanThamSo(lenh, phu_cap);
-        return await ThucHienLenhLuuAsync(lenh);
+        return ThucHienLenhLuu(lenh);
     }
 
     // HÀM 2 - SỬA: dùng UPDATE và mã hiện có; không tìm thấy mã thì báo lỗi.
-    public async Task<string> SuaAsync(EmployeeSeniorityAllowance phu_cap)
+    public string Sua(PhuCapNhanVien phu_cap)
     {
-        using SqlConnection ket_noi = _ket_noi.CreateConnection();
-        await ket_noi.OpenAsync();
+        using SqlConnection ket_noi = this.ket_noi.TaoKetNoi();
+        ket_noi.Open();
         using SqlCommand lenh = new SqlCommand(CauLenhSua, ket_noi);
         GanThamSo(lenh, phu_cap);
-        return await ThucHienLenhLuuAsync(lenh);
+        return ThucHienLenhLuu(lenh);
     }
 
     // HÀM 3 - XÓA: gán mã cần xóa vào @Ma rồi thực hiện DELETE.
-    public async Task XoaAsync(string ma)
+    public void Xoa(string ma)
     {
-        using SqlConnection ket_noi = _ket_noi.CreateConnection();
-        await ket_noi.OpenAsync();
+        using SqlConnection ket_noi = this.ket_noi.TaoKetNoi();
+        ket_noi.Open();
         using SqlCommand lenh = new SqlCommand("DELETE FROM dbo.EmployeeSeniorityAllowances WHERE EmployeeAllowance_ID = @Ma;", ket_noi);
         lenh.Parameters.Add("@Ma", SqlDbType.VarChar, 25).Value = ma;
-        await ThucHienLenhXoaAsync(lenh);
+        ThucHienLenhXoa(lenh);
     }
 
     // OUTPUT INSERTED trả về mã của bản ghi vừa thêm/sửa; không có mã nghĩa là không cập nhật được.
-    private static async Task<string> ThucHienLenhLuuAsync(SqlCommand lenh)
+    private static string ThucHienLenhLuu(SqlCommand lenh)
     {
         try
         {
-            object? ket_qua = await lenh.ExecuteScalarAsync();
+            object? ket_qua = lenh.ExecuteScalar();
             if (ket_qua is string)
                 return (string)ket_qua;
             throw new InvalidOperationException("Bản ghi đã thay đổi. Hãy tải lại danh sách.");
         }
         catch (SqlException loi)
         {
-            throw SqlParameterHelper.CreateWriteException(loi);
+            throw HoTroThamSoSQL.TaoLoiGhiDuLieu(loi);
         }
     }
 
     // ExecuteNonQuery trả số dòng bị xóa; lỗi 547 là còn dữ liệu liên quan qua khóa ngoại.
-    private static async Task ThucHienLenhXoaAsync(SqlCommand lenh)
+    private static void ThucHienLenhXoa(SqlCommand lenh)
     {
         try
         {
-            int so_dong = await lenh.ExecuteNonQueryAsync();
+            int so_dong = lenh.ExecuteNonQuery();
             if (so_dong == 0)
                 throw new InvalidOperationException("Không tìm thấy bản ghi cần xóa.");
         }
@@ -131,37 +144,37 @@ public sealed class PhuCapNhanVienDAO
     }
 
     // Gán các cột của một dòng SELECT vào model, đúng thứ tự cột trong CauLenhDoc.
-    private static EmployeeSeniorityAllowance DocMotDong(SqlDataReader bo_doc)
+    private static PhuCapNhanVien DocMotDong(SqlDataReader bo_doc)
     {
-        return new EmployeeSeniorityAllowance
+        return new PhuCapNhanVien
         {
-            Id = bo_doc.GetString(0),
-            EmployeeId = bo_doc.GetString(1),
-            AllowanceRuleId = bo_doc.GetString(2),
-            ProjectId = bo_doc.IsDBNull(3) ? null : bo_doc.GetString(3),
-            AllowanceAmount = bo_doc.GetDecimal(4),
-            StartDate = bo_doc.GetDateTime(5),
-            EndDate = bo_doc.IsDBNull(6) ? null : bo_doc.GetDateTime(6),
-            Reason = bo_doc.GetString(7),
-            PaymentStatus = bo_doc.GetString(8),
-            EmployeeName = bo_doc.GetString(9),
-            RuleName = bo_doc.GetString(10),
-            ProjectName = bo_doc.GetString(11)
+            Ma = bo_doc.GetString(0),
+            MaNhanVien = bo_doc.GetString(1),
+            MaQuyDinhPhuCap = bo_doc.GetString(2),
+            MaDuAn = bo_doc.IsDBNull(3) ? null : bo_doc.GetString(3),
+            SoTienPhuCap = bo_doc.GetDecimal(4),
+            NgayBatDau = bo_doc.GetDateTime(5),
+            NgayKetThuc = bo_doc.IsDBNull(6) ? null : bo_doc.GetDateTime(6),
+            LyDo = bo_doc.GetString(7),
+            TrangThaiChiTra = bo_doc.GetString(8),
+            TenNhanVien = bo_doc.GetString(9),
+            QuyDinhTen = bo_doc.GetString(10),
+            TenDuAn = bo_doc.GetString(11)
         };
     }
 
     // Khai báo kiểu tham số: NVarChar giữ tiếng Việt, Decimal giữ số tiền và hai chữ số lẻ.
-    // DBNull.Value biểu diễn ô NULL của SQL Server, dùng cho dự án/ngày kết thúc không bắt buộc.
-    private static void GanThamSo(SqlCommand lenh, EmployeeSeniorityAllowance phu_cap)
+    // DBNull.GiaTri biểu diễn ô NULL của SQL Server, dùng cho dự án/ngày kết thúc không bắt buộc.
+    private static void GanThamSo(SqlCommand lenh, PhuCapNhanVien phu_cap)
     {
-        lenh.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = phu_cap.Id;
-        lenh.Parameters.Add("@EmployeeId", SqlDbType.VarChar, 25).Value = phu_cap.EmployeeId;
-        lenh.Parameters.Add("@AllowanceRuleId", SqlDbType.VarChar, 25).Value = phu_cap.AllowanceRuleId;
-        lenh.Parameters.Add("@ProjectId", SqlDbType.VarChar, 25).Value = (object?)phu_cap.ProjectId ?? DBNull.Value;
-        SqlParameterHelper.AddDecimal(lenh, "@AllowanceAmount", phu_cap.AllowanceAmount, 18);
-        lenh.Parameters.Add("@StartDate", SqlDbType.Date).Value = phu_cap.StartDate.Date;
-        lenh.Parameters.Add("@EndDate", SqlDbType.Date).Value = (object?)phu_cap.EndDate?.Date ?? DBNull.Value;
-        lenh.Parameters.Add("@Reason", SqlDbType.NVarChar, 500).Value = phu_cap.Reason;
-        lenh.Parameters.Add("@PaymentStatus", SqlDbType.NVarChar, 50).Value = phu_cap.PaymentStatus;
+        lenh.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = phu_cap.Ma;
+        lenh.Parameters.Add("@EmployeeId", SqlDbType.VarChar, 25).Value = phu_cap.MaNhanVien;
+        lenh.Parameters.Add("@AllowanceRuleId", SqlDbType.VarChar, 25).Value = phu_cap.MaQuyDinhPhuCap;
+        lenh.Parameters.Add("@ProjectId", SqlDbType.VarChar, 25).Value = (object?)phu_cap.MaDuAn ?? DBNull.Value;
+        HoTroThamSoSQL.ThemThamSoTien(lenh, "@AllowanceAmount", phu_cap.SoTienPhuCap, 18);
+        lenh.Parameters.Add("@StartDate", SqlDbType.Date).Value = phu_cap.NgayBatDau.Date;
+        lenh.Parameters.Add("@EndDate", SqlDbType.Date).Value = (object?)phu_cap.NgayKetThuc?.Date ?? DBNull.Value;
+        lenh.Parameters.Add("@Reason", SqlDbType.NVarChar, 500).Value = phu_cap.LyDo;
+        lenh.Parameters.Add("@PaymentStatus", SqlDbType.NVarChar, 50).Value = phu_cap.TrangThaiChiTra;
     }
 }

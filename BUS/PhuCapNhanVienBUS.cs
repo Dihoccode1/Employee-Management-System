@@ -1,139 +1,179 @@
 using System.Collections;
 using DAO;
-using static BUS.SalaryValidation;
+using static BUS.KiemTraDuLieuLuong;
 
 namespace BUS;
 
 // BUS phụ cấp nhân viên: kiểm tra dữ liệu rồi chuyển cho DAO đọc/ghi SQL Server.
 // Task<T> biểu diễn kết quả sẽ có sau khi thao tác bất đồng bộ hoàn tất.
-// Tên kiểu dữ liệu và thuộc tính như Employee_ID/EmployeeId dùng chung với DAO nên giữ nguyên.
+// Tên kiểu dữ liệu và thuộc tính như Employee_ID/MaNhanVien dùng chung với DAO nên giữ nguyên.
 public sealed class PhuCapNhanVienBUS
 {
-    private readonly PhuCapNhanVienDAO _dao_phu_cap;
-    private readonly SeniorityAllowanceRuleDao _dao_quy_dinh;
-    private readonly PayrollInputsDao _dao_du_lieu_luong;
+    private readonly PhuCapNhanVienDAO dao_phu_cap;
+    private readonly QuyDinhPhuCapThamNienDAO dao_quy_dinh;
+    private readonly DuLieuTinhLuongDAO dao_du_lieu_luong;
     // Giống dssv trong mẫu: giữ danh sách đã đọc để tìm kiếm và cập nhật sau khi lưu.
-    private ArrayList _danh_sach = new ArrayList();
+    private ArrayList danh_sach = new ArrayList();
 
-    // Hàm khởi tạo nhận ba DAO từ ServiceFactory và giữ lại để các hàm bên dưới sử dụng.
+    // Hàm khởi tạo nhận ba DAO từ BoTaoDichVu và giữ lại để các hàm bên dưới sử dụng.
     public PhuCapNhanVienBUS(PhuCapNhanVienDAO dao_phu_cap,
-        SeniorityAllowanceRuleDao dao_quy_dinh, PayrollInputsDao dao_du_lieu_luong)
+        QuyDinhPhuCapThamNienDAO dao_quy_dinh, DuLieuTinhLuongDAO dao_du_lieu_luong)
     {
-        _dao_phu_cap = dao_phu_cap;
-        _dao_quy_dinh = dao_quy_dinh;
-        _dao_du_lieu_luong = dao_du_lieu_luong;
+        this.dao_phu_cap = dao_phu_cap;
+        this.dao_quy_dinh = dao_quy_dinh;
+        this.dao_du_lieu_luong = dao_du_lieu_luong;
+    }
+
+    // Giống DsSV trong mẫu: danh sách đã đọc vào BUS.
+    public ArrayList DanhSach
+    {
+        get { return danh_sach; }
+    }
+
+    // ĐỌC: gọi DAO rồi nạp ArrayList, giống doc_dssv().
+    public void DocDanhSach()
+    {
+        danh_sach = new ArrayList(dao_phu_cap.DocDanhSach());
+    }
+
+    // THÊM: kiểm tra, ghi SQL để lấy mã tự sinh rồi thêm đối tượng vào ArrayList.
+    public void Them(PhuCapNhanVien phu_cap)
+    {
+        KiemTraVaChuanHoa(phu_cap);
+        if (TonTaiMa(phu_cap.Ma))
+            throw new ArgumentException("Trùng mã phụ cấp.");
+        if (!string.IsNullOrEmpty(phu_cap.Ma))
+            throw new ArgumentException("Thêm phụ cấp mới phải để trống mã.");
+        phu_cap.Ma = dao_phu_cap.Them(phu_cap);
+        danh_sach.Add(phu_cap);
+    }
+
+    // SỬA: nhận vị trí và đối tượng mới, giống sua(vitri, sv) trong mẫu.
+    public void Sua(int vi_tri, PhuCapNhanVien phu_cap)
+    {
+        KiemTraVaChuanHoa(phu_cap);
+        KiemTraViTri(vi_tri, phu_cap.Ma);
+        dao_phu_cap.Sua(phu_cap);
+        danh_sach.RemoveAt(vi_tri);
+        danh_sach.Insert(vi_tri, phu_cap);
+    }
+
+    // XÓA: nhận đối tượng, xóa SQL thành công rồi mới bỏ khỏi danh sách.
+    public void Xoa(PhuCapNhanVien phu_cap)
+    {
+        int vi_tri = TimViTri(phu_cap.Ma);
+        dao_phu_cap.Xoa(phu_cap.Ma);
+        danh_sach.RemoveAt(vi_tri);
     }
 
     // Đọc danh sách phụ cấp nhân viên qua DAO.
-    public async Task<List<EmployeeSeniorityAllowance>> LayDanhSachAsync()
+    public async Task<List<PhuCapNhanVien>> LayDanhSachAsync()
     {
-        List<EmployeeSeniorityAllowance> ket_qua = await _dao_phu_cap.DocDanhSachAsync();
-        _danh_sach = new ArrayList(ket_qua);
+        List<PhuCapNhanVien> ket_qua = await dao_phu_cap.DocDanhSachAsync();
+        danh_sach = new ArrayList(ket_qua);
         return ket_qua;
     }
 
     // Xem mã PCNV kế tiếp, chưa lưu và chưa tiêu thụ mã.
     public Task<string> XemMaTiepTheoAsync()
     {
-        return _dao_phu_cap.XemMaTiepTheoAsync();
+        return dao_phu_cap.XemMaTiepTheoAsync();
     }
 
     // Lấy các quy định để người dùng chọn khi lập phụ cấp.
-    public Task<List<SeniorityAllowanceRule>> LayQuyDinhPhuCapAsync()
+    public Task<List<QuyDinhPhuCapThamNien>> LayQuyDinhPhuCapAsync()
     {
-        return _dao_quy_dinh.GetAllAsync();
+        return dao_quy_dinh.LayDanhSachAsync();
     }
 
-    // Trả mã/tên dự án để điền danh sách chọn trên form.
-    public Task<List<Lookup>> LayDanhSachDuAnAsync()
+    // Trả mã/tên dự án để điền danh sách chọn trên màn hình.
+    public Task<List<MucTraCuu>> LayDanhSachDuAnAsync()
     {
-        return _dao_du_lieu_luong.GetProjectsAsync();
+        return dao_du_lieu_luong.LayDuAnAsync();
     }
 
-    // HÀM 1 - THÊM: chỉ nhận bản ghi chưa có mã; trả mã PCNV do SQL Server tạo.
-    public async Task<string> ThemAsync(EmployeeSeniorityAllowance phu_cap)
+    // Phần nối với Web/WinForms; gọi đúng các hàm đơn giản ở trên trên luồng nền.
+    public async Task<string> ThemAsync(PhuCapNhanVien phu_cap)
     {
-        ArgumentNullException.ThrowIfNull(phu_cap); // Không nhận đối tượng rỗng.
-        if (phu_cap.Id != string.Empty)
-            throw new ArgumentException("Thêm phụ cấp mới phải để trống mã.");
-        EmployeeSeniorityAllowance phu_cap_hop_le = KiemTraVaChuanHoa(phu_cap);
-        string ma = await _dao_phu_cap.ThemAsync(phu_cap_hop_le);
-        _danh_sach.Add(phu_cap_hop_le with { Id = ma }); // SQL cấp mã rồi mới thêm vào ArrayList.
-        return ma;
+        await Task.Run(() => Them(phu_cap));
+        return phu_cap.Ma;
     }
 
-    // HÀM 2 - SỬA: yêu cầu mã hiện có; trả mã bản ghi vừa cập nhật.
-    public async Task<string> SuaAsync(EmployeeSeniorityAllowance phu_cap)
+    public async Task<string> SuaAsync(PhuCapNhanVien phu_cap)
     {
         ArgumentNullException.ThrowIfNull(phu_cap);
-        PositiveId(phu_cap.Id, "khoản phụ cấp cần sửa"); // Mã rỗng sẽ báo lỗi, không thêm nhầm.
-        EmployeeSeniorityAllowance phu_cap_hop_le = KiemTraVaChuanHoa(phu_cap);
-        string ma = await _dao_phu_cap.SuaAsync(phu_cap_hop_le);
-        CapNhatDanhSach(phu_cap_hop_le); // Chỉ đổi ArrayList sau khi SQL đã lưu thành công.
-        return ma;
+        KiemTraMaBatBuoc(phu_cap.Ma, "khoản phụ cấp cần sửa");
+        await LayDanhSachAsync();
+        int vi_tri = TimViTri(phu_cap.Ma);
+        await Task.Run(() => Sua(vi_tri, phu_cap));
+        return phu_cap.Ma;
     }
 
-    // HÀM 3 - XÓA: nhận mã, kiểm tra rồi gọi DAO; không tìm thấy hoặc có ràng buộc sẽ báo lỗi.
-    public async Task XoaAsync(string ma_phu_cap)
+    public async Task XoaAsync(string ma)
     {
-        if (string.IsNullOrWhiteSpace(ma_phu_cap))
-            throw new ArgumentException("Hãy chọn khoản phụ cấp.");
-        await _dao_phu_cap.XoaAsync(ma_phu_cap);
-        XoaKhoiDanhSach(ma_phu_cap);
+        KiemTraMaBatBuoc(ma, "khoản phụ cấp");
+        await LayDanhSachAsync();
+        PhuCapNhanVien phu_cap = (PhuCapNhanVien)danh_sach[TimViTri(ma)]!;
+        await Task.Run(() => Xoa(phu_cap));
     }
 
-    // HÀM 4 - TÌM KIẾM: giống timkiem(ma) trong mẫu, tìm trên ArrayList đã nạp.
-    public bool TimKiem(string ma)
+    // TÌM KIẾM: trả danh sách phụ cấp có tên nhân viên chứa từ cần tìm.
+    public ArrayList TimKiem(string ten)
     {
-        foreach (EmployeeSeniorityAllowance phu_cap in _danh_sach)
+        ArrayList ket_qua = new ArrayList();
+        ten = ten.Trim();
+        foreach (PhuCapNhanVien phu_cap in danh_sach)
+            if (phu_cap.TenNhanVien.Contains(ten, StringComparison.OrdinalIgnoreCase))
+                ket_qua.Add(phu_cap);
+        return ket_qua;
+    }
+
+    // Kiểm tra mã đã có trong danh sách, dùng để phát hiện trùng mã khi thêm.
+    public bool TonTaiMa(string ma)
+    {
+        foreach (PhuCapNhanVien phu_cap in danh_sach)
         {
-            if (phu_cap.Id == ma)
+            if (phu_cap.Ma == ma)
                 return true;
         }
         return false;
     }
 
-    // Tìm vị trí bản ghi cũ rồi thay bằng bản mới, giữ nguyên thứ tự danh sách.
-    private void CapNhatDanhSach(EmployeeSeniorityAllowance phu_cap_moi)
+    // Tìm vị trí khi giao diện chỉ truyền mã bản ghi.
+    private int TimViTri(string ma)
     {
-        for (int i = 0; i < _danh_sach.Count; i++)
+        for (int i = 0; i < danh_sach.Count; i++)
         {
-            EmployeeSeniorityAllowance phu_cap_cu = (EmployeeSeniorityAllowance)_danh_sach[i]!;
-            if (phu_cap_cu.Id == phu_cap_moi.Id)
-            {
-                _danh_sach[i] = phu_cap_moi;
-                return;
-            }
+            PhuCapNhanVien phu_cap = (PhuCapNhanVien)danh_sach[i]!;
+            if (phu_cap.Ma == ma)
+                return i;
         }
-        _danh_sach.Add(phu_cap_moi); // Form chưa tải danh sách thì bổ sung bản vừa sửa.
+        throw new InvalidOperationException("Không tìm thấy khoản phụ cấp cần sửa hoặc xóa.");
     }
 
-    // Duyệt ngược để xóa theo mã; gọi sau khi DAO xóa thành công.
-    private void XoaKhoiDanhSach(string ma)
+    // Sửa đúng dòng đang chọn, không cho đổi mã của bản ghi.
+    private void KiemTraViTri(int vi_tri, string ma)
     {
-        for (int i = _danh_sach.Count - 1; i >= 0; i--)
-        {
-            EmployeeSeniorityAllowance phu_cap = (EmployeeSeniorityAllowance)_danh_sach[i]!;
-            if (phu_cap.Id == ma)
-                _danh_sach.RemoveAt(i);
-        }
+        if (vi_tri < 0 || vi_tri >= danh_sach.Count)
+            throw new ArgumentException("Vị trí phụ cấp không hợp lệ.");
+        PhuCapNhanVien ban_ghi_cu = (PhuCapNhanVien)danh_sach[vi_tri]!;
+        if (ban_ghi_cu.Ma != ma)
+            throw new ArgumentException("Không được đổi mã khi sửa phụ cấp.");
     }
 
-    // Dùng chung cho Thêm và Sửa: trả bản sao hợp lệ, chưa ghi database.
-    private static EmployeeSeniorityAllowance KiemTraVaChuanHoa(EmployeeSeniorityAllowance phu_cap)
+    // Dùng chung cho Thêm và Sửa: kiểm tra và làm sạch dữ liệu trước khi ghi SQL.
+    private static void KiemTraVaChuanHoa(PhuCapNhanVien phu_cap)
     {
-        PositiveId(phu_cap.EmployeeId, "nhân viên");
-        PositiveId(phu_cap.AllowanceRuleId, "quy định phụ cấp");
+        ArgumentNullException.ThrowIfNull(phu_cap);
+        KiemTraMaBatBuoc(phu_cap.MaNhanVien, "nhân viên");
+        KiemTraMaBatBuoc(phu_cap.MaQuyDinhPhuCap, "quy định phụ cấp");
         // Dấu ?. cho phép ngày kết thúc trống; nếu có ngày thì phải từ ngày bắt đầu trở đi.
-        if (phu_cap.EndDate?.Date < phu_cap.StartDate.Date)
+        if (phu_cap.NgayKetThuc?.Date < phu_cap.NgayBatDau.Date)
             throw new ArgumentException("Ngày kết thúc phải từ ngày bắt đầu trở đi.");
-        // Number kiểm tra tiền không âm, không vượt giới hạn và có tối đa hai số thập phân.
-        Number(phu_cap.AllowanceAmount, "Số tiền phụ cấp", MaximumMoney);
-        // with tạo bản sao với nội dung đã làm sạch; không thay đổi đối tượng đầu vào.
-        return phu_cap with
-        {
-            Reason = CleanText(phu_cap.Reason, "Lý do", 500),
-            PaymentStatus = CleanText(phu_cap.PaymentStatus, "Trạng thái chi trả", 50, true)
-        };
+        // KiemTraSo kiểm tra tiền không âm, không vượt giới hạn và có tối đa hai số thập phân.
+        KiemTraSo(phu_cap.SoTienPhuCap, "Số tiền phụ cấp", ToiDaTien);
+        // Chuẩn hóa nội dung trên đối tượng, giống cách gán thuộc tính trong mẫu.
+        phu_cap.LyDo = LamSachChuoi(phu_cap.LyDo, "Lý do", 500);
+        phu_cap.TrangThaiChiTra = LamSachChuoi(phu_cap.TrangThaiChiTra, "Trạng thái chi trả", 50, true);
     }
 }

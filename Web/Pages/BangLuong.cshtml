@@ -1,0 +1,200 @@
+@page "/"
+@model TrangBangLuong
+@{
+    ViewData["TieuDe"] = "Bảng lương";
+    var bang_luong = Model.ket_qua;
+    (string Khoa, string Nhan)[] cac_thao_tac = [("add", "Thêm"), ("edit", "Sửa"), ("delete", "Xóa"), ("search", "Tìm kiếm nâng cao")];
+}
+@* Giữ một trang Razor; bố cục và bốn chế độ thao tác bám theo ManHinhBangLuong trong WinForms. *@
+<main class="vung-lam-viec">
+    <header class="tieu-de-man-hinh"><h1>Bảng lương</h1><span>Thông tin lương</span></header>
+    <div class="khung-quan-ly">
+        @* Các nút này chỉ chuyển chế độ; thao tác ghi/xóa chỉ chạy khi bấm xác nhận phía dưới. *@
+        <nav class="cac-the-che-do" aria-label="Chế độ bảng lương">
+            @foreach (var thao_tac in cac_thao_tac)
+            {
+                <a class="nut-che-do @(Model.mode == thao_tac.Khoa ? "dang-chon" : null)" aria-current="@(Model.mode == thao_tac.Khoa ? "page" : null)"
+                   asp-page="/BangLuong" asp-all-route-data="Model.LayGiaTriDuongDan(thao_tac_che_do: thao_tac.Khoa)">@thao_tac.Nhan</a>
+            }
+        </nav>
+        <div class="thong-tin-che-do">
+            <span>@Model.nhan_ban_ghi</span>
+            @if (!Model.che_do_tim)
+            {
+                @* Mã xem trước trong chế độ Thêm, mã bản ghi trong Sửa/Xóa; không cho người dùng nhập. *@
+                <label for="ma-bang-luong">Mã:</label><input id="ma-bang-luong" value="@Model.ma" readonly tabindex="-1" />
+            }
+        </div>
+        <div asp-validation-summary="All" class="validation-summary" role="alert"></div>
+        @* Tìm nhanh giữ các điều kiện nâng cao. Enter hoặc JavaScript tự gửi GET, không gọi API. *@
+        <form method="get" asp-page="/BangLuong" class="tim-nhanh" data-tim-nhanh>
+            <input type="hidden" asp-for="mode" />
+            <partial name="_BoLocBangLuong" model="Model.filter" />
+            <label asp-for="quick_search">Tìm nhanh:</label>
+            <input asp-for="quick_search" placeholder="Tìm mã, tên, trạng thái..." autocomplete="off" />
+            <a class="nut-bam" asp-page="/BangLuong" asp-all-route-data="Model.LayGiaTriDuongDan()">Tải lại</a>
+            <noscript><button type="submit">Tìm kiếm</button></noscript>
+        </form>
+
+        @if (Model.che_do_tim)
+        {
+            @* Tìm kiếm thay thế toàn bộ vùng nhập, giống KhungTimKiemNangCao của app. *@
+            <form method="get" asp-page="/BangLuong" class="bo-loc-nang-cao" aria-label="Tìm kiếm nâng cao">
+                <input type="hidden" name="mode" value="search" />
+                <input type="hidden" name="filter.DungDieuKienSo" value="true" />
+                <p class="goi-y-loc">Bỏ trống mục không cần lọc. Chọn phép so sánh cho lương thực nhận.</p>
+                <div class="luoi-loc">
+                    <label asp-for="filter.TuKhoa">Từ khóa:</label>
+                    <input asp-for="filter.TuKhoa" placeholder="Nhập mã, tên hoặc trạng thái..." autocomplete="off" />
+                    <label asp-for="filter.SoSanh">So sánh:</label>
+                    <select asp-for="filter.SoSanh"><option value="eq">=</option><option value="ne">&lt;&gt;</option><option value="gt">&gt;</option><option value="ge">&gt;=</option><option value="lt">&lt;</option><option value="le">&lt;=</option></select>
+                    <label asp-for="filter.SoTien">Lương thực nhận:</label>
+                    <input asp-for="filter.SoTien" type="number" min="0" max="9999999999999999.99" step="0.01" placeholder="Không giới hạn" />
+                </div>
+                <div class="cac-thao-tac-tim">
+                    <select asp-for="filter.Ghep" aria-label="Cách khớp điều kiện"><option value="and">Khớp tất cả thông tin</option><option value="or">Khớp ít nhất một thông tin</option></select>
+                    <label class="nhan-o-tich"><input asp-for="filter.PhuDinh" /> Loại trừ kết quả khớp</label>
+                    <button type="submit" class="nut-tim">Tìm kiếm</button>
+                    <a class="nut-bam" asp-page="/BangLuong" asp-all-route-data='@Model.LayGiaTriDuongDan(thao_tac_che_do: "search", xoa_trang_loc: true)'>Xóa bộ lọc</a>
+                </div>
+            </form>
+        }
+        else
+        {
+            @if (Model.xac_nhan_xoa && Model.ban_ghi_da_chon is not null)
+            {
+                @* Form xác nhận riêng có token chống giả mạo; chỉ gửi mã đã chọn tới handler Xoa. *@
+                <form method="post" asp-page="/BangLuong" asp-page-handler="Xoa" class="xac-nhan-xoa" aria-label="Xác nhận xóa">
+                    <input type="hidden" asp-for="selected_id" />
+                    <input type="hidden" asp-for="mode" />
+                    <input type="hidden" asp-for="quick_search" />
+                    <partial name="_BoLocBangLuong" model="Model.filter" />
+                    <strong>Xóa bảng lương @Model.ban_ghi_da_chon.Ma của @Model.ban_ghi_da_chon.TenNhanVien?</strong>
+                    <button type="submit" class="nut-xoa">Có, xóa bản ghi</button>
+                    <a class="nut-bam" asp-page="/BangLuong" asp-all-route-data="Model.LayGiaTriDuongDan(Model.selected_id)">Không, quay lại</a>
+                </form>
+            }
+            @* C# kiểm tra chế độ trước khi ghi; fieldset khóa các ô khi chưa chọn dòng hoặc đang ở chế độ Xóa. *@
+            <form method="post" asp-page="/BangLuong" asp-page-handler="Luu" id="bieu-mau-bang-luong" class="bieu-mau-bang-luong">
+                <input type="hidden" asp-for="selected_id" />
+                <input type="hidden" asp-for="mode" />
+                <input type="hidden" asp-for="quick_search" />
+                <partial name="_BoLocBangLuong" model="Model.filter" />
+            <section class="vung-nhap-lieu @(!Model.co_the_sua ? "bi-vo-hieu" : null)" aria-label="Thông tin bảng lương">
+                <fieldset class="cac-truong-nhap" disabled="@(!Model.co_the_sua)">
+                <div class="luoi-nhap-lieu">
+                    <label asp-for="input.MaChamCongThang">Chấm công tháng</label>
+                    <select asp-for="input.MaChamCongThang" required>
+                        <option value="">Chọn chấm công tháng</option>
+                        @foreach (var cham_cong in Model.danh_sach_cong_thang)
+                        {
+                            <option value="@cham_cong.Ma">@cham_cong.TenNhanVien · @cham_cong.Thang.ToString("00")/@cham_cong.Nam</option>
+                        }
+                    </select>
+                    <label asp-for="input.PhuCapChucVu">Phụ cấp chức vụ</label>
+                    <input asp-for="input.PhuCapChucVu" type="number" min="0" max="9999999999999999.99" step="0.01" required />
+                    <label asp-for="input.TienPhat">Tiền phạt</label>
+                    <input asp-for="input.TienPhat" type="number" min="0" max="9999999999999999.99" step="0.01" required />
+                    <label asp-for="input.TrangThai">Trạng thái</label>
+                    <input asp-for="input.TrangThai" list="payment-statuses" maxlength="50" required />
+                    <label asp-for="input.LyDoPhat">Lý do phạt</label>
+                    <input asp-for="input.LyDoPhat" maxlength="500" placeholder="Ghi rõ lý do nếu có tiền phạt" />
+                    <label asp-for="input.MaQuyDinhPhat">Quy định phạt</label>
+                    <select asp-for="input.MaQuyDinhPhat" data-quy-dinh-phat>
+                        <option value="">Không chọn / nhập tiền phạt thủ công</option>
+                        @foreach (var q in Model.danh_sach_quy_dinh_phat)
+                        {
+                            <option value="@q.Ma" data-so-tien="@q.SoTienPhat.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-ly-do="@q.Ten">@q.Ma - @q.Ten (@TrangBangLuong.DinhDangSo(q.SoTienPhat) đ)</option>
+                        }
+                    </select>
+                    <label asp-for="input.LyDoPhuCapChucVu">Ghi chú phụ cấp chức vụ</label>
+                    <input asp-for="input.LyDoPhuCapChucVu" maxlength="500" />
+                    @* Những ô readonly không có ten: tiền và ngày công hiển thị từ kết quả BUS, không nhận khi POST. *@
+                    <label for="employee-name">Nhân viên</label><input id="employee-name" value="@bang_luong?.TenNhanVien" readonly />
+                    <label for="bang_luong-month">Tháng</label><input id="bang_luong-month" value="@bang_luong?.ThangLuong" readonly />
+                    <label for="bang_luong-year">Năm</label><input id="bang_luong-year" value="@bang_luong?.NamLuong" readonly />
+                    <label for="bang_luong-quarter">Quý</label><input id="bang_luong-quarter" value="@bang_luong?.QuyLuong" readonly />
+                    <label for="work-days">Ngày công</label><input id="work-days" value="@TrangBangLuong.DinhDangSo(bang_luong?.NgayCong)" readonly />
+                    <label for="base-bang_luong">Lương cơ bản</label><input id="base-bang_luong" value="@TrangBangLuong.DinhDangSo(bang_luong?.LuongCoBan)" readonly />
+                    <label for="holiday-bonus">Thưởng lễ/Tết</label><input id="holiday-bonus" value="@TrangBangLuong.DinhDangSo(bang_luong?.ThuongLeTet)" readonly />
+                    <label for="project-bonus">Thưởng dự án</label><input id="project-bonus" value="@TrangBangLuong.DinhDangSo(bang_luong?.ThuongDuAn)" readonly />
+                    <label for="seniority-allowance">Phụ cấp thâm niên</label><input id="seniority-allowance" value="@TrangBangLuong.DinhDangSo(bang_luong?.PhuCapThamNien)" readonly />
+                    <label for="project-allowance">Phụ cấp dự án</label><input id="project-allowance" value="@TrangBangLuong.DinhDangSo(bang_luong?.PhuCapDuAn)" readonly />
+                    <label for="net-bang_luong">Lương thực nhận</label><input id="net-bang_luong" class="luong-thuc-nhan" value="@TrangBangLuong.DinhDangSo(bang_luong?.LuongThucNhan)" readonly />
+                </div>
+                <datalist id="payment-statuses"><option value="Chờ chi trả"></option><option value="Đã chi trả"></option></datalist>
+                </fieldset>
+            </section>
+
+                <div class="cac-thao-tac-nhap">
+                    <button type="submit" asp-page-handler="@(Model.mode == "delete" ? "XacNhanXoa" : "Luu")"
+                            formnovalidate="@(Model.mode == "delete")"
+                            disabled="@(Model.mode == "delete" ? Model.ban_ghi_da_chon is null : !Model.co_the_luu)">@Model.nhan_nut_luu</button>
+                    <a class="nut-bam" asp-page="/BangLuong" asp-all-route-data="Model.LayGiaTriDuongDan()">Làm mới</a>
+                    <button type="submit" asp-page-handler="XemTruoc" disabled="@(!Model.co_the_luu)">Tính lương</button>
+                </div>
+            </form>
+        }
+
+        @* foreach tạo toàn bộ dòng bằng Razor; liên kết chọn dòng vẫn hoạt động khi tắt JavaScript. *@
+        <section class="khung-bang" aria-label="Danh sách bảng lương nhân viên">
+            <div class="vung-cuon-bang" tabindex="0" aria-label="Bảng dữ liệu, cuộn ngang để xem đầy đủ các cột">
+                <table>
+                    <thead><tr><th>Mã</th><th>Nhân viên</th><th>Tháng</th><th>Năm</th><th>Quý</th><th>Ngày công</th><th>Lương cơ bản</th><th>Thưởng lễ/Tết</th><th>Thưởng dự án</th><th>Phụ cấp thâm niên</th><th>Phụ cấp dự án</th><th>Lương thực nhận</th><th>Phụ cấp chức vụ</th><th>Tiền phạt</th><th>Trạng thái</th></tr></thead>
+                    <tbody>
+                        @foreach (var ban_ghi in Model.danh_sach_bang_luong)
+                        {
+                            <tr class="@(ban_ghi.Ma == Model.selected_id && Model.mode is "edit" or "delete" ? "da-chon" : null) @(Model.mode is "edit" or "delete" ? "co-the-chon" : null)" aria-selected="@((ban_ghi.Ma == Model.selected_id).ToString().ToLowerInvariant())">
+                                <td>@ban_ghi.Ma</td>
+                                <td>
+                                    @if (Model.mode is "edit" or "delete")
+                                    {
+                                        <a class="chon-nhan-vien" asp-page="/BangLuong" asp-all-route-data="Model.LayGiaTriDuongDan(ban_ghi.Ma)">@ban_ghi.TenNhanVien</a>
+                                    }
+                                    else
+                                    {
+                                        <span>@ban_ghi.TenNhanVien</span>
+                                    }
+                                </td>
+                                <td>@ban_ghi.ThangLuong</td><td>@ban_ghi.NamLuong</td><td>@ban_ghi.QuyLuong</td>
+                                <td class="so">@TrangBangLuong.DinhDangSo(ban_ghi.NgayCong)</td>
+                                <td class="so">@TrangBangLuong.DinhDangSo(ban_ghi.LuongCoBan)</td>
+                                <td class="so">@TrangBangLuong.DinhDangSo(ban_ghi.ThuongLeTet)</td>
+                                <td class="so">@TrangBangLuong.DinhDangSo(ban_ghi.ThuongDuAn)</td>
+                                <td class="so">@TrangBangLuong.DinhDangSo(ban_ghi.PhuCapThamNien)</td>
+                                <td class="so">@TrangBangLuong.DinhDangSo(ban_ghi.PhuCapDuAn)</td>
+                                <td class="so">@TrangBangLuong.DinhDangSo(ban_ghi.LuongThucNhan)</td>
+                                <td class="so">@TrangBangLuong.DinhDangSo(ban_ghi.PhuCapChucVu)</td>
+                                <td class="so">@TrangBangLuong.DinhDangSo(ban_ghi.TienPhat)</td>
+                                <td>@ban_ghi.TrangThai</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (Model.da_tai_du_lieu && Model.danh_sach_bang_luong.Count == 0)
+            {
+                <p class="trang-thai-rong">@(Model.tong_so == 0 ? "Chưa có bảng lương." : "Không có bản ghi phù hợp.")</p>
+            }
+        </section>
+        @* TempData giữ thông báo thành công qua lần chuyển hướng sau POST. *@
+        <footer class="thanh-trang-thai" role="status">
+            @if (TempData["SuccessMessage"] is string success_message)
+            {
+                <span>@success_message </span>
+            }
+            @if (Model.thong_bao is not null)
+            {
+                <span>@Model.thong_bao </span>
+            }
+            @if (Model.da_tai_du_lieu)
+            {
+                <span>Đang hiển thị @Model.danh_sach_bang_luong.Count / @Model.tong_so bản ghi.</span>
+                @if (Model.danh_sach_cong_thang.Count == 0)
+                {
+                    <span>Chưa có chấm công tháng để lập bảng lương.</span>
+                }
+            }
+        </footer>
+    </div>
+</main>
