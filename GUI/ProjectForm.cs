@@ -29,6 +29,7 @@ public sealed class ProjectForm : Form
     private readonly Button _btn_add = CreateButton("Thêm");
     private readonly Button _btn_edit = CreateButton("Sửa");
     private readonly Button _btn_delete = CreateButton("Xóa");
+    private readonly Button _btn_details = CreateButton("Xem chi tiết");
     private readonly Button _btn_search = CreateButton("Tìm kiếm nâng cao");
     private readonly Button _btn_commit = CreateButton("Lưu dự án mới");
     private readonly Button _btn_new = CreateButton("Làm mới");
@@ -95,7 +96,7 @@ public sealed class ProjectForm : Form
         _layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         _layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
-        toolbar.Controls.AddRange([_btn_add, _btn_edit, _btn_delete, _btn_search]);
+        toolbar.Controls.AddRange([_btn_add, _btn_edit, _btn_delete, _btn_details, _btn_search]);
         _layout.Controls.Add(toolbar, 0, 0);
         _layout.Controls.Add(_mode_label, 0, 1);
         ConfigureFields(_editor_panel, 5, 40);
@@ -201,7 +202,16 @@ public sealed class ProjectForm : Form
         _quick_search.TextChanged += (_, _) => RenderList(FilterCachedItems());
         _project_list.SelectedIndexChanged += (_, _) =>
         {
+            _btn_details.Enabled = !_busy && _project_list.SelectedItems.Count == 1;
             if (!_updating_list && !_busy) SelectFromList();
+        };
+        _btn_details.Click += (_, _) =>
+        {
+            if (_project_list.SelectedItems.Count == 1) ShowProjectDetails(_project_list.SelectedItems[0]);
+        };
+        _project_list.MouseDoubleClick += (_, args) =>
+        {
+            if (args.Button == MouseButtons.Left) ShowProjectDetails(_project_list.GetItemAt(args.X, args.Y));
         };
         foreach (TextBox input in new[] { _search_code, _search_name, _search_description, _search_budget_from, _search_budget_to })
             input.KeyDown += (_, args) =>
@@ -210,6 +220,13 @@ public sealed class ProjectForm : Form
                 args.SuppressKeyPress = true;
                 ApplySearch();
             };
+    }
+
+    private void ShowProjectDetails(ListViewItem? row)
+    {
+        if (_busy || row?.Tag is not Project project) return;
+        using var dialog = ProjectRecordDetailsDialog.ForProject(project);
+        dialog.ShowDialog(this);
     }
 
     private void SwitchMode(ProjectAction action)
@@ -242,6 +259,7 @@ public sealed class ProjectForm : Form
         _quick_panel.Visible = !search_mode;
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
         _btn_new.Enabled = _btn_load.Enabled = _project_list.Enabled = !_busy;
+        _btn_details.Enabled = !_busy && _project_list.SelectedItems.Count == 1;
         _btn_commit.Enabled = !_busy && (_current_action == ProjectAction.Add || has_selection);
         _btn_commit.Text = _current_action switch { ProjectAction.Edit => "Lưu thay đổi", ProjectAction.Delete => "Xác nhận xóa", _ => "Lưu dự án mới" };
         _mode_label.Text = _current_action switch
@@ -252,7 +270,7 @@ public sealed class ProjectForm : Form
             _ => "Thêm dự án mới"
         };
         Button active_button = _current_action switch { ProjectAction.Edit => _btn_edit, ProjectAction.Delete => _btn_delete, ProjectAction.Search => _btn_search, _ => _btn_add };
-        foreach (Button button in new[] { _btn_add, _btn_edit, _btn_delete, _btn_search })
+        foreach (Button button in new[] { _btn_add, _btn_edit, _btn_delete, _btn_details, _btn_search })
         {
             Color color = ReferenceEquals(button, active_button) ? Color.FromArgb(22, 128, 96) : Color.FromArgb(44, 85, 119);
             button.UseVisualStyleBackColor = false;

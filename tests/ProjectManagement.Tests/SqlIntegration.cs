@@ -164,7 +164,8 @@ internal static class SqlIntegration
         Program.Assert(next_task_preview == await tasks.GetNextIdPreviewAsync(), "Task updates retain the current code sequence.");
         var savedTask = (await tasks.GetAllAsync()).Single(x => x.Id == task.Id);
         Program.Assert(savedTask.CompletedDate == task.CompletedDate && savedTask.Notes == task.Notes &&
-            savedTask.EstimatedHours == task.EstimatedHours && savedTask.ProjectName == project.Name, "Task mapping.");
+            savedTask.EstimatedHours == task.EstimatedHours && savedTask.ProjectId == project.Id &&
+            savedTask.ProjectName == project.Name, "Task mapping.");
 
         var assignment = new Assignment
         {
@@ -190,7 +191,8 @@ internal static class SqlIntegration
         var savedAssignment = (await assignments.GetAllAsync()).Single(x => x.Id == assignment.Id);
         Program.Assert(savedAssignment.CompletionPercentage == 34.56m && savedAssignment.Status == "Tạm dừng" &&
             savedAssignment.CompletedDate == assignment.CompletedDate && savedAssignment.TaskName == task.Name &&
-            savedAssignment.ProjectName == project.Name && savedAssignment.EmployeeName.Length > 0, "Assignment mapping.");
+            savedAssignment.ProjectId == project.Id && savedAssignment.ProjectName == project.Name &&
+            savedAssignment.EmployeeName.Length > 0, "Assignment mapping.");
         savedDetail = (await details.GetAllAsync()).Single(x => x.Id == detail.Id);
         savedTask = (await tasks.GetAllAsync()).Single(x => x.Id == task.Id);
         Program.Assert(savedDetail.CompletionPercentage == 12.34m && savedTask.CompletionPercentage == 23.45m &&

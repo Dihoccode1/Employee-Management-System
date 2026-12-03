@@ -18,6 +18,7 @@ public sealed class ProjectTask
     public string Status { get; set; } = "";
     public string Notes { get; set; } = "";
 
-    // Các tên này chỉ dùng để hiển thị, không ghi vào bảng.
+    // Mã và tên dự án chỉ dùng để hiển thị, không ghi vào bảng.
+    public string ProjectId { get; set; } = "";
     public string ProjectName { get; set; } = "";
 }

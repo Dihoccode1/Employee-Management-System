@@ -48,6 +48,7 @@ public sealed class ProjectTaskDao : IProjectTaskDao
                    t.CompletionPercentage,
                    t.Status,
                    t.Notes,
+                   p.Project_ID,
                    p.Name AS ProjectName
             FROM dbo.ProjectTasks t
             JOIN dbo.ProjectDetails d ON d.ProjectDetail_ID = t.ProjectDetail_ID
@@ -72,6 +73,7 @@ public sealed class ProjectTaskDao : IProjectTaskDao
                 CompletionPercentage = reader.GetDecimal(reader.GetOrdinal("CompletionPercentage")),
                 Status = reader.GetString(reader.GetOrdinal("Status")),
                 Notes = reader.GetString(reader.GetOrdinal("Notes")),
+                ProjectId = reader.GetString(reader.GetOrdinal("Project_ID")),
                 ProjectName = reader.GetString(reader.GetOrdinal("ProjectName")),
             });
         }

@@ -49,6 +49,7 @@ public sealed class AssignmentDao : IAssignmentDao
                    a.Notes,
                    t.Name AS TaskName,
                    e.FullName AS EmployeeName,
+                   p.Project_ID,
                    p.Name AS ProjectName
             FROM dbo.Assignments a
             JOIN dbo.ProjectTasks t ON t.Task_ID = a.Task_ID
@@ -75,6 +76,7 @@ public sealed class AssignmentDao : IAssignmentDao
                 Notes = reader.GetString(reader.GetOrdinal("Notes")),
                 TaskName = reader.GetString(reader.GetOrdinal("TaskName")),
                 EmployeeName = reader.GetString(reader.GetOrdinal("EmployeeName")),
+                ProjectId = reader.GetString(reader.GetOrdinal("Project_ID")),
                 ProjectName = reader.GetString(reader.GetOrdinal("ProjectName")),
             });
         }

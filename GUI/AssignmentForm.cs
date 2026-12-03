@@ -81,6 +81,12 @@ public sealed class AssignmentForm : ActionManagementFormBase
         _advanced_search.AddField("Phân công từ:", _filter_assigned_from);
         _advanced_search.AddField("Đến ngày:", _filter_assigned_to);
         _filter_assigned_from.Checked = _filter_assigned_to.Checked = false;
+        AddRecordDetails<Assignment>(item =>
+        {
+            using var dialog = ProjectRecordDetailsDialog.ForAssignment(item);
+            dialog.ShowDialog(this);
+            return Task.CompletedTask;
+        });
     }
 
     private async Task LookupEmployeeAsync()

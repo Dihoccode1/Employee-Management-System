@@ -19,5 +19,6 @@ public sealed class Assignment
     // Các mã/tên này dùng để đồng bộ tra cứu và hiển thị, không ghi vào bảng.
     public string TaskName { get; set; } = "";
     public string EmployeeName { get; set; } = "";
+    public string ProjectId { get; set; } = "";
     public string ProjectName { get; set; } = "";
 }

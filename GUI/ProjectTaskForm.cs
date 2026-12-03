@@ -8,6 +8,7 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
 {
     private readonly ProjectTaskService _service;
     private readonly ProjectDetailService _details;
+    private readonly AssignmentService _assignments;
     private ArrayList _items = new();
     private ProjectTaskSearchFilter? _applied_filter;
     private readonly TextBox _filter_code = new(), _filter_name = new(), _filter_type = new(), _filter_priority = new(), _filter_status = new();
@@ -29,11 +30,12 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
     private readonly TextBox _status_box = new() { MaxLength = 50 };
     private readonly TextBox _notes_box = new() { MaxLength = 2000 };
 
-    public ProjectTaskForm(ProjectTaskService service, ProjectDetailService details)
+    public ProjectTaskForm(ProjectTaskService service, ProjectDetailService details, AssignmentService assignments)
         : base("Quản lý công việc", "công việc")
     {
         _service = service;
         _details = details;
+        _assignments = assignments;
 
         AddField("Chi tiết dự án", _project_detail_id_box);
         AddField("Tên", _name_box);
@@ -73,6 +75,16 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
         _advanced_search.AddField("Bắt đầu từ:", _filter_start_from);
         _advanced_search.AddField("Đến ngày:", _filter_start_to);
         _filter_start_from.Checked = _filter_start_to.Checked = false;
+        AddRecordDetails<ProjectTask>(ShowTaskDetailsAsync);
+    }
+
+    private async Task ShowTaskDetailsAsync(ProjectTask task)
+    {
+        var assignments = await _assignments.GetAllAsync();
+        if (IsDisposed) return;
+        using var dialog = ProjectRecordDetailsDialog.ForTask(task, assignments
+            .Where(item => string.Equals(item.TaskId, task.Id, StringComparison.OrdinalIgnoreCase)).ToList());
+        dialog.ShowDialog(this);
     }
 
     protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();

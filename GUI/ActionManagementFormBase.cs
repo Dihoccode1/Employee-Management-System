@@ -306,6 +306,36 @@ public abstract class ActionManagementFormBase : Form
         _btn_commit.Parent!.Controls.Add(button);
     }
 
+    protected void AddRecordDetails<T>(Func<T, Task> showDetails)
+    {
+        var button = CreateButton("Xem chi tiết");
+        button.BackColor = Color.FromArgb(44, 85, 119);
+        button.ForeColor = Color.White;
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 0;
+        button.UseVisualStyleBackColor = false;
+        var toolbar = _btn_search.Parent!.Controls;
+        toolbar.Add(button);
+        toolbar.SetChildIndex(button, toolbar.GetChildIndex(_btn_search));
+
+        void UpdateButton() => button.Enabled = _grid.Enabled && _grid.SelectedRows.Count == 1;
+        Task OpenAsync(DataGridViewRow? row) =>
+            row?.DataBoundItem is T item ? RunAsync(() => showDetails(item)) : Task.CompletedTask;
+
+        _grid.SelectionChanged += (_, _) => UpdateButton();
+        _grid.EnabledChanged += (_, _) => UpdateButton();
+        button.Click += async (_, _) =>
+        {
+            if (_grid.SelectedRows.Count == 1) await OpenAsync(_grid.SelectedRows[0]);
+        };
+        _grid.CellMouseDoubleClick += async (_, args) =>
+        {
+            if (args.RowIndex >= 0 && args.Button == MouseButtons.Left)
+                await OpenAsync(_grid.Rows[args.RowIndex]);
+        };
+        UpdateButton();
+    }
+
     protected void AddField(string label, Control input)
     {
         int index = _editor.Controls.Count / 2, row = index / 2, column = (index % 2) * 2;

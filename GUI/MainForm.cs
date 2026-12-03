@@ -202,11 +202,14 @@ public partial class MainForm : Form
             new("Chi tiết dự án (Main–Sub)", "Chi tiết\ndự án", "\uE9F9", Color.FromArgb(116, 206, 238),
                 () => new ProjectDetailForm(
                     ServiceFactory.CreateProjectDetailService(connection_string),
-                    ServiceFactory.CreateProjectService(connection_string))),
+                    ServiceFactory.CreateProjectService(connection_string),
+                    ServiceFactory.CreateProjectTaskService(connection_string),
+                    ServiceFactory.CreateAssignmentService(connection_string))),
             new("Công việc dự án", "Công việc", "\uE73A", Color.FromArgb(113, 221, 171),
                 () => new ProjectTaskForm(
                     ServiceFactory.CreateProjectTaskService(connection_string),
-                    ServiceFactory.CreateProjectDetailService(connection_string))),
+                    ServiceFactory.CreateProjectDetailService(connection_string),
+                    ServiceFactory.CreateAssignmentService(connection_string))),
             new("Phân công dự án", "Phân công", "\uE716", Color.FromArgb(240, 161, 209),
                 () => new AssignmentForm(
                     ServiceFactory.CreateAssignmentService(connection_string),
