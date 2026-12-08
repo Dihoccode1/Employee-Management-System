@@ -9,6 +9,8 @@ namespace GUI;
 public sealed class ProjectForm : Form
 {
     private readonly ProjectBUS _service;
+    private readonly ProjectTaskBUS? _task_service;
+    private readonly ProjectDetailBUS? _detail_service;
     private readonly ProjectLookupBUS _lookups;
     private readonly DepartmentBUS? _department_service;
     private readonly EmployeeBUS? _employee_service;
@@ -67,9 +69,11 @@ public sealed class ProjectForm : Form
     };
 
     public ProjectForm(ProjectBUS service, ProjectLookupBUS lookups,
-        DepartmentBUS? department_service = null, EmployeeBUS? employee_service = null)
+        DepartmentBUS? department_service = null, EmployeeBUS? employee_service = null,
+        ProjectTaskBUS? task_service = null, ProjectDetailBUS? detail_service = null)
     {
         _service = service;
+        _task_service=task_service;_detail_service=detail_service;
         _lookups = lookups;
         _department_service = department_service;
         _employee_service = employee_service;
@@ -122,6 +126,8 @@ public sealed class ProjectForm : Form
         _layout.Controls.Add(_content_panel, 0, 2);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
         actions.Controls.AddRange([_btn_commit, _btn_new, _load_button]);
+        actions.Controls.Add(SearchResultsExcelExport.CreateButton(_project_list, () => "Danh sách dự án",
+            value_properties: new Dictionary<int, string> { [5] = nameof(Project.Budget) }));
         _layout.Controls.Add(actions, 0, 3);
         _quick_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         _quick_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -190,13 +196,13 @@ public sealed class ProjectForm : Form
             _btn_details.Enabled = !_busy && _project_list.SelectedItems.Count == 1;
             if (!_updating_list && !_busy) SelectFromList();
         };
-        _btn_details.Click += (_, _) =>
+        _btn_details.Click += async (_, _) =>
         {
-            if (_project_list.SelectedItems.Count == 1) ShowProjectDetails(_project_list.SelectedItems[0]);
+            if (_project_list.SelectedItems.Count == 1) await ShowProjectDetailsAsync(_project_list.SelectedItems[0]);
         };
-        _project_list.MouseDoubleClick += (_, args) =>
+        _project_list.MouseDoubleClick += async (_, args) =>
         {
-            if (args.Button == MouseButtons.Left) ShowProjectDetails(_project_list.GetItemAt(args.X, args.Y));
+            if (args.Button == MouseButtons.Left) await ShowProjectDetailsAsync(_project_list.GetItemAt(args.X, args.Y));
         };
         foreach (TextBox input in new[] { _search_code, _search_name, _search_description, _search_budget_from, _search_budget_to })
             input.KeyDown += (_, args) =>
@@ -207,11 +213,27 @@ public sealed class ProjectForm : Form
             };
     }
 
-    private void ShowProjectDetails(ListViewItem? row)
+    private async Task ShowProjectDetailsAsync(ListViewItem? row)
     {
         if (_busy || row?.Tag is not Project project) return;
-        using var dialog = ProjectRecordDetailsDialog.ForProject(project);
-        dialog.ShowDialog(this);
+        await RunAsync(async () => {
+            var members=await _service.GetMembersAsync(project.Id);
+            bool refreshed=false;
+            do
+            {
+                var tasks=await _service.GetTasksAsync(project.Id);
+                if(IsDisposed)return;
+                using var dialog=ProjectRecordDetailsDialog.ForProjectTasks(project,members,tasks);
+                if(_task_service is not null && _detail_service is not null)
+                    dialog.ConfigureTaskActions(task=>
+                    {
+                        using var editor=new NewProjectDetailTaskDialog(project,_detail_service,_task_service,task);
+                        return editor.ShowDialog(dialog)==DialogResult.OK;
+                    });
+                if(refreshed)dialog.OpenTasksPage();
+                refreshed=dialog.ShowDialog(this)==DialogResult.Retry;
+            }while(refreshed);
+        });
     }
 
     private void SwitchMode(ProjectAction action)

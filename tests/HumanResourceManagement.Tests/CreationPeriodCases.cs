@@ -30,9 +30,9 @@ internal static class CreationPeriodCases
         {
             ()=>new MonthlyAttendanceBUS(null!,null!).SaveAsync(new_attendance),
             ()=>new MonthlyAttendanceBUS(null!,null!).SaveAsync("","NV001",future.Month,future.Year,26),
-            ()=>{new PayrollBUS(null!,null!,null!).Add(new() {SalaryMonth=future.Month,SalaryYear=future.Year});return Task.CompletedTask;},
+            ()=>{new BangLuongBUS(null!,null!,null!).Them(new() {SalaryMonth=future.Month,SalaryYear=future.Year});return Task.CompletedTask;},
             ()=>new AttendanceBUS(null!).SaveAsync(new() {EmployeeId="NV001",AttendanceStatusId="TTCC001",WorkDate=future}),
-            ()=>{new EmployeeRewardBUS(null!,null!,null!).Add(new() {RewardDate=future});return Task.CompletedTask;},
+            ()=>{new KhenThuongNhanVienBUS(null!,null!,null!).Them(new() {RewardDate=future});return Task.CompletedTask;},
             ()=>new EmployeeBUS(null!).AddAsync(EmployeeSample(future)),
             ()=>new EmployeeBUS(null!).AddBatchAsync([EmployeeSample(future)]),
             ()=>new ProjectBUS(null!).SaveAsync(new() {EndDate=future}),
@@ -64,12 +64,12 @@ internal static class CreationPeriodCases
         var current=CreationPeriodValidation.CurrentDate;
         var after=new DateTime(current.Year,current.Month,1).AddMonths(1);
         var employee=(await ServiceFactory.CreateEmployeeService(connection).GetAllAsync()).First();
-        var stream=ServiceFactory.CreatePayrollService(connection);
+        BangLuongBUS stream=ServiceFactory.CreatePayrollService(connection);
         var attendance_service=new MonthlyAttendanceDAO(new MyConnection(connection));
         string monthly_record=await attendance_service.SaveAsync(new() {EmployeeId=employee.Id,Month=after.Month,Year=after.Year,StandardWorkDays=26,ActualWorkDays=26,PayrollWorkDays=26});
-        int before=(await stream.GetAllAsync()).Count;
-        await Program.Reject<ArgumentException>(()=>stream.AddAsync(monthly_record,0,0,"Chờ chi trả"));
-        Program.Assert((await stream.GetAllAsync()).Count==before,"WinForms/Web/API dùng ThemAsync đều không lưu bảng lương kỳ tương lai.");
+        int before=(await stream.LayDanhSachAsync()).Count;
+        await Program.Reject<ArgumentException>(()=>stream.ThemAsync(monthly_record,0,0,"Chờ chi trả"));
+        Program.Assert((await stream.LayDanhSachAsync()).Count==before,"WinForms/Web/API dùng ThemAsync đều không lưu bảng lương kỳ tương lai.");
         await attendance_service.DeleteAsync(monthly_record);
         var employee_service=ServiceFactory.CreateEmployeeService(connection);
         int employee_count=(await employee_service.GetAllAsync()).Count;
@@ -84,10 +84,10 @@ internal static class CreationPeriodCases
         string penalty=await penalty_rule_item.SaveAsync(new() {Name="Hiệu lực tương lai",EffectiveDate=after});
         var allowance_rule_item=ServiceFactory.CreateSeniorityAllowanceRuleService(connection);
         string allowance_rule_value=await allowance_rule_item.SaveAsync(new() {Name="Phụ cấp dự kiến"});
-        var allowance=ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection);
-        string allowance_id=await allowance.AddAsync(new() {EmployeeId=employee.Id,AllowanceRuleId=allowance_rule_value,StartDate=after,EndDate=after.AddMonths(2),PaymentStatus="Chờ chi trả",AllowanceAmount=100000});
-        Program.Assert((await allowance.GetAllAsync()).Single(p=>p.Id==allowance_id).StartDate==after,"Phụ cấp dự kiến và hiệu lực quy định được phép ở tương lai.");
-        await allowance.DeleteAsync(allowance_id);await allowance_rule_item.DeleteAsync(allowance_rule_value);await reward_rule_item.DeleteAsync(regular);await penalty_rule_item.DeleteAsync(penalty);
+        PhuCapNhanVienBUS allowance=ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection);
+        string allowance_id=await allowance.ThemAsync(new() {EmployeeId=employee.Id,AllowanceRuleId=allowance_rule_value,StartDate=after,EndDate=after.AddMonths(2),PaymentStatus="Chờ chi trả",AllowanceAmount=100000});
+        Program.Assert((await allowance.LayDanhSachAsync()).Single(p=>p.Id==allowance_id).StartDate==after,"Phụ cấp dự kiến và hiệu lực quy định được phép ở tương lai.");
+        await allowance.XoaAsync(allowance_id);await allowance_rule_item.DeleteAsync(allowance_rule_value);await reward_rule_item.DeleteAsync(regular);await penalty_rule_item.DeleteAsync(penalty);
         Console.WriteLine("PASS SQL: chặn thêm lương tương lai qua BUS; vẫn lập trước phụ cấp và hiệu lực quy định");
     }
 }

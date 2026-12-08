@@ -34,7 +34,8 @@ internal static class SqlIntegration
                 "03_ProjectManagement.sql", "04_ProjectManagementSeed.sql",
                 "03_ProjectManagement.sql", "04_ProjectManagementSeed.sql",
                 "05_SalaryInformation.sql", "07_HumanResourcesAndSettingsUpgrade.sql",
-                "09_SingleBusinessKeys.sql", "14_PayrollSourceDetails.sql", "15_PenaltyRules.sql", "15_PenaltyRules.sql" })
+                "09_SingleBusinessKeys.sql", "14_PayrollSourceDetails.sql", "15_PenaltyRules.sql", "15_PenaltyRules.sql",
+                "21_PayrollRuleEligibilityAndProjectMembers.sql" })
             {
                 string script = await File.ReadAllTextAsync(Path.Combine(origin, "database", file));
                 script = script.Replace("HumanResourceManagement", database_name);
@@ -47,11 +48,13 @@ internal static class SqlIntegration
                     await command.ExecuteNonQueryAsync();
                 }
             }
+            await TableRenameCases.RunAsync(test_connection, origin);
             await VerifyCrudAsync(test_connection);
             await VerifyEmployeeCodePreviewAsync(test_connection);
             await VerifyDepartmentCodePreviewAsync(test_connection);
             await VerifyPositionCodePreviewAsync(test_connection);
             await VerifyPayrollWithoutContractAsync(test_connection);
+            await EmployeeMembershipCases.RunSqlAsync(test_connection);
             await MonthlyAttendanceEntryCases.RunSqlAsync(test_connection);
             await CreationPeriodCases.RunSqlAsync(test_connection);
             await PenaltyRuleCases.RunSqlAsync(test_connection);
@@ -60,6 +63,8 @@ internal static class SqlIntegration
             await PenaltySampleCases.RunAsync(test_connection, origin);
             await EmployeeContractCases.RunAsync(test_connection, origin);
             if (full_audit) await DemoReadinessCases.VerifySqlAsync(test_connection);
+            await HalfDayAttendanceCases.RunSqlAsync(test_connection, origin);
+            await CompanyPayrollCases.RunSqlAsync(test_connection);
             succeeded = true;
         }
         finally
@@ -98,7 +103,7 @@ internal static class SqlIntegration
             "Project preview uses DA and repeated reads do not consume sequence values.");
         var project = new Project
         {
-            Name = "Dự án '); DROP TABLE dbo.Projects;--",
+            Name = "Dự án '); DROP TABLE dbo.DuAn;--",
             Description = "Kiểm thử tiếng Việt",
             DepartmentId = department_id,
             ManagerId = employee_id,
@@ -216,11 +221,11 @@ internal static class SqlIntegration
         detail.Id = "";
         await Program.Reject<InvalidOperationException>(() => details.SaveAsync(detail));
         await Program.Reject<SqlException>(() => ExecuteAsync(connection_string,
-            $"UPDATE dbo.ProjectDetails SET CompletionPercentage = 101 WHERE ProjectDetail_ID = (SELECT MIN(ProjectDetail_ID) FROM dbo.ProjectDetails);"));
+            $"UPDATE dbo.ChiTietDuAn SET CompletionPercentage = 101 WHERE ProjectDetail_ID = (SELECT MIN(ProjectDetail_ID) FROM dbo.ChiTietDuAn);"));
         await Program.Reject<SqlException>(() => ExecuteAsync(connection_string,
-            $"UPDATE dbo.ProjectDetails SET Allowance = -1 WHERE ProjectDetail_ID = (SELECT MIN(ProjectDetail_ID) FROM dbo.ProjectDetails);"));
+            $"UPDATE dbo.ChiTietDuAn SET Allowance = -1 WHERE ProjectDetail_ID = (SELECT MIN(ProjectDetail_ID) FROM dbo.ChiTietDuAn);"));
         await Program.Reject<SqlException>(() => ExecuteAsync(connection_string,
-            $"UPDATE dbo.ProjectTasks SET Deadline = DATEADD(day, -1, StartDate);"));
+            $"UPDATE dbo.CongViec SET Deadline = DATEADD(day, -1, StartDate);"));
     }
 
     private static async Task VerifyEmployeeCodePreviewAsync(string connection_string)
@@ -347,9 +352,9 @@ internal static class SqlIntegration
                 RewardAmount = 500000.25m,
                 EffectiveDate = new DateTime(2026, 1, 1)
             }));
-        var allowances = ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection_string);
-        string allowance_id = await SaveWithPreviewAsync("PCNV", allowances.GetNextIdPreviewAsync,
-            () => allowances.AddAsync(new EmployeeAllowance
+        PhuCapNhanVienBUS allowances = ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection_string);
+        string allowance_id = await SaveWithPreviewAsync("PCNV", allowances.XemMaKeTiepAsync,
+            () => allowances.ThemAsync(new EmployeeAllowance
             {
                 EmployeeId = employee_id,
                 AllowanceRuleId = allowance_rule_id,
@@ -359,9 +364,9 @@ internal static class SqlIntegration
                 Reason = "Kiểm thử",
                 PaymentStatus = "Chờ chi trả"
             }));
-        var rewards = ServiceFactory.CreateEmployeeRewardService(connection_string);
-        string reward_id = await SaveWithPreviewAsync("KT", rewards.GetNextIdPreviewAsync,
-            () => rewards.AddAsync(new EmployeeReward
+        KhenThuongNhanVienBUS rewards = ServiceFactory.CreateEmployeeRewardService(connection_string);
+        string reward_id = await SaveWithPreviewAsync("KT", rewards.XemMaKeTiepAsync,
+            () => rewards.ThemAsync(new EmployeeReward
             {
                 EmployeeId = employee_id,
                 RewardRuleId = reward_rule_id,
@@ -370,8 +375,8 @@ internal static class SqlIntegration
                 Reason = "Kiểm thử",
                 PaymentStatus = "Chờ chi trả"
             }));
-        Program.Assert((await allowances.GetAllAsync()).Single(item => item.Id == allowance_id).AllowanceAmount == 200000.25m
-            && (await rewards.GetAllAsync()).Single(item => item.Id == reward_id).RewardAmount == 500000.25m, "Employee allowance/reward preserve decimal amounts.");
+        Program.Assert((await allowances.LayDanhSachAsync()).Single(item => item.Id == allowance_id).AllowanceAmount == 200000.25m
+            && (await rewards.LayDanhSachAsync()).Single(item => item.Id == reward_id).RewardAmount == 500000.25m, "Employee allowance/reward preserve decimal amounts.");
         var monthly_dao = new MonthlyAttendanceDAO(connection_factory);
         string monthly_id = await SaveWithPreviewAsync("CCT", monthly_dao.GetNextIdPreviewAsync, () => monthly_dao.SaveAsync(new MonthlyAttendance
         {
@@ -382,19 +387,19 @@ internal static class SqlIntegration
             ActualWorkDays = 13,
             PayrollWorkDays = 13
         }));
-        var payrolls = ServiceFactory.CreatePayrollService(connection_string);
-        Payroll calculated = await payrolls.CalculatePayrollAsync(monthly_id, 500000, 100000, "Chờ chi trả");
+        BangLuongBUS payrolls = ServiceFactory.CreatePayrollService(connection_string);
+        Payroll calculated = await payrolls.TinhLuongAsync(monthly_id, 500000, 100000, "Chờ chi trả");
         Program.Assert(calculated.BaseSalary == 6000000 && calculated.NetSalary == 3400000,
             "Payroll uses the employee's current salary without requiring a contract.");
-        string payroll_id = await SaveWithPreviewAsync("BL", payrolls.GetNextIdPreviewAsync,
-            () => payrolls.AddAsync(monthly_id, 500000, 100000, "Chờ chi trả"));
-        Program.Assert((await payrolls.GetAllAsync()).Single(item => item.Id == payroll_id).NetSalary == 3400000,
+        string payroll_id = await SaveWithPreviewAsync("BL", payrolls.XemMaKeTiepAsync,
+            () => payrolls.ThemAsync(monthly_id, 500000, 100000, "Chờ chi trả"));
+        Program.Assert((await payrolls.LayDanhSachAsync()).Single(item => item.Id == payroll_id).NetSalary == 3400000,
             "Payroll without a contract can be saved and reloaded.");
-        await payrolls.DeleteAsync(payroll_id);
+        await payrolls.XoaAsync(payroll_id);
         await monthly_dao.DeleteAsync(monthly_id);
         await attendance.DeleteAsync(attendance_id);
-        await allowances.DeleteAsync(allowance_id);
-        await rewards.DeleteAsync(reward_id);
+        await allowances.XoaAsync(allowance_id);
+        await rewards.XoaAsync(reward_id);
         await allowance_rules.DeleteAsync(allowance_rule_id);
         await reward_rules.DeleteAsync(reward_rule_id);
         await statuses.DeleteAsync(status_id);

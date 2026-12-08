@@ -5,15 +5,29 @@ using DAO;
 namespace GUI;
 
 // Xem số liệu của bản ghi đã lưu, không tính lại hoặc thay đổi bảng lương.
-internal sealed class PayrollDetailsDialog : Form
+internal sealed partial class PayrollDetailsDialog : Form
 {
     private static readonly CultureInfo culture = CultureInfo.GetCultureInfo("vi-VN");
     private readonly PayrollDetailsReport report;
+    private readonly PayrollDetailsReport? annual_report;
+    private TabControl? period_tabs;
 
     public PayrollDetailsDialog(Payroll payroll_record, IReadOnlyList<SalaryComponentExplanation> sources)
+        : this(payroll_record,sources,null) { }
+
+    public PayrollDetailsDialog(Payroll payroll_record, IReadOnlyList<SalaryComponentExplanation> sources,AnnualPayrollSummary? annual,
+        CompanyPayrollRow? company_row = null, bool show_annual_first = false)
     {
+        if(company_row is not null && (company_row.EmployeeId!=payroll_record.EmployeeId
+            || !company_row.IsSummary && company_row.SalaryMonth!=payroll_record.SalaryMonth || company_row.SalaryYear!=payroll_record.SalaryYear))
+            throw new ArgumentException("Thông tin chi tiết phải cùng nhân viên và kỳ lương.");
         report = new() { Payroll = payroll_record, Sources = sources };
-        Text = $"Chi tiết bảng lương {payroll_record.Id} - {payroll_record.EmployeeName}";
+        if(annual is not null&&(!string.Equals(annual.EmployeeId,payroll_record.EmployeeId,StringComparison.OrdinalIgnoreCase)||annual.Year!=payroll_record.SalaryYear))
+            throw new ArgumentException("Bảng lương năm phải cùng nhân viên và năm với bảng lương đang chọn.");
+        annual_report=annual is null?null:AnnualPayrollBUS.CreateReport(annual);
+        string display_id=company_row is {IsSummary:false,IsSaved:false,PreviewId.Length:>0}
+            ? company_row.PreviewId+" (chưa lưu)":payroll_record.Id;
+        Text = $"Chi tiết bảng lương {display_id} - {payroll_record.EmployeeName}";
         Name = "PayrollDetails";
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(1320, 780);
@@ -43,16 +57,33 @@ internal sealed class PayrollDetailsDialog : Form
         });
 
         var information = CreateGrid(150);
-        AddRow(information, "Nhân viên", payroll_record.EmployeeName, "EmployeeName");
+        var monthly_context=company_row is {IsSummary:false}?company_row:null;
+        string employee_name=payroll_record.EmployeeName.Trim();
+        if(employee_name.StartsWith(payroll_record.EmployeeId,StringComparison.OrdinalIgnoreCase))
+        {
+            string suffix=employee_name[payroll_record.EmployeeId.Length..];
+            if(suffix.Length>0 && (char.IsWhiteSpace(suffix[0]) || suffix[0] is '-' or '—' or '–'))
+                employee_name=suffix.TrimStart(' ','-','—','–','\t');
+        }
+        AddRow(information, "Nhân viên", employee_name, "EmployeeName");
         AddRow(information, "Mã nhân viên", payroll_record.EmployeeId, "EmployeeId");
-        AddRow(information, "Mã bảng lương", payroll_record.Id, "MaBangLuong");
-        AddRow(information, "Kỳ lương", $"Tháng {payroll_record.SalaryMonth:00}/{payroll_record.SalaryYear} - Quý {payroll_record.SalaryQuarter}", "KyLuong");
+        AddRow(information, "Mã bảng lương", display_id, "MaBangLuong");
+        AddRow(information, "Kỳ lương", $"Tháng {payroll_record.SalaryMonth:00}/{payroll_record.SalaryYear}", "KyLuong");
+        AddRow(information, "Dự án tham gia",string.IsNullOrWhiteSpace(monthly_context?.Projects)
+            ? company_row is {IsSummary:true}?"Xem nguồn từng khoản của tháng; danh sách dự án trong kỳ nằm trong tab tổng hợp.":"Không có dự án tham gia được ghi nhận trong kỳ này."
+            : monthly_context.Projects.Replace("; ",Environment.NewLine),"PayrollProjectsDetails");
+        AddRow(information, "Ghi chú",string.IsNullOrWhiteSpace(monthly_context?.Note)
+            ? "Không có ghi chú." : monthly_context.Note,"PayrollNoteDetails");
+        information.SizeChanged+=(_,_)=>
+        {
+            foreach(Control field in information.Controls)
+                if(field.Name is "PayrollProjectsDetails" or "PayrollNoteDetails")
+                    field.MaximumSize=new Size(Math.Max(120,information.ClientSize.Width-150),0);
+        };
         AddRow(information, "Chấm công tháng", payroll_record.MonthlyAttendanceId, "MonthlyAttendanceId");
         AddRow(information, "Ngày công", payroll_record.WorkDays.ToString("N2", culture), "WorkDays");
         AddRow(information, "Lương cơ bản", Amount(payroll_record.BaseSalary), "BaseSalary");
         AddRow(information, "Trạng thái", payroll_record.Status, "Status");
-        if (payroll_record.Penalty > 0)
-            AddRow(information, "Lý do phạt", string.IsNullOrWhiteSpace(payroll_record.PenaltyReason) ? "Chưa có lý do được lưu." : payroll_record.PenaltyReason, "PenaltyReason");
         AddItem(content, information);
 
         // Suy ra phần lương theo công từ các khoản đã lưu, không dùng công/lương hồ sơ mới.
@@ -87,7 +118,8 @@ internal sealed class PayrollDetailsDialog : Form
         AddComponent(components, "Phụ cấp thâm niên", SourceDescription(Source(nameof(Payroll.SeniorityAllowance))), payroll_record.SeniorityAllowance, "SeniorityAllowance");
         AddComponent(components, "Phụ cấp dự án", SourceDescription(Source(nameof(Payroll.ProjectAllowance))), payroll_record.ProjectAllowance, "ProjectAllowance");
         AddComponent(components, "Tổng thu nhập", $"Lương theo công: {Amount(attendance_salary)}{Environment.NewLine}Thưởng và phụ cấp: +{Amount(rewards_and_allowances)}", total_income, "TongThuNhap", bold: true);
-        string penalty_reason = payroll_record.Penalty == 0 ? "Kỳ này không có tiền phạt."
+        string penalty_reason = payroll_record.Penalty == 0 ? Source(nameof(Payroll.Penalty))?.PeriodNotice
+                ?? $"Tháng {payroll_record.SalaryMonth:00}/{payroll_record.SalaryYear} không phát sinh tiền phạt trong bảng lương này."
             : $"Bảng lương: {payroll_record.Id}{Environment.NewLine}Lý do: " + (string.IsNullOrWhiteSpace(payroll_record.PenaltyReason)
                 ? "Chưa có lý do phạt được lưu. Cần bổ sung lý do thực tế ở màn hình Sửa bảng lương." : payroll_record.PenaltyReason);
         var penalty_rule = payroll_record.SourceDetails?.PenaltyRule ?? payroll_record.PenaltyRule;
@@ -99,7 +131,7 @@ internal sealed class PayrollDetailsDialog : Form
 
         var net_salary_value = CreateSalaryComponentTable();
         net_salary_value.Font = new Font(Font.FontFamily, 12f, FontStyle.Bold);
-        AddComponent(net_salary_value, "LƯƠNG THỰC NHẬN", $"{Amount(total_income)} − {Amount(payroll_record.Penalty)}", payroll_record.NetSalary, "NetSalary",
+        AddComponent(net_salary_value, "LƯƠNG THỰC NHẬN", "", payroll_record.NetSalary, "NetSalary",
             bold: true, background: Color.FromArgb(226, 242, 235));
         net_salary_value.ForeColor = Color.FromArgb(17, 112, 81);
         AddItem(content, net_salary_value);
@@ -107,10 +139,16 @@ internal sealed class PayrollDetailsDialog : Form
         var scroll_area = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         scroll_area.Controls.Add(content);
         var tabs = new TabControl { Name = "CacTabChiTietLuong", Dock = DockStyle.Fill };
-        var overview = new TabPage("Tổng quan") { Name = "TongQuan", BackColor = Color.White };
+        var overview = new TabPage("Theo tháng") { Name = "TongQuan", BackColor = Color.White };
         overview.Controls.Add(scroll_area);
         tabs.TabPages.Add(overview);
+        if(annual_report is not null)tabs.TabPages.Add(CreateAnnualTab(annual_report,company_row is {IsSummary:true}?company_row:null));
         tabs.TabPages.Add(CreateSourceTab(payroll_record, sources));
+        period_tabs=tabs;
+        tabs.SelectedIndexChanged+=(_,_)=>Text=tabs.SelectedTab?.Name is "TheoNam" or "TheoQuy" && annual is not null
+            ?$"Bảng lương {annual.PeriodLabel} - {annual.EmployeeName}"
+            :$"Chi tiết bảng lương {display_id} - {payroll_record.EmployeeName}";
+        if(show_annual_first && annual_report is not null) tabs.SelectedTab=tabs.TabPages[annual!.Quarter is null?"TheoNam":"TheoQuy"];
         var row = new Button
         {
             Text = "Đóng", Name = "DongChiTiet", DialogResult = DialogResult.Cancel,
@@ -139,22 +177,24 @@ internal sealed class PayrollDetailsDialog : Form
 
     private void ExportReport(bool is_pdf)
     {
-        var payroll_record = report.Payroll;
+        var selected_report=ReportForSelectedTab();
+        var payroll_record = selected_report.Payroll;
+        var annual=selected_report.AnnualSummary;
         using var dialog = new SaveFileDialog
         {
             Title = is_pdf ? "Xuất bảng lương ra PDF" : "Xuất bảng lương ra Excel",
             Filter = is_pdf ? "PDF (*.pdf)|*.pdf" : "Excel (*.xlsx)|*.xlsx",
             DefaultExt = is_pdf ? "pdf" : "xlsx", AddExtension = true,
-            FileName = $"BangLuong_{payroll_record.Id}_{payroll_record.EmployeeId}_{payroll_record.SalaryYear}_{payroll_record.SalaryMonth:00}"
+            FileName = annual is not null?annual.Quarter is int quarter?$"BangLuongQuy{quarter}_{annual.EmployeeId}_{annual.Year}":$"BangLuongNam_{annual.EmployeeId}_{annual.Year}":$"BangLuong_{payroll_record.Id}_{payroll_record.EmployeeId}_{payroll_record.SalaryYear}_{payroll_record.SalaryMonth:00}"
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         try
         {
             UseWaitCursor = true;
             var export = new PayrollDetailsExportBUS();
-            if (is_pdf) export.ExportPdf(dialog.FileName, report);
-            else export.ExportExcel(dialog.FileName, report);
-            MessageBox.Show(this, $"Đã xuất bảng lương {payroll_record.Id}.\n{dialog.FileName}", "Xuất bảng lương",
+            if (is_pdf) export.ExportPdf(dialog.FileName, selected_report);
+            else export.ExportExcel(dialog.FileName, selected_report);
+            MessageBox.Show(this, $"Đã xuất bảng lương {(annual is not null?annual.PeriodLabel:payroll_record.Id)}.\n{dialog.FileName}", "Xuất bảng lương",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
@@ -163,6 +203,8 @@ internal sealed class PayrollDetailsDialog : Form
         }
         finally { UseWaitCursor = false; }
     }
+
+    private PayrollDetailsReport ReportForSelectedTab()=>period_tabs?.SelectedTab?.Name is "TheoNam" or "TheoQuy"?annual_report!:report;
 
     private TabPage CreateSourceTab(Payroll payroll_record, IReadOnlyList<SalaryComponentExplanation> sources)
     {
@@ -201,7 +243,7 @@ internal sealed class PayrollDetailsDialog : Form
                 Dock = DockStyle.Fill, ForeColor = Color.FromArgb(44, 68, 92), Font = new Font(Font, FontStyle.Bold)
             }, 0, 0);
             panel.Controls.Add(new Label { Text = source.Explanation, Dock = DockStyle.Fill, Padding = new Padding(4) }, 0, 1);
-            panel.Controls.Add(SalaryExplanationDialog.CreateVoucherTable(source), 0, 2);
+            panel.Controls.Add(SalaryExplanationDialog.CreateVoucherContent(source), 0, 2);
             bool needs_comparison = !source.HasSavedSource || source.SourceTotal is decimal total && total != source.SavedAmount;
             panel.Controls.Add(new TextBox
             {
@@ -282,9 +324,10 @@ internal sealed class PayrollDetailsDialog : Form
             return string.Join(Environment.NewLine, text_rows);
         });
         string description = string.Join(Environment.NewLine + Environment.NewLine, rows);
-        if (description.Length == 0) description = source.SavedAmount == 0
-            ? "Không có chứng từ phát sinh khoản này trong kỳ."
-            : "Chưa tìm thấy chứng từ nguồn phù hợp với số tiền đã lưu.";
+        if (source.PeriodNotice.Length > 0)
+            description = source.PeriodNotice + (description.Length > 0 ? Environment.NewLine + description : "");
+        else if (description.Length == 0)
+            description = "Chưa tìm thấy chứng từ nguồn phù hợp với số tiền đã lưu trong kỳ lương đang xem.";
         if (source.SourceTotal is decimal total && total != source.SavedAmount)
             description += $"{Environment.NewLine}Lưu ý: tổng chứng từ nguồn {Number(total)} {source.Unit} khác số đã lưu. Dữ liệu nguồn có thể đã thay đổi.";
         return description;
@@ -294,18 +337,22 @@ internal sealed class PayrollDetailsDialog : Form
     {
         var grid = new TableLayoutPanel
         {
-            Name = "BangKhoanLuongTongQuan", Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3,
+            Name = "BangKhoanLuongTongQuan", Dock = DockStyle.Top, AutoSize = true, ColumnCount = 4,
             Margin = Padding.Empty, GrowStyle = TableLayoutPanelGrowStyle.AddRows
         };
-        foreach (float empty in new[] { 21f, 61f, 18f })
+        foreach (float empty in new[] { 21f, 55f, 24f })
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, empty));
+        grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,168));
         // Giới hạn chiều ngang để mã, tên dự án và lý do dài tự xuống dòng.
         grid.SizeChanged += (_, _) =>
         {
             foreach (Control o in grid.Controls)
             {
                 int column = grid.GetColumn(o);
-                o.MaximumSize = new Size(Math.Max(1, (int)(grid.ClientSize.Width * grid.ColumnStyles[column].Width / 100)), 0);
+                // Khi thay ô hiển thị bằng ô sửa, control có thể chưa được gán cột.
+                if(column<0 || column>=grid.ColumnStyles.Count)continue;
+                if(o is Label && column!=2)
+                    o.MaximumSize = new Size(Math.Max(1,grid.GetColumnWidths()[column]),0);
             }
         };
         return grid;
@@ -330,7 +377,7 @@ internal sealed class PayrollDetailsDialog : Form
             {
                 Text = text_value[column], AutoSize = true, Dock = DockStyle.Fill,
                 Name = name.Length == 0 ? "" : column == 1 ? "Source" + name : column == 2 ? name : "Label" + name,
-                Padding = new Padding(8, 8, 8, 8), Margin = Padding.Empty,
+                Padding = new Padding(6, 5, 6, 5), Margin = Padding.Empty,
                 BackColor = background ?? (row % 2 == 0 ? Color.FromArgb(246, 249, 251) : Color.White),
                 TextAlign = column == 2 ? ContentAlignment.TopRight : ContentAlignment.TopLeft
             };

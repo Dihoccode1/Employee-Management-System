@@ -5,6 +5,10 @@ public sealed record AssignmentSearchFilter
     public bool ExactMatch {get;init;}
     [System.Text.Json.Serialization.JsonPropertyName("code")]
     public string Id { get; init; } = "";
+    [System.Text.Json.Serialization.JsonPropertyName("projectId")]
+    public string ProjectId { get; init; } = "";
+    [System.Text.Json.Serialization.JsonPropertyName("projectDetailId")]
+    public string ProjectDetailId { get; init; } = "";
     [System.Text.Json.Serialization.JsonPropertyName("taskId")]
     public string TaskId { get; init; } = "";
     [System.Text.Json.Serialization.JsonPropertyName("employeeId")]

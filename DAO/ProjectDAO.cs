@@ -5,6 +5,9 @@ namespace DAO;
 
 public sealed class ProjectDAO : IProjectDAO
 {
+    public Task<List<ProjectMember>> GetMembersAsync(string project_id) => new ProjectMemberDAO(_connection_factory).GetAsync(project_id);
+    public async Task<List<ProjectTask>> GetTasksAsync(string project_id) =>
+        (await new ProjectTaskDAO(_connection_factory).GetAllAsync()).Where(task=>string.Equals(task.ProjectId,project_id,StringComparison.OrdinalIgnoreCase)).ToList();
     private readonly MyConnection _connection_factory;
 
     public ProjectDAO(MyConnection connection_factory)
@@ -47,9 +50,9 @@ public sealed class ProjectDAO : IProjectDAO
                    p.Status,
                    d.Name AS DepartmentName,
                    e.FullName AS ManagerName
-            FROM dbo.Projects p
-            JOIN dbo.Departments d ON d.Department_ID = p.Department_ID
-            JOIN dbo.Employees e ON e.Employee_ID = p.Manager_ID
+            FROM dbo.DuAn p
+            JOIN dbo.PhongBan d ON d.Department_ID = p.Department_ID
+            JOIN dbo.NhanVien e ON e.Employee_ID = p.Manager_ID
             ORDER BY p.Project_ID DESC;
             """;
         using var reader = await command.ExecuteReaderAsync();
@@ -80,7 +83,7 @@ public sealed class ProjectDAO : IProjectDAO
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO dbo.Projects
+            INSERT INTO dbo.DuAn
                 (Name,
                  StartDate,
                  EndDate,
@@ -119,7 +122,7 @@ public sealed class ProjectDAO : IProjectDAO
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE dbo.Projects
+            UPDATE dbo.DuAn
             SET Name = @Name,
                 StartDate = @StartDate,
                 EndDate = @EndDate,
@@ -149,7 +152,7 @@ public sealed class ProjectDAO : IProjectDAO
         using var connection = _connection_factory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM dbo.Projects WHERE Project_ID = @Id;";
+        command.CommandText = "DELETE FROM dbo.DuAn WHERE Project_ID = @Id;";
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         try
         {

@@ -24,6 +24,7 @@ internal static class Program
         await Check("Assignment: employee and manual state", TestAssignmentsAsync);
         await Check("Search: ArrayList, empty term, case and no mutation", TestSearchAsync);
         await Check("Employee filters: AND, OR, NOT, ranges and empty input", EmployeeSearchCases.RunAsync);
+        await Check("Gán nhân viên có sẵn: kiểm tra mã phòng ban/chức vụ", EmployeeMembershipCases.ValidateAsync);
         await Check("Department filters: code, name, description, AND/OR/NOT", DepartmentCases.RunAsync);
         await Check("Position filters: text, allowance range and AND/OR/NOT", PositionCases.RunAsync);
         await Check("Project filters: lookup IDs, budget, dates and AND/OR/NOT", ProjectFilterCases.RunAsync);
@@ -32,12 +33,16 @@ internal static class Program
         await Check("Detail filters: project scope, progress, allowance and bonus", WorkSearchCases.DetailsAsync);
         await Check("Salary filters: numeric operators, AND/OR/NOT and validation", SalaryModesCases.SalarySearchAsync);
         await Check("Lọc bảng lương: kỳ, trạng thái, phạt, các khoản tiền, AND/OR/NOT", PayrollFilterCases.RunAsync);
+        await Check("Lương năm: cộng số tháng đã lưu, đúng nhân viên/năm, trạng thái và xuất Excel năm", AnnualPayrollCases.RunAsync);
+        await Check("Bảng lương công ty: kỳ, tổng tiền, dự án, thiếu công và xuất Excel", CompanyPayrollCases.RunAsync);
         await Check("Bộ lọc riêng 6 bảng lương/công/quy định: danh sách, khoảng số/ngày, AND/OR/NOT", SalaryInfoFilterCases.RunAsync);
         await Check("Tìm nhanh nhân viên: gợi ý mã/tên, không dấu, trùng tên và chọn đúng mã", EmployeeQuickSearchCases.RunAsync);
         await Check("Thông tin phạt Main–Sub: tổng hợp theo nhân viên, kỳ phạt và kỳ được thêm", PenaltyMainSubCases.RunAsync);
         await Check("Tìm theo tên và trả ArrayList trong 3 BUS lương", SalaryModesCases.SearchNamesInSalaryServicesAsync);
         await Check("Giải thích nguồn của từng khoản lương", SalaryExplanationCases.RunAsync);
+        await Check("Xuất PDF chi tiết: font Unicode, nội dung dài nhiều trang và dữ liệu đầu vào", RecordDetailsPdfCases.RunAsync);
         await Check("Xuất chi tiết lương Excel: nhiều dự án, Unicode, số tiền lẻ", PayrollDetailsExportCases.RunAsync);
+        await Check("Xuất kết quả tìm Excel: đúng phạm vi, ghi chú dài, ô số và kết quả rỗng", RecordListExcelCases.RunAsync);
         await Check("Attendance filters: status scope, employees and dates", SalaryModesCases.AttendanceSearchAsync);
         await Check("Attendance status filters: code, name and description", SalaryModesCases.StatusSearchAsync);
         await Check("Nhập công tháng: lịch, tổng ngày, phân loại nghỉ và công tính lương", MonthlyAttendanceEntryCases.RunAsync);
@@ -217,6 +222,26 @@ internal static class Program
         {
             new Assignment { EmployeeName = "Nguyễn Văn An" }
         }, "VĂN AN").Count == 1, "Find employee.");
+        var tasks = new ArrayList
+        {
+            new ProjectTask { Id = "CVIEC001", ProjectId = "DA001", ProjectName = "Triển khai" },
+            new ProjectTask { Id = "CVIEC002", ProjectId = "DA001", ProjectName = "Triển khai" },
+            new ProjectTask { Id = "CVIEC003", ProjectId = "DA002", ProjectName = "Triển khai" }
+        };
+        var task_service = new ProjectTaskBUS(new FakeProjectTaskDAO());
+        Assert(task_service.Search(tasks, "  da001 ").Select(item => item.Id).SequenceEqual(new[] { "CVIEC001", "CVIEC002" }),
+            "Tìm nhanh công việc theo mã dự án, không lẫn dự án trùng tên.");
+        var assignments = new ArrayList(tasks.Cast<ProjectTask>().Select(item => new Assignment
+        {
+            Id = "PC" + item.Id[5..], TaskId = item.Id, ProjectId = item.ProjectId, ProjectName = item.ProjectName
+        }).ToList());
+        var assignment_service = new AssignmentBUS(new FakeAssignmentDAO());
+        Assert(assignment_service.Search(assignments, "  da001 ").Select(item => item.TaskId).SequenceEqual(new[] { "CVIEC001", "CVIEC002" }),
+            "Tìm nhanh phân công lấy đủ các công việc của đúng mã dự án.");
+        Assert(task_service.Search(tasks, "DA999").Count == 0 && assignment_service.Search(assignments, "DA999").Count == 0,
+            "Mã dự án không tồn tại không trả bản ghi khác.");
+        Assert(task_service.Search(tasks, "").Count == 3 && assignment_service.Search(assignments, "").Count == 3,
+            "Xóa mã dự án trả lại danh sách; tìm nhanh không thay đổi nguồn.");
         return Task.CompletedTask;
     }
 }

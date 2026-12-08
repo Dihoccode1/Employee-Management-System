@@ -20,6 +20,8 @@ public sealed class SeniorityAllowanceRuleBUS
     public Task<string> SaveAsync(SeniorityAllowanceRule item)
     {
         RecordId(item.Id);
+        if (item.MinimumTenureMonths is < 0 or > 1200 || item.IsProjectAllowance && item.MinimumTenureMonths.HasValue)
+            throw new ArgumentException("Chọn phụ cấp dự án hoặc bậc thâm niên 0–1200 tháng, không chọn đồng thời.");
         Number(item.MinimumWorkDays, "Số ngày công tối thiểu", 999.99m);
         Number(item.AllowanceAmount, "Mức phụ cấp", MaximumMoney);
         return _allowance_rule_dao.SaveAsync(item with

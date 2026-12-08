@@ -1,4 +1,15 @@
 @model Web.Models.PayrollPageFilter
+<input type="hidden" name="filter.EmployeeId" value="@(Model.EmployeeId)" />
+<input type="hidden" name="filter.Status" value="@(Model.Status)" />
+<input type="hidden" name="filter.Month" value="@(Model.Month?.ToString(System.Globalization.CultureInfo.InvariantCulture))" />
+<input type="hidden" name="filter.Year" value="@(Model.Year?.ToString(System.Globalization.CultureInfo.InvariantCulture))" />
+<input type="hidden" name="filter.Quarter" value="@(Model.Quarter?.ToString(System.Globalization.CultureInfo.InvariantCulture))" />
+<input type="hidden" name="filter.HasPenalty" value="@(Model.HasPenalty?.ToString()?.ToLowerInvariant())" />
+<input type="hidden" name="filter.PenaltyReason" value="@(Model.PenaltyReason)" />
+<input type="hidden" name="filter.PenaltyFrom" value="@(Model.PenaltyFrom?.ToString(System.Globalization.CultureInfo.InvariantCulture))" />
+<input type="hidden" name="filter.PenaltyTo" value="@(Model.PenaltyTo?.ToString(System.Globalization.CultureInfo.InvariantCulture))" />
+<input type="hidden" name="filter.NetSalaryFrom" value="@(Model.NetSalaryFrom?.ToString(System.Globalization.CultureInfo.InvariantCulture))" />
+<input type="hidden" name="filter.NetSalaryTo" value="@(Model.NetSalaryTo?.ToString(System.Globalization.CultureInfo.InvariantCulture))" />
 @* Mang bộ lọc qua form sửa/xóa mà không cho chúng tham gia dữ liệu tính lương. *@
 <input type="hidden" name="filter.Keyword" value="@Model.Keyword" />
 <input type="hidden" name="filter.UseAmount" value="@Model.UseAmount.ToString().ToLowerInvariant()" />

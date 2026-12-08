@@ -96,7 +96,7 @@ public sealed class SalaryExplanationBUS(PayrollInputsDAO data, MonthlyAttendanc
                 result = CreateNew("Chi tiết tiền phạt", payroll_record.Penalty,
                     "Tiền phạt được nhập khi lập bảng lương; không tự suy ra nguyên nhân từ ngày nghỉ hoặc số tiền.",
                     "Căn cứ", "Chi tiết", "Số tiền (đ)");
-                string penalty_reason = payroll_record.Penalty == 0 ? "Kỳ này không có tiền phạt." : string.IsNullOrWhiteSpace(payroll_record.PenaltyReason)
+                string penalty_reason = payroll_record.Penalty == 0 ? NoRecordedComponent(payroll_record, property) : string.IsNullOrWhiteSpace(payroll_record.PenaltyReason)
                     ? "Chưa có lý do phạt được lưu. Cần bổ sung ở màn hình Sửa bảng lương." : payroll_record.PenaltyReason;
                 result.Rows.Add([payroll_record.Id, penalty_reason, payroll_record.Penalty]);
                 var penalty_rule = source.PenaltyRule ?? payroll_record.PenaltyRule;
@@ -163,6 +163,13 @@ public sealed class SalaryExplanationBUS(PayrollInputsDAO data, MonthlyAttendanc
                 throw new ArgumentException("Cột này không phải khoản lương cần giải thích.");
         }
         result.Property = property;
+        if (result.Rows.Count == 0 && result.SavedAmount != 0)
+            result.PeriodNotice = $"Tháng {payroll_record.SalaryMonth:00}/{payroll_record.SalaryYear} đã ghi nhận {ComponentName(property)} "
+                + $"{Number(result.SavedAmount)} {result.Unit}, nhưng chưa có chi tiết nguồn để đối chiếu.";
+        else if (result.Rows.Count == 0 && property == nameof(Payroll.WorkDays))
+            result.PeriodNotice = $"Tháng {payroll_record.SalaryMonth:00}/{payroll_record.SalaryYear} chưa có dữ liệu chấm công tháng để đối chiếu.";
+        else if (result.SavedAmount == 0)
+            result.PeriodNotice = NoRecordedComponent(payroll_record, property);
         result.SourceNote = saved ? "Nguồn đã được lưu cùng bảng lương tại lần tính/lưu gần nhất."
             : "Bảng lương cũ chưa lưu chi tiết nguồn. Đang đối chiếu với chứng từ và hồ sơ hiện tại; dữ liệu có thể đã thay đổi.";
         if (result.SourceTotal is decimal total && total != result.SavedAmount)
@@ -171,5 +178,20 @@ public sealed class SalaryExplanationBUS(PayrollInputsDAO data, MonthlyAttendanc
     }
 
     private static string Reason(string text_value) => string.IsNullOrWhiteSpace(text_value) ? "Chưa ghi lý do." : text_value;
+    private static string NoRecordedComponent(Payroll payroll_record, string property) =>
+        $"Tháng {payroll_record.SalaryMonth:00}/{payroll_record.SalaryYear} không phát sinh {ComponentName(property)} trong bảng lương này.";
+
+    private static string ComponentName(string property) => property switch
+    {
+        nameof(Payroll.HolidayBonus) => "thưởng lễ/Tết hoặc thưởng khác",
+        nameof(Payroll.ProjectBonus) => "thưởng dự án",
+        nameof(Payroll.PositionAllowance) => "phụ cấp chức vụ",
+        nameof(Payroll.SeniorityAllowance) => "phụ cấp thâm niên",
+        nameof(Payroll.ProjectAllowance) => "phụ cấp dự án",
+        nameof(Payroll.Penalty) => "tiền phạt",
+        nameof(Payroll.WorkDays) => "ngày công tính lương",
+        nameof(Payroll.BaseSalary) => "lương cơ bản",
+        _ => "lương thực nhận"
+    };
     private static string Number(decimal number) => number.ToString("N2", CultureInfo.GetCultureInfo("vi-VN"));
 }

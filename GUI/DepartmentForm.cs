@@ -9,6 +9,7 @@ public sealed class DepartmentForm : Form
 {
     private readonly DepartmentBUS _service;
     private readonly EmployeeBUS _employee_service;
+    private readonly ProjectBUS _project_service;
     private ArrayList _employees = new();
     private ArrayList _cached_items = new();
     private DepartmentSearchFilter? _applied_filter;
@@ -25,6 +26,12 @@ public sealed class DepartmentForm : Form
     private readonly Button _btn_commit = CreateButton("Lưu phòng ban mới");
     private readonly Button _btn_new = CreateButton("Làm mới");
     private readonly Button _load_button = CreateButton("Tải lại");
+    private readonly Button _btn_add_employee = new()
+    {
+        Name = "AddDepartmentEmployee", Text = "Thêm nhân viên", AutoSize = true,
+        Enabled = false, MinimumSize = new Size(150, 30), Margin = new Padding(3),
+        BackColor = Color.FromArgb(22, 128, 96), ForeColor = Color.White, FlatStyle = FlatStyle.Flat
+    };
     private readonly Label _mode_label = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(24, 90, 140), AutoEllipsis = true };
     private readonly Label _record_label = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.DimGray };
     private readonly TextBox _txt_code = new() { ReadOnly = true, TabStop = false, MaxLength = 25 };
@@ -69,6 +76,7 @@ public sealed class DepartmentForm : Form
             ?? "Server=localhost;Database=HumanResourceManagement;Integrated Security=True;TrustServerCertificate=True";
         _service = ServiceFactory.CreateDepartmentService(connection);
         _employee_service = ServiceFactory.CreateEmployeeService(connection);
+        _project_service = ServiceFactory.CreateProjectService(connection);
         Text = "Phòng ban (Main–Sub)";
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(1000, 650);
@@ -117,6 +125,8 @@ public sealed class DepartmentForm : Form
         _layout.Controls.Add(_content_panel, 0, 2);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
         actions.Controls.AddRange([_btn_commit, _btn_new, _load_button]);
+        actions.Controls.Add(SearchResultsExcelExport.CreateButton(_department_list, () => "Danh sách phòng ban"));
+        actions.Controls.Add(SearchResultsExcelExport.CreateButton(_employee_list, () => _employee_panel.Text, "Xuất Excel nhân viên"));
         _layout.Controls.Add(actions, 0, 3);
         _quick_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         _quick_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -131,10 +141,17 @@ public sealed class DepartmentForm : Form
         main_sub.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
         var department_panel = new GroupBox
         {
-            Dock = DockStyle.Fill, Text = "Danh sách phòng ban — chọn một dòng để xem nhân viên"
+            Dock = DockStyle.Fill, Text = "Danh sách phòng ban — chọn để xem nhân viên, nhấp đúp để xem chi tiết phòng ban"
         };
         department_panel.Controls.Add(_department_list);
-        _employee_panel.Controls.Add(_employee_list);
+        var employee_layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        employee_layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        employee_layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var employee_actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+        employee_actions.Controls.Add(_btn_add_employee);
+        employee_layout.Controls.Add(employee_actions, 0, 0);
+        employee_layout.Controls.Add(_employee_list, 0, 1);
+        _employee_panel.Controls.Add(employee_layout);
         main_sub.Controls.Add(department_panel, 0, 0);
         main_sub.Controls.Add(_employee_panel, 0, 1);
         _layout.Controls.Add(main_sub, 0, 5);
@@ -190,6 +207,20 @@ public sealed class DepartmentForm : Form
             SelectFromList();
         };
         _employee_list.DoubleClick += (_, _) => OpenSelectedEmployeeDetails();
+        _btn_add_employee.Click += async (_, _) => await AddEmployeeAsync();
+        _department_list.MouseDoubleClick += async (_, args) =>
+        {
+            // Chỉ mở khi nhấp đúng dòng; nhấp vùng trống không dùng lại lựa chọn cũ.
+            if (args.Button == MouseButtons.Left && _department_list.HitTest(args.Location).Item?.Tag is Department department)
+                await OpenDepartmentDetailsAsync(department);
+        };
+        _department_list.KeyDown += async (_, args) =>
+        {
+            if (args.KeyCode != Keys.Enter || args.SuppressKeyPress || _department_list.SelectedItems.Count != 1
+                || _department_list.SelectedItems[0].Tag is not Department department) return;
+            args.Handled = args.SuppressKeyPress = true;
+            await OpenDepartmentDetailsAsync(department);
+        };
         _employee_list.KeyDown += (_, args) =>
         {
             if (args.KeyCode != Keys.Enter || args.SuppressKeyPress) return;
@@ -228,6 +259,8 @@ public sealed class DepartmentForm : Form
         _quick_panel.Visible = !search_mode;
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
         _btn_new.Enabled = _load_button.Enabled = _department_list.Enabled = _employee_list.Enabled = !_busy;
+        _btn_add_employee.Enabled = !_busy && _department_list.SelectedItems.Count == 1
+            && _department_list.SelectedItems[0].Tag is Department;
         _btn_commit.Enabled = !_busy && (_current_action == DepartmentAction.Add || has_selection);
         _btn_commit.Text = _current_action switch { DepartmentAction.Edit => "Lưu thay đổi", DepartmentAction.Delete => "Xác nhận xóa", _ => "Lưu phòng ban mới" };
         _mode_label.Text = _current_action switch
@@ -401,6 +434,7 @@ public sealed class DepartmentForm : Form
         if (IsDisposed) return;
         var department = _department_list.SelectedItems.Count == 1
             ? _department_list.SelectedItems[0].Tag as Department : null;
+        _btn_add_employee.Enabled = !_busy && department is not null;
         // Tái sử dụng bộ lọc BUS; GUI không viết SQL hoặc tự suy luận liên kết bằng tên phòng ban.
         var items = department is null ? new ArrayList() : _employee_service.SearchFiltered(
             _employees, new EmployeeSearchFilter { DepartmentId = department.Id });
@@ -420,6 +454,39 @@ public sealed class DepartmentForm : Form
             : $"Nhân viên — {department.Id} - {department.Name}: {items.Count} người (nhấp đúp để xem chi tiết)";
     }
 
+    private async Task AddEmployeeAsync()
+    {
+        // Chỉ được thêm khi Main đã chọn một phòng ban tồn tại.
+        if (_busy || _department_list.SelectedItems.Count != 1
+            || _department_list.SelectedItems[0].Tag is not Department department) return;
+        await RunAsync(async () =>
+        {
+            var available = (await _employee_service.GetAllAsync())
+                .Where(item => !string.Equals(item.DepartmentId, department.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (IsDisposed) return;
+            if (available.Count == 0)
+            {
+                MessageBox.Show(this, "Tất cả nhân viên hiện có đã thuộc phòng ban này.", "Thêm nhân viên",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            UseWaitCursor = false;
+            using var dialog = new EmployeeLookupForm(_employee_service, available,
+                title: $"Thêm nhân viên vào phòng ban {department.Name}",
+                selection_hint: $"Chọn nhân viên đã có để đưa vào phòng ban {department.Name}.\nNhân viên thuộc phòng ban khác sẽ được chuyển về phòng ban này.", show_membership: true);
+            if (dialog.ShowDialog(TopLevelControl ?? this) != DialogResult.OK || IsDisposed) return;
+            Employee? selected = EmployeeLookupForm.TakeSelection();
+            if (selected is null) return;
+            UseWaitCursor = true;
+            await _employee_service.AssignDepartmentAsync(selected.Id, department.Id);
+            var employees = await _employee_service.GetAllAsync();
+            if (IsDisposed) return;
+            _employees = new ArrayList(employees);
+            // Giữ nguyên dòng phòng ban, chế độ và bộ lọc đang xem.
+            RenderEmployees();
+        });
+    }
+
     private void OpenSelectedEmployeeDetails()
     {
         if (_busy || _employee_list.SelectedItems.Count != 1 || _employee_list.SelectedItems[0].Tag is not Employee employee)
@@ -427,6 +494,25 @@ public sealed class DepartmentForm : Form
 
         using var dialog = new EmployeeDetailsDialog(employee);
         dialog.ShowDialog(TopLevelControl ?? this);
+    }
+
+    private async Task OpenDepartmentDetailsAsync(Department department)
+    {
+        if (_busy) return;
+        await RunAsync(async () =>
+        {
+            // Đọc dữ liệu mới qua BUS/DAO; lọc theo khóa phòng ban, không so khớp bằng tên.
+            var load_employees = _employee_service.GetAllAsync();
+            var load_projects = _project_service.GetAllAsync();
+            await Task.WhenAll(load_employees, load_projects);
+            if (IsDisposed) return;
+            var employees = _employee_service.SearchFiltered(new ArrayList(await load_employees),
+                new EmployeeSearchFilter { DepartmentId = department.Id }).Cast<Employee>().ToList();
+            var projects = _project_service.SearchFiltered(new ArrayList(await load_projects),
+                new ProjectSearchFilter { DepartmentId = department.Id });
+            using var dialog = new DepartmentDetailsDialog(department, employees, projects);
+            dialog.ShowDialog(TopLevelControl ?? this);
+        });
     }
 
     private enum DepartmentAction { Add, Edit, Delete, Search }

@@ -6,7 +6,7 @@ SET XACT_ABORT ON;
 IF DB_NAME() <> N'HumanResourceManagement'
     THROW 50020, N'Cần chọn database HumanResourceManagement.', 1;
 
-IF OBJECT_ID(N'dbo.Employees', N'U') IS NULL OR OBJECT_ID(N'dbo.Projects', N'U') IS NULL
+IF OBJECT_ID(N'dbo.NhanVien', N'U') IS NULL OR OBJECT_ID(N'dbo.DuAn', N'U') IS NULL
     THROW 50021, N'Cần chạy 01_TaoCoSoDuLieu.sql và 03_QuanLyDuAn.sql trước.', 1;
 
 DECLARE @departments TABLE (SortOrder INT PRIMARY KEY, Code VARCHAR(20), Name NVARCHAR(100), Description NVARCHAR(500));
@@ -54,23 +54,23 @@ BEGIN TRY
     BEGIN TRANSACTION;
 
     -- Khóa trong giao dịch để hai lần nạp đồng thời không vượt số lượng mục tiêu.
-    DECLARE @employee_count INT = (SELECT COUNT(*) FROM dbo.Employees WITH (TABLOCKX, HOLDLOCK));
-    DECLARE @project_count INT = (SELECT COUNT(*) FROM dbo.Projects WITH (TABLOCKX, HOLDLOCK));
+    DECLARE @employee_count INT = (SELECT COUNT(*) FROM dbo.NhanVien WITH (TABLOCKX, HOLDLOCK));
+    DECLARE @project_count INT = (SELECT COUNT(*) FROM dbo.DuAn WITH (TABLOCKX, HOLDLOCK));
     DECLARE @employees_to_add INT = CASE WHEN @employee_count < 55 THEN 55 - @employee_count ELSE 0 END;
     DECLARE @projects_to_add INT = CASE WHEN @project_count < 12 THEN 12 - @project_count ELSE 0 END;
 
     IF @employees_to_add > 0 OR @projects_to_add > 0
     BEGIN
-        INSERT dbo.Departments (Code, Name, Description)
+        INSERT dbo.PhongBan (Code, Name, Description)
         SELECT sample.Code, sample.Name, sample.Description FROM @departments AS sample
-        WHERE NOT EXISTS (SELECT 1 FROM dbo.Departments AS existing WHERE existing.Code = sample.Code);
+        WHERE NOT EXISTS (SELECT 1 FROM dbo.PhongBan AS existing WHERE existing.Code = sample.Code);
     END;
 
     IF @employees_to_add > 0
     BEGIN
-        INSERT dbo.Positions (Code, Name, Description, AllowanceAmount)
+        INSERT dbo.ChucVu (Code, Name, Description, AllowanceAmount)
         SELECT sample.Code, sample.Name, sample.Description, sample.AllowanceAmount FROM @positions AS sample
-        WHERE NOT EXISTS (SELECT 1 FROM dbo.Positions AS existing WHERE existing.Code = sample.Code);
+        WHERE NOT EXISTS (SELECT 1 FROM dbo.ChucVu AS existing WHERE existing.Code = sample.Code);
 
         -- Ghép 5 họ/tên đệm với 11 tên để tạo danh sách 55 nhân viên giả lập đầy đủ thuộc tính ERD.
         WITH employee_samples AS (
@@ -84,7 +84,7 @@ BEGIN TRY
                                (5, N'Duy'), (6, N'Hà'), (7, N'Hân'), (8, N'Khang'),
                                (9, N'Linh'), (10, N'Phúc'), (11, N'Trang')) AS given(SortOrder, Name)
         )
-        INSERT dbo.Employees (
+        INSERT dbo.NhanVien (
             EmployeeCode, LastName, FirstName, FullName, DateOfBirth, Gender, PhoneNumber, Email,
             DepartmentId, PositionId, HireDate, Status, IsActive, CurrentBaseSalary, Degree)
         SELECT TOP (@employees_to_add)
@@ -115,19 +115,19 @@ BEGIN TRY
         FROM employee_samples AS sample
         CROSS APPLY (VALUES (CONCAT('DEMO', RIGHT(CONCAT('000', sample.SortOrder), 3)))) AS code(EmployeeCode)
         JOIN @departments AS department_sample ON department_sample.SortOrder = (sample.SortOrder - 1) % 6 + 1
-        JOIN dbo.Departments AS department ON department.Code = department_sample.Code
-        JOIN dbo.Positions AS position ON position.Code = CASE
+        JOIN dbo.PhongBan AS department ON department.Code = department_sample.Code
+        JOIN dbo.ChucVu AS position ON position.Code = CASE
             WHEN sample.SortOrder <= 6 THEN 'MANAGER'
             WHEN sample.SortOrder <= 12 THEN 'LEAD'
             WHEN sample.SortOrder % 3 = 0 THEN 'ANALYST'
             ELSE 'STAFF'
         END
-        WHERE NOT EXISTS (SELECT 1 FROM dbo.Employees AS existing WHERE existing.EmployeeCode = code.EmployeeCode)
+        WHERE NOT EXISTS (SELECT 1 FROM dbo.NhanVien AS existing WHERE existing.EmployeeCode = code.EmployeeCode)
         ORDER BY sample.SortOrder;
     END;
 
     -- Bổ sung hợp đồng mẫu cho các nhân viên chưa có hợp đồng để test màn hình Main-Sub.
-    INSERT dbo.Contracts (EmployeeId, ContractCode, ContractType, StartDate, EndDate, BaseSalary, Status)
+    INSERT dbo.HopDong (EmployeeId, ContractCode, ContractType, StartDate, EndDate, BaseSalary, Status)
     SELECT e.Id,
            CONCAT('HD-', e.EmployeeCode),
            CASE WHEN e.IsActive = 1 THEN N'Xác định thời hạn' ELSE N'Thử việc' END,
@@ -135,26 +135,26 @@ BEGIN TRY
            CASE WHEN e.IsActive = 1 THEN DATEADD(YEAR, 2, e.HireDate) ELSE DATEADD(MONTH, 3, e.HireDate) END,
            CASE WHEN e.CurrentBaseSalary > 0 THEN e.CurrentBaseSalary ELSE 10000000 END,
            CASE WHEN e.IsActive = 1 THEN N'Còn hiệu lực' ELSE N'Hết hiệu lực' END
-    FROM dbo.Employees AS e
-    WHERE NOT EXISTS (SELECT 1 FROM dbo.Contracts AS c WHERE c.EmployeeId = e.Id);
+    FROM dbo.NhanVien AS e
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.HopDong AS c WHERE c.EmployeeId = e.Id);
 
     -- Ưu tiên nhân viên đang làm việc cùng phòng ban khi chọn quản lý dự án.
-    INSERT dbo.Projects (Name, StartDate, EndDate, Deadline, Description, Budget, DepartmentId, ManagerId, Status)
+    INSERT dbo.DuAn (Name, StartDate, EndDate, Deadline, Description, Budget, DepartmentId, ManagerId, Status)
     SELECT TOP (@projects_to_add) sample.Name, sample.StartDate,
            CASE WHEN sample.Status = N'Hoàn thành' THEN sample.Deadline END,
            sample.Deadline, sample.Description, sample.Budget, department.Id, manager.Id, sample.Status
     FROM @project_samples AS sample
-    JOIN dbo.Departments AS department ON department.Code = sample.DepartmentCode
+    JOIN dbo.PhongBan AS department ON department.Code = sample.DepartmentCode
     CROSS APPLY (
         SELECT TOP (1) employee.Id
-        FROM dbo.Employees AS employee
-        LEFT JOIN dbo.Positions AS position ON position.Id = employee.PositionId
+        FROM dbo.NhanVien AS employee
+        LEFT JOIN dbo.ChucVu AS position ON position.Id = employee.PositionId
         ORDER BY employee.IsActive DESC,
                  CASE WHEN employee.DepartmentId = department.Id THEN 0 ELSE 1 END,
                  CASE WHEN position.Code = 'MANAGER' THEN 0 ELSE 1 END,
                  employee.Id
     ) AS manager
-    WHERE NOT EXISTS (SELECT 1 FROM dbo.Projects AS existing WHERE existing.Name = sample.Name)
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.DuAn AS existing WHERE existing.Name = sample.Name)
     ORDER BY sample.SortOrder;
 
     COMMIT TRANSACTION;
@@ -165,7 +165,7 @@ BEGIN CATCH
     THROW;
 END CATCH;
 
-SELECT (SELECT COUNT(*) FROM dbo.Employees) AS EmployeeCount,
-       (SELECT COUNT(*) FROM dbo.Contracts) AS ContractCount,
-       (SELECT COUNT(*) FROM dbo.Projects) AS ProjectCount;
+SELECT (SELECT COUNT(*) FROM dbo.NhanVien) AS EmployeeCount,
+       (SELECT COUNT(*) FROM dbo.HopDong) AS ContractCount,
+       (SELECT COUNT(*) FROM dbo.DuAn) AS ProjectCount;
 GO

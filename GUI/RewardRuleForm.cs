@@ -12,17 +12,24 @@ internal sealed class RewardRuleForm : SalaryFormBase<RewardRule>
     private readonly TextBox _conditions = TextBoxFor(500);
     private readonly NumericUpDown _amount = NumberBox(MaximumMoney);
     private readonly DateTimePicker _effective_date = DateBox();
+    private readonly ComboBox _kind = ChoiceBox();
+    private readonly NumericUpDown _month = IntegerBox(0,12,0), _day = IntegerBox(0,31,0);
+    private readonly CheckBox _annual = new() { Text = "Lặp lại hàng năm" };
 
     public RewardRuleForm(RewardRuleBUS service)
         : base("Quy định thưởng")
     {
         _service = service;
+        BindChoices(_kind, [new() { Id="MANUAL",Name="Xét thủ công" },new() { Id="HOLIDAY",Name="Lễ/Tết theo ngày" },
+            new() { Id="ATTENDANCE",Name="Chuyên cần trong tháng" },new() { Id="PROJECT",Name="Thưởng dự án" }]);
         AddField("Tên quy định", _name);
         AddField("Mô tả", _description);
         AddField("Ngày công tối thiểu", _minimum_days);
         AddField("Điều kiện", _conditions);
         AddField("Mức thưởng", _amount);
         AddField("Ngày áp dụng", _effective_date);
+        AddField("Loại quy định", _kind); AddField("Lặp lịch lễ", _annual);
+        AddField("Tháng lễ/Tết", _month); AddField("Ngày lễ/Tết", _day);
 
         AddColumn(nameof(RewardRule.Id), "Mã");
         AddColumn(nameof(RewardRule.Name), "Tên");
@@ -49,6 +56,7 @@ internal sealed class RewardRuleForm : SalaryFormBase<RewardRule>
         _conditions.Text = item.RewardCondition;
         _amount.Value = item.RewardAmount;
         SetDate(_effective_date, item.EffectiveDate);
+        _kind.SelectedValue=item.RewardKind; _month.Value=item.RewardMonth??0; _day.Value=item.RewardDay??0; _annual.Checked=item.RepeatAnnually;
     }
 
     protected override void ClearInputs()
@@ -59,6 +67,7 @@ internal sealed class RewardRuleForm : SalaryFormBase<RewardRule>
         _conditions.Clear();
         _amount.Value = 0;
         SetDate(_effective_date, DateTime.Today);
+        _kind.SelectedValue="MANUAL"; _month.Value=_day.Value=0; _annual.Checked=false;
     }
 
     protected override Task<string> SaveRecordAsync() => _service.SaveAsync(new RewardRule
@@ -69,7 +78,8 @@ internal sealed class RewardRuleForm : SalaryFormBase<RewardRule>
         MinimumWorkDays = _minimum_days.Value,
         RewardCondition = _conditions.Text,
         EffectiveDate = _effective_date.Value.Date,
-        RewardAmount = _amount.Value
+        RewardAmount = _amount.Value, RewardKind=ChoiceId(_kind), RepeatAnnually=_annual.Checked,
+        RewardMonth=_month.Value==0?null:(int)_month.Value, RewardDay=_day.Value==0?null:(int)_day.Value
     });
 
     protected override Task DeleteRecordAsync() => _service.DeleteAsync(_selected_id);

@@ -8,14 +8,16 @@ public sealed class StatisticsDAO(MyConnection connection_factory)
         cancellation_token.ThrowIfCancellationRequested();
         StatisticsSourceData source = report_type switch
         {
-            "PAYROLL" => new() { Payroll = await new PayrollDAO(connection_factory).LoadItemsAsync() },
+            "PAYROLL" => new() { Payroll = await new BangLuongDAO(connection_factory).DocDanhSachAsync(),
+                Employees = await new EmployeeDAO(connection_factory).GetAllAsync(cancellation_token) },
             "PAYROLL_DEPARTMENT" => new()
             {
-                Payroll = await new PayrollDAO(connection_factory).LoadItemsAsync(),
+                Payroll = await new BangLuongDAO(connection_factory).DocDanhSachAsync(),
                 Employees = await new EmployeeDAO(connection_factory).GetAllAsync(cancellation_token)
             },
             "EMPLOYEES" => new() { Employees = await new EmployeeDAO(connection_factory).GetAllAsync(cancellation_token) },
-            "ATTENDANCE" => new() { Attendance = await new MonthlyAttendanceDAO(connection_factory).GetAllAsync() },
+            "ATTENDANCE" => new() { Attendance = await new MonthlyAttendanceDAO(connection_factory).GetAllAsync(),
+                Employees = await new EmployeeDAO(connection_factory).GetAllAsync(cancellation_token) },
             _ => throw new ArgumentException("Loại thống kê không hợp lệ.")
         };
         cancellation_token.ThrowIfCancellationRequested();

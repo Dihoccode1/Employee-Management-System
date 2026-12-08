@@ -5,8 +5,34 @@ namespace DAO;
 
 public sealed class EmployeeDAO(MyConnection connection_factory)
 {
+    public Task AssignDepartmentAsync(string employee_id, string department_id, CancellationToken cancellation_token = default)
+        => AssignMembershipAsync(employee_id, department_id, true, cancellation_token);
+
+    public Task AssignPositionAsync(string employee_id, string position_id, CancellationToken cancellation_token = default)
+        => AssignMembershipAsync(employee_id, position_id, false, cancellation_token);
+
+    // Cập nhật đúng một liên kết; không sinh nhân viên/hợp đồng hoặc ghi đè hồ sơ khác.
+    private async Task AssignMembershipAsync(string employee_id, string membership_id, bool department,
+        CancellationToken cancellation_token)
+    {
+        using var connection = connection_factory.CreateConnection();
+        await connection.OpenAsync(cancellation_token);
+        using var command = connection.CreateCommand();
+        command.CommandText = department
+            ? "UPDATE dbo.NhanVien SET Department_ID=@MembershipId WHERE Employee_ID=@Id; SELECT @@ROWCOUNT;"
+            : "UPDATE dbo.NhanVien SET Position_ID=@MembershipId WHERE Employee_ID=@Id; SELECT @@ROWCOUNT;";
+        command.Parameters.Add("@MembershipId", SqlDbType.VarChar, 25).Value = membership_id;
+        command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = employee_id;
+        try
+        {
+            if ((int)(await command.ExecuteScalarAsync(cancellation_token))! == 0)
+                throw new InvalidOperationException("Nhân viên không còn tồn tại. Hãy tải lại danh sách.");
+        }
+        catch (SqlException error) { throw HrSqlParameterHelper.CreateWriteException(error); }
+    }
+
     private const string InsertSql = """
-        INSERT dbo.Employees(LastName, FirstName, FullName, DateOfBirth, Gender, PhoneNumber, Email,
+        INSERT dbo.NhanVien(LastName, FirstName, FullName, DateOfBirth, Gender, PhoneNumber, Email,
             Department_ID, Position_ID, HireDate, Status, IsActive, CurrentBaseSalary, Degree)
         OUTPUT INSERTED.Employee_ID
         VALUES(@LastName, @FirstName, @FullName, @DateOfBirth, @Gender, @PhoneNumber, @Email,
@@ -37,7 +63,7 @@ public sealed class EmployeeDAO(MyConnection connection_factory)
         using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT t.*, ISNULL(d.Name,N'') AS DepartmentName, ISNULL(p.Name,N'') AS PositionName FROM dbo.Employees t LEFT JOIN dbo.Departments d ON d.Department_ID=t.Department_ID LEFT JOIN dbo.Positions p ON p.Position_ID=t.Position_ID ORDER BY t.Employee_ID;";
+        command.CommandText = "SELECT t.*, ISNULL(d.Name,N'') AS DepartmentName, ISNULL(p.Name,N'') AS PositionName FROM dbo.NhanVien t LEFT JOIN dbo.PhongBan d ON d.Department_ID=t.Department_ID LEFT JOIN dbo.ChucVu p ON p.Position_ID=t.Position_ID ORDER BY t.Employee_ID;";
         var items = new List<Employee>();
         using var reader = await command.ExecuteReaderAsync(cancellation_token);
         while (await reader.ReadAsync(cancellation_token))
@@ -69,7 +95,7 @@ public sealed class EmployeeDAO(MyConnection connection_factory)
         using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM dbo.Employees WHERE Employee_ID=@Id;";
+        command.CommandText = "SELECT COUNT(*) FROM dbo.NhanVien WHERE Employee_ID=@Id;";
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellation_token)) > 0;
     }
@@ -119,7 +145,7 @@ public sealed class EmployeeDAO(MyConnection connection_factory)
         command.CommandText = is_new
             ? InsertSql
             : """
-              UPDATE dbo.Employees SET LastName=@LastName, FirstName=@FirstName, FullName=@FullName, DateOfBirth=@DateOfBirth, Gender=@Gender, PhoneNumber=@PhoneNumber, Email=@Email, Department_ID=@DepartmentId, Position_ID=@PositionId, HireDate=@HireDate, Status=@Status, IsActive=@IsActive, CurrentBaseSalary=@CurrentBaseSalary, Degree=@Degree WHERE Employee_ID=@Id;
+              UPDATE dbo.NhanVien SET LastName=@LastName, FirstName=@FirstName, FullName=@FullName, DateOfBirth=@DateOfBirth, Gender=@Gender, PhoneNumber=@PhoneNumber, Email=@Email, Department_ID=@DepartmentId, Position_ID=@PositionId, HireDate=@HireDate, Status=@Status, IsActive=@IsActive, CurrentBaseSalary=@CurrentBaseSalary, Degree=@Degree WHERE Employee_ID=@Id;
               IF @@ROWCOUNT=0 THROW 50002,N'Không tìm thấy bản ghi cần cập nhật.',1;
 
               SELECT @Id;
@@ -148,13 +174,13 @@ public sealed class EmployeeDAO(MyConnection connection_factory)
         using var command = connection.CreateCommand();
         command.Transaction = transaction;
         command.CommandText = """
-            INSERT dbo.Contracts (Employee_ID, StartDate, EndDate, BaseSalary, ContractType, Status)
+            INSERT dbo.HopDong (Employee_ID, StartDate, EndDate, BaseSalary, ContractType, Status)
             SELECT e.Employee_ID, e.HireDate, NULL, e.CurrentBaseSalary,
                 N'Không xác định thời hạn',
                 CASE WHEN e.IsActive=1 THEN N'Còn hiệu lực' ELSE N'Đã chấm dứt' END
-            FROM dbo.Employees AS e
+            FROM dbo.NhanVien AS e
             WHERE e.Employee_ID=@Id
-                AND NOT EXISTS (SELECT 1 FROM dbo.Contracts AS c WHERE c.Employee_ID=e.Employee_ID);
+                AND NOT EXISTS (SELECT 1 FROM dbo.HopDong AS c WHERE c.Employee_ID=e.Employee_ID);
             """;
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = employee_id_input;
         await command.ExecuteNonQueryAsync(cancellation_token);
@@ -165,7 +191,7 @@ public sealed class EmployeeDAO(MyConnection connection_factory)
         using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE dbo.Employees WHERE Employee_ID=@Id;";
+        command.CommandText = "DELETE dbo.NhanVien WHERE Employee_ID=@Id;";
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         try
         {

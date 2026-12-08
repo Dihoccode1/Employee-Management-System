@@ -3,6 +3,16 @@ namespace DAO;
 // Bộ lọc của màn hình báo cáo tổng hợp; không phải thuộc tính thêm vào bảng SQL.
 public sealed class ProjectStatisticsDashboardFilter
 {
+    public string DepartmentId { get; set; } = "";
+    public string EmployeeId { get; set; } = "";
+    public string ManagerId { get; set; } = "";
+    public string PositionId { get; set; } = "";
+    public string Status { get; set; } = "";
+    public bool? IsActive { get; set; }
+    public bool? HasPenalty { get; set; }
+    public bool? HasOvertime { get; set; }
+    public decimal? AmountFrom { get; set; }
+    public decimal? AmountTo { get; set; }
     [System.Text.Json.Serialization.JsonPropertyName("interval")]
     public string Interval { get; set; } = "QUARTER";
     [System.Text.Json.Serialization.JsonPropertyName("year")]

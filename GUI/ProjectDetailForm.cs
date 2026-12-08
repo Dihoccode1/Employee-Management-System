@@ -12,6 +12,7 @@ public sealed class ProjectDetailForm : Form
     private readonly ProjectTaskBUS _tasks;
     private readonly AssignmentBUS _assignments;
     private ArrayList _project_source = new(), _detail_source = new();
+    private Dictionary<string, string> _task_codes_by_detail = new(StringComparer.OrdinalIgnoreCase);
     private string _selected_project_id = "", _selected_detail_id = "", _next_detail_id = "";
     private DetailAction _current_action = DetailAction.Add;
     private bool _busy, _rendering;
@@ -33,6 +34,7 @@ public sealed class ProjectDetailForm : Form
     private readonly Button _btn_commit = CreateButton("Lưu chi tiết mới");
     private readonly Button _btn_new = CreateButton("Làm mới");
     private readonly Button _reload_button = CreateButton("Tải lại");
+    private readonly Button _btn_add_task = CreateButton("Thêm công việc");
     private readonly TextBox _project_search_box = new() { Dock = DockStyle.Fill, PlaceholderText = "Tìm mã, tên hoặc trạng thái dự án..." };
     private readonly TextBox _detail_search_box = new() { Dock = DockStyle.Fill, PlaceholderText = "Tìm mã hoặc trạng thái chi tiết..." };
     private readonly TextBox _detail_code_box = new() { ReadOnly = true, TabStop = false };
@@ -54,6 +56,9 @@ public sealed class ProjectDetailForm : Form
         _projects = projects;
         _tasks = tasks;
         _assignments = assignments;
+        _project_list.Name = "ProjectsMainList";
+        _detail_list.Name = "ProjectDetailsSubList";
+        _btn_add_task.Name = "AddTaskToProjectDetail";
         Text = "Quản lý chi tiết dự án (Main–Sub)";
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(1100, 740);
@@ -99,24 +104,24 @@ public sealed class ProjectDetailForm : Form
             ("Người quản lý", 160), ("Ngân sách", 135), ("Ngày bắt đầu", 110),
             ("Hạn hoàn thành", 120), ("Trạng thái", 130) })
             _project_list.Columns.Add(column.Item1, column.Item2);
-        foreach (var column in new[] { ("Mã chi tiết", 100), ("Dự án", 230), ("Tiến độ (%)", 110),
+        foreach (var column in new[] { ("Mã chi tiết", 100), ("Mã công việc", 230), ("Dự án", 230), ("Tiến độ (%)", 110),
             ("Phụ cấp", 140), ("Thưởng", 140), ("Trạng thái", 150) })
             _detail_list.Columns.Add(column.Item1, column.Item2);
         _project_list.Columns[4].TextAlign = HorizontalAlignment.Right;
-        for (int column = 2; column <= 4; column++)
+        for (int column = 3; column <= 5; column++)
             _detail_list.Columns[column].TextAlign = HorizontalAlignment.Right;
     }
 
     private void BuildLayout()
     {
         var origin = _origin;
-        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
         origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         origin.RowStyles.Add(new RowStyle(SizeType.Percent, 45));
         origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 190));
         origin.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
         origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+        var toolbar = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false, Visible = false };
         toolbar.Controls.AddRange([_btn_add, _btn_edit, _btn_delete, _btn_details, _btn_search]);
         _btn_search.Visible = false;
         origin.Controls.Add(toolbar, 0, 0);
@@ -132,7 +137,7 @@ public sealed class ProjectDetailForm : Form
         search.Controls.Add(_reload_button, 4, 0);
         origin.Controls.Add(search, 0, 1);
 
-        var main_group = new GroupBox { Text = "1. Dự án — nhấp đúp để xem công việc và phân công", Dock = DockStyle.Fill };
+        var main_group = new GroupBox { Text = "1. Dự án — nhấp đúp để xem tổng quan dự án", Dock = DockStyle.Fill };
         main_group.Controls.Add(_project_list);
         origin.Controls.Add(main_group, 0, 2);
 
@@ -163,11 +168,23 @@ public sealed class ProjectDetailForm : Form
         editor.Controls.Add(content, 0, 1);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
         actions.Controls.AddRange([_btn_commit, _btn_new]);
+        actions.Controls.Add(SearchResultsExcelExport.CreateButton(_detail_list, () => "Chi tiết dự án " + _selected_project_id,
+            value_properties: new Dictionary<int, string> { [3] = nameof(ProjectDetail.CompletionPercentage), [4] = nameof(ProjectDetail.Allowance), [5] = nameof(ProjectDetail.Bonus) }));
+        actions.Controls.Add(SearchResultsExcelExport.CreateButton(_project_list, () => "Danh sách dự án", "Xuất Excel dự án",
+            new Dictionary<int, string> { [4] = nameof(Project.Budget) }));
         editor.Controls.Add(actions, 0, 2);
         origin.Controls.Add(editor, 0, 3);
 
-        var group_child = new GroupBox { Text = "2. Chi tiết thuộc dự án đang chọn", Dock = DockStyle.Fill };
-        group_child.Controls.Add(_detail_list);
+        var group_child = new GroupBox { Text = "2. Chi tiết thuộc dự án đang chọn — nhấp đúp để xem thông tin chi tiết", Dock = DockStyle.Fill };
+        var child_layout = new TableLayoutPanel { Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty };
+        child_layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+        child_layout.RowStyles.Add(new RowStyle(SizeType.Absolute,38));
+        child_layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
+        var child_actions = new FlowLayoutPanel { Dock=DockStyle.Fill,WrapContents=false,Margin=Padding.Empty };
+        child_actions.Controls.Add(_btn_add_task);
+        child_actions.Controls.Add(new Label { Text="Tự tạo mã chi tiết mới khi lưu; không dùng lại mã chi tiết đang chọn.",AutoSize=true,Margin=new Padding(8,9,0,0),ForeColor=Color.DimGray });
+        child_layout.Controls.Add(child_actions,0,0);child_layout.Controls.Add(_detail_list,0,1);
+        group_child.Controls.Add(child_layout);
         origin.Controls.Add(group_child, 0, 4);
         origin.Controls.Add(_status_strip_label, 0, 5);
         Controls.Add(origin);
@@ -227,29 +244,83 @@ public sealed class ProjectDetailForm : Form
         _btn_details.Click += async (_, _) =>
         {
             if (_project_list.SelectedItems.Count == 1)
-                await ShowProjectWorkAsync(_project_list.SelectedItems[0]);
+                await ShowProjectInformationAsync(_project_list.SelectedItems[0]);
         };
         _project_list.MouseDoubleClick += async (_, args) =>
         {
             if (args.Button == MouseButtons.Left)
-                await ShowProjectWorkAsync(_project_list.GetItemAt(args.X, args.Y));
+                await ShowProjectInformationAsync(_project_list.GetItemAt(args.X, args.Y));
         };
         _detail_list.SelectedIndexChanged += (_, _) =>
         {
             if (!_rendering && !_busy) SelectDetail();
+            UpdateAddTaskButton();
+        };
+        _btn_add_task.Click += async (_,_) => await AddTaskToDetailAsync();
+        _detail_list.MouseDoubleClick += async (_, args) =>
+        {
+            if (args.Button == MouseButtons.Left)
+                await ShowDetailInformationAsync(_detail_list.GetItemAt(args.X, args.Y));
+        };
+        _detail_list.KeyDown += async (_, args) =>
+        {
+            if (args.KeyCode != Keys.Enter || _detail_list.SelectedItems.Count != 1) return;
+            args.Handled = args.SuppressKeyPress = true;
+            await ShowDetailInformationAsync(_detail_list.SelectedItems[0]);
         };
     }
 
-    private Task ShowProjectWorkAsync(ListViewItem? row)
+    private void UpdateAddTaskButton()
     {
-        if (row?.Tag is not Project project) return Task.CompletedTask;
+        _btn_add_task.Enabled=!_busy && _selected_project_id.Length>0;
+        _btn_add_task.Text="Thêm chi tiết & công việc";
+    }
+
+    private async Task AddTaskToDetailAsync()
+    {
+        if(_busy)return;
+        var project=_project_source.OfType<Project>().FirstOrDefault(item=>item.Id==_selected_project_id);
+        if(project is null)return;
+        await RunAsync(async ()=>
+        {
+            using var form=new NewProjectDetailTaskDialog(project,_service,_tasks);
+            form.ShowDialog(TopLevelControl??this);
+            if(!IsDisposed)
+            {
+                await ReloadCoreAsync();
+                if(form.CreatedDetailId is not null)
+                    foreach(ListViewItem row in _detail_list.Items)
+                        if(row.Tag is ProjectDetail saved && saved.Id==form.CreatedDetailId) { row.Selected=true;row.EnsureVisible();break; }
+            }
+        });
+    }
+
+    private Task ShowDetailInformationAsync(ListViewItem? row)
+    {
+        if (row?.Tag is not ProjectDetail detail || !string.Equals(detail.ProjectId, _selected_project_id, StringComparison.OrdinalIgnoreCase))
+            return Task.CompletedTask;
         return RunAsync(async () =>
         {
-            var tasks = (await _tasks.GetAllAsync())
-                .Where(item => string.Equals(item.ProjectId, project.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+            var project = _project_source.Cast<Project>().FirstOrDefault(item =>
+                string.Equals(item.Id, detail.ProjectId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException("Không tìm thấy dự án của chi tiết đang chọn. Vui lòng tải lại danh sách.");
+            var tasks = (await _tasks.GetAllAsync()).Where(item =>
+                string.Equals(item.ProjectDetailId, detail.Id, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(item.ProjectId, detail.ProjectId, StringComparison.OrdinalIgnoreCase)).ToList();
             var assignments = tasks.Count == 0 ? [] : await _assignments.GetAllAsync();
             if (IsDisposed) return;
-            using var dialog = ProjectRecordDetailsDialog.ForProjectWork(project, tasks, assignments);
+            using var dialog = ProjectRecordDetailsDialog.ForProjectDetail(detail, project, tasks, assignments);
+            dialog.ShowDialog(TopLevelControl ?? this);
+        });
+    }
+
+    private async Task ShowProjectInformationAsync(ListViewItem? row)
+    {
+        if (_busy || row?.Tag is not Project project) return;
+        await RunAsync(async () => {
+            var members=await _projects.GetMembersAsync(project.Id);
+            if (IsDisposed) return;
+            using var dialog = ProjectRecordDetailsDialog.ForProject(project,members);
             dialog.ShowDialog(this);
         });
     }
@@ -265,6 +336,7 @@ public sealed class ProjectDetailForm : Form
 
     private void UpdateModePresentation()
     {
+        UpdateAddTaskButton();
         bool has_project = _selected_project_id.Length > 0;
         bool has_detail = _selected_detail_id.Length > 0;
         bool delete_mode = _current_action == DetailAction.Delete;
@@ -273,8 +345,8 @@ public sealed class ProjectDetailForm : Form
         _advanced_search.Visible = search_mode;
         _advanced_search.Enabled = !_busy && has_project;
         if (search_mode) _advanced_search.BringToFront(); else _editor_fields.BringToFront();
-        _origin.RowStyles[3].Height = search_mode ? _advanced_search.PanelHeight + 28 : 190;
-        _editor_layout.RowStyles[2].Height = search_mode ? 0 : 40;
+        _origin.RowStyles[3].Height = search_mode ? _advanced_search.PanelHeight + 68 : 190;
+        _editor_layout.RowStyles[2].Height = 40;
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
         _editor_fields.Enabled = !_busy && has_project && (_current_action == DetailAction.Add || has_detail);
         _status_box.ReadOnly = delete_mode;
@@ -358,10 +430,15 @@ public sealed class ProjectDetailForm : Form
     {
         var projects = await _projects.GetAllAsync();
         var details = await _service.GetAllAsync();
+        var tasks = await _tasks.GetAllAsync();
         string next_id = _current_action == DetailAction.Add ? await _service.GetNextIdPreviewAsync() : _next_detail_id;
         if (IsDisposed) return;
         _project_source = new ArrayList(projects);
         _detail_source = new ArrayList(details);
+        _task_codes_by_detail = tasks.GroupBy(task => task.ProjectDetailId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key,
+                group => string.Join(", ", group.Select(task => task.Id).Distinct(StringComparer.OrdinalIgnoreCase)
+                    .OrderBy(id => id, StringComparer.OrdinalIgnoreCase)), StringComparer.OrdinalIgnoreCase);
         SearchLayoutHelper.Load(_filter_status,details.Select(m=>m.Status));
         _next_detail_id = next_id;
         RenderProjects(_selected_project_id, _selected_detail_id);
@@ -407,7 +484,8 @@ public sealed class ProjectDetailForm : Form
             var source = _applied_filter is null ? _detail_source : new ArrayList(_service.SearchFiltered(_detail_source, _selected_project_id, _applied_filter));
             foreach (ProjectDetail detail in _service.SearchByProject(source, _selected_project_id, _detail_search_box.Text))
             {
-                var row = new ListViewItem([detail.Id, detail.ProjectName, detail.CompletionPercentage.ToString("N2"),
+                string task_codes = _task_codes_by_detail.GetValueOrDefault(detail.Id, "Chưa có công việc");
+                var row = new ListViewItem([detail.Id, task_codes, detail.ProjectName, detail.CompletionPercentage.ToString("N2"),
                     detail.Allowance.ToString("N2"), detail.Bonus.ToString("N2"), detail.Status])
                 { Tag = detail };
                 _detail_list.Items.Add(row);

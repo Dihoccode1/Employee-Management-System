@@ -8,6 +8,8 @@ namespace GUI;
 internal sealed class EmployeeDetailsDialog : Form
 {
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("vi-VN");
+    private readonly RecordDetailsReport _pdf_report;
+    private RecordDetailsSection? _report_section;
 
     private readonly DataGridView _grid = new()
     {
@@ -41,6 +43,10 @@ internal sealed class EmployeeDetailsDialog : Form
     {
         ArgumentNullException.ThrowIfNull(employee);
         employee.SynchronizeFullName();
+        _pdf_report = new RecordDetailsReport
+        {
+            RecordId = employee.Id, Title = "CHI TIẾT HỒ SƠ NHÂN VIÊN", Subtitle = $"{employee.Id} - {employee.FullName}"
+        };
 
         Text = $"Chi tiết nhân viên {employee.Id}";
         Name = "EmployeeDetails";
@@ -112,6 +118,15 @@ internal sealed class EmployeeDetailsDialog : Form
         var footer = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
         var close_button = new Button { Text = "Đóng", DialogResult = DialogResult.Cancel, MinimumSize = new Size(95, 32), AutoSize = true };
         footer.Controls.Add(close_button);
+        var export_button = new Button
+        {
+            Name = "ExportEmployeeDetailsPdf", Text = "Xuất PDF", MinimumSize = new Size(105, 32), AutoSize = true,
+            FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(44, 85, 119), ForeColor = Color.White,
+            UseVisualStyleBackColor = false, Cursor = Cursors.Hand
+        };
+        export_button.FlatAppearance.BorderSize = 0;
+        export_button.Click += (_, _) => RecordDetailsPdfExport.Save(this, _pdf_report, $"Employee_{_pdf_report.RecordId}.pdf");
+        footer.Controls.Add(export_button);
         layout.Controls.Add(footer, 0, 4);
         AcceptButton = CancelButton = close_button;
 
@@ -145,6 +160,8 @@ internal sealed class EmployeeDetailsDialog : Form
 
     private void Group(string title)
     {
+        _report_section = new RecordDetailsSection { Title = title };
+        _pdf_report.Sections.Add(_report_section);
         int index = _grid.Rows.Add(title, string.Empty);
         _grid.Rows[index].DefaultCellStyle.BackColor = Color.FromArgb(232, 239, 245);
         _grid.Rows[index].DefaultCellStyle.Font = new Font(Font, FontStyle.Bold);
@@ -152,7 +169,9 @@ internal sealed class EmployeeDetailsDialog : Form
 
     private void Row(string label, string? value)
     {
-        _grid.Rows.Add(label, Fallback(value, "Chưa có thông tin"));
+        string text = Fallback(value, "Chưa có thông tin");
+        _grid.Rows.Add(label, text);
+        _report_section!.Fields.Add(new RecordDetailsField(label, text));
     }
 
     private static string Fallback(string? value, string default_text)

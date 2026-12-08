@@ -5,7 +5,7 @@ namespace GUI;
 
 internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeReward>
 {
-    private readonly EmployeeRewardBUS _service;
+    private readonly KhenThuongNhanVienBUS _service;
     private readonly TextBox _employee_name = OutputBox();
     private readonly ComboBox _rule = ChoiceBox();
     private readonly ComboBox _project = ChoiceBox();
@@ -16,7 +16,7 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeReward>
     private string _employee_id = string.Empty;
     private List<RewardRule> rules = [];
 
-    public EmployeeRewardForm(EmployeeRewardBUS service, EmployeeBUS employee_service)
+    public EmployeeRewardForm(KhenThuongNhanVienBUS service, EmployeeBUS employee_service)
         : base("Khen thưởng nhân viên")
     {
         _service = service;
@@ -43,14 +43,14 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeReward>
         });
     }
 
-    protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();
+    protected override Task<string> GetNextIdPreviewAsync() => _service.XemMaKeTiepAsync();
 
     protected override async Task LoadRecordsAsync()
     {
-        rules = await _service.GetRewardRulesAsync();
+        rules = await _service.LayQuyDinhThuongAsync();
         BindChoices(_rule, rules.Select(item => new LookupItem { Id = item.Id, Name = item.Name }).ToList());
-        BindOptionalProjects(_project, await _service.GetProjectsAsync());
-        SetRecords(await _service.GetAllAsync());
+        BindOptionalProjects(_project, await _service.LayDuAnAsync());
+        SetRecords(await _service.LayDanhSachAsync());
     }
 
     protected override void FillInputs()
@@ -95,8 +95,8 @@ internal sealed class EmployeeRewardForm : SalaryFormBase<EmployeeReward>
             Reason = _reason.Text,
             PaymentStatus = _payment_status.Text
         };
-        return string.IsNullOrEmpty(_selected_id) ? _service.AddAsync(reward) : _service.UpdateAsync(reward);
+        return string.IsNullOrEmpty(_selected_id) ? _service.ThemAsync(reward) : _service.SuaAsync(reward);
     }
 
-    protected override Task DeleteRecordAsync() => _service.DeleteAsync(_selected_id);
+    protected override Task DeleteRecordAsync() => _service.XoaAsync(_selected_id);
 }

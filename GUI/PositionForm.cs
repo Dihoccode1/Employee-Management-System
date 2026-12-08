@@ -26,6 +26,12 @@ public sealed class PositionForm : Form
     private readonly Button _btn_commit = CreateButton("Lưu chức vụ mới");
     private readonly Button _btn_new = CreateButton("Làm mới");
     private readonly Button _load_button = CreateButton("Tải lại");
+    private readonly Button _btn_add_employee = new()
+    {
+        Name = "AddPositionEmployee", Text = "Thêm nhân viên", AutoSize = true,
+        Enabled = false, MinimumSize = new Size(150, 30), Margin = new Padding(3),
+        BackColor = Color.FromArgb(22, 128, 96), ForeColor = Color.White, FlatStyle = FlatStyle.Flat
+    };
     private readonly Label _mode_label = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.FromArgb(24, 90, 140), AutoEllipsis = true };
     private readonly Label _record_label = new() { Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.DimGray };
     private readonly TextBox _txt_code = new() { ReadOnly = true, TabStop = false, MaxLength = 25 };
@@ -124,6 +130,9 @@ public sealed class PositionForm : Form
         _layout.Controls.Add(_content_panel, 0, 2);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
         actions.Controls.AddRange([_btn_commit, _btn_new, _load_button]);
+        actions.Controls.Add(SearchResultsExcelExport.CreateButton(_position_list, () => "Danh sách chức vụ",
+            value_properties: new Dictionary<int, string> { [2] = nameof(Position.AllowanceAmount) }));
+        actions.Controls.Add(SearchResultsExcelExport.CreateButton(_employee_list, () => _employee_panel.Text, "Xuất Excel nhân viên"));
         _layout.Controls.Add(actions, 0, 3);
         _quick_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
         _quick_panel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -141,7 +150,14 @@ public sealed class PositionForm : Form
             Dock = DockStyle.Fill, Text = "Danh sách chức vụ — chọn một dòng để xem nhân viên"
         };
         position_panel.Controls.Add(_position_list);
-        _employee_panel.Controls.Add(_employee_list);
+        var employee_layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
+        employee_layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+        employee_layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        var employee_actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
+        employee_actions.Controls.Add(_btn_add_employee);
+        employee_layout.Controls.Add(employee_actions, 0, 0);
+        employee_layout.Controls.Add(_employee_list, 0, 1);
+        _employee_panel.Controls.Add(employee_layout);
         main_sub.Controls.Add(position_panel, 0, 0);
         main_sub.Controls.Add(_employee_panel, 0, 1);
         _layout.Controls.Add(main_sub, 0, 5);
@@ -199,6 +215,7 @@ public sealed class PositionForm : Form
             SelectFromList();
         };
         _employee_list.DoubleClick += (_, _) => OpenSelectedEmployeeDetails();
+        _btn_add_employee.Click += async (_, _) => await AddEmployeeAsync();
         _employee_list.KeyDown += (_, args) =>
         {
             if (args.KeyCode != Keys.Enter || args.SuppressKeyPress) return;
@@ -240,6 +257,8 @@ public sealed class PositionForm : Form
         _quick_panel.Visible = !search_mode;
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
         _btn_new.Enabled = _load_button.Enabled = _position_list.Enabled = _employee_list.Enabled = !_busy;
+        _btn_add_employee.Enabled = !_busy && _position_list.SelectedItems.Count == 1
+            && _position_list.SelectedItems[0].Tag is Position;
         _btn_commit.Enabled = !_busy && (_current_action == PositionAction.Add || has_selection);
         _btn_commit.Text = _current_action switch { PositionAction.Edit => "Lưu thay đổi", PositionAction.Delete => "Xác nhận xóa", _ => "Lưu chức vụ mới" };
         _mode_label.Text = _current_action switch
@@ -431,6 +450,7 @@ public sealed class PositionForm : Form
         if (IsDisposed) return;
         var position = _position_list.SelectedItems.Count == 1
             ? _position_list.SelectedItems[0].Tag as Position : null;
+        _btn_add_employee.Enabled = !_busy && position is not null;
         // Tái sử dụng bộ lọc BUS; GUI không viết SQL hoặc tự suy luận liên kết bằng tên chức vụ.
         var items = position is null ? new ArrayList() : _employee_service.SearchFiltered(
             _employees, new EmployeeSearchFilter { PositionId = position.Id });
@@ -451,6 +471,38 @@ public sealed class PositionForm : Form
         _employee_panel.Text = position is null
             ? "Nhân viên — chọn một chức vụ ở bảng trên (nhấp đúp nhân viên để xem chi tiết)"
             : $"Nhân viên — {position.Id} - {position.Name}: {items.Count} người (nhấp đúp để xem chi tiết)";
+    }
+
+    private async Task AddEmployeeAsync()
+    {
+        // Chỉ được thêm khi Main đã chọn một chức vụ tồn tại.
+        if (_busy || _position_list.SelectedItems.Count != 1
+            || _position_list.SelectedItems[0].Tag is not Position position) return;
+        await RunAsync(async () =>
+        {
+            var available = (await _employee_service.GetAllAsync())
+                .Where(item => !string.Equals(item.PositionId, position.Id, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (IsDisposed) return;
+            if (available.Count == 0)
+            {
+                MessageBox.Show(this, "Tất cả nhân viên hiện có đã có chức vụ này.", "Thêm nhân viên",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            UseWaitCursor = false;
+            using var dialog = new EmployeeLookupForm(_employee_service, available,
+                title: $"Thêm nhân viên vào chức vụ {position.Name}",
+                selection_hint: $"Chọn nhân viên đã có để gán chức vụ {position.Name}.\nChức vụ này sẽ thay thế chức vụ hiện tại của nhân viên.", show_membership: true);
+            if (dialog.ShowDialog(TopLevelControl ?? this) != DialogResult.OK || IsDisposed) return;
+            Employee? selected = EmployeeLookupForm.TakeSelection();
+            if (selected is null) return;
+            UseWaitCursor = true;
+            await _employee_service.AssignPositionAsync(selected.Id, position.Id);
+            var employees = await _employee_service.GetAllAsync();
+            if (IsDisposed) return;
+            _employees = new ArrayList(employees);
+            RenderEmployees();
+        });
     }
 
     private void OpenSelectedEmployeeDetails()

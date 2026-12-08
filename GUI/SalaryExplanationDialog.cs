@@ -43,7 +43,7 @@ internal sealed class SalaryExplanationDialog : Form
             Padding = new Padding(8), BackColor = Color.FromArgb(240, 245, 249)
         }, 0, 2);
 
-        layout.Controls.Add(CreateVoucherTable(detail), 0, 3);
+        layout.Controls.Add(CreateVoucherContent(detail), 0, 3);
 
         bool other = detail.SourceTotal is decimal total && total != detail.SavedAmount;
         layout.Controls.Add(new TextBox
@@ -61,6 +61,32 @@ internal sealed class SalaryExplanationDialog : Form
         layout.Controls.Add(close_button, 0, 5);
         AcceptButton = CancelButton = reopen;
         Controls.Add(layout);
+    }
+
+    // Thông báo ngay trong vùng nội dung, thay vì để bảng trống khiến người dùng tưởng chưa tải.
+    internal static Control CreateVoucherContent(SalaryComponentExplanation detail)
+    {
+        if (detail.Rows.Count == 0)
+            return new Label
+            {
+                Name = "SalaryComponentPeriodNotice", Text = detail.PeriodNotice.Length > 0
+                    ? detail.PeriodNotice : "Chưa có chi tiết nguồn của khoản này trong kỳ lương đang xem.",
+                Dock = DockStyle.Fill, Padding = new Padding(24), TextAlign = ContentAlignment.MiddleCenter,
+                ForeColor = Color.FromArgb(44, 68, 92), BackColor = Color.FromArgb(246, 249, 252), UseMnemonic = false
+            };
+        if (detail.PeriodNotice.Length == 0) return CreateVoucherTable(detail);
+        var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+        content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        content.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        content.Controls.Add(new Label
+        {
+            Name = "SalaryComponentPeriodNotice", Text = detail.PeriodNotice, Dock = DockStyle.Fill,
+            Padding = new Padding(8), ForeColor = Color.FromArgb(44, 68, 92),
+            BackColor = Color.FromArgb(240, 245, 249), UseMnemonic = false
+        }, 0, 0);
+        content.Controls.Add(CreateVoucherTable(detail), 0, 1);
+        return content;
     }
 
     // Dùng cùng bảng chứng từ trong pop-up từng ô và cửa sổ Xem chi tiết.
@@ -118,6 +144,7 @@ internal sealed class SalaryExplanationDialog : Form
         string source_total = detail.SourceTotal is decimal t
             ? $"   Tổng chi tiết: {t.ToString("N2", CultureInfo.GetCultureInfo("vi-VN"))} {detail.Unit}" : "";
         return $"Đã lưu trên bảng lương: {saved_count} {detail.Unit}{source_total}{Environment.NewLine}{detail.SourceNote}"
-            + (detail.Rows.Count == 0 ? $"{Environment.NewLine}Không có chứng từ nguồn phù hợp trong kỳ." : "");
+            + (detail.PeriodNotice.Length > 0 ? Environment.NewLine + detail.PeriodNotice
+                : detail.Rows.Count == 0 ? $"{Environment.NewLine}Chưa có chi tiết nguồn trong kỳ lương đang xem." : "");
     }
 }

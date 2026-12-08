@@ -64,8 +64,11 @@ public sealed class AssignmentBUS
         if (filter.AssignedFrom?.Date > filter.AssignedTo?.Date) throw new ArgumentException("Ngày phân công từ không được sau ngày đến.");
         var criteria = new List<Func<Assignment, bool>>();
         string id = filter.Id.Trim(), task_id = filter.TaskId.Trim(), employee_id = filter.EmployeeId.Trim(), status = filter.Status.Trim();
+        string project_id = filter.ProjectId.Trim(), detail_id = filter.ProjectDetailId.Trim();
         if (id.Length > 0) criteria.Add(item => item.Id.Contains(id, StringComparison.OrdinalIgnoreCase));
-        if (task_id.Length > 0) criteria.Add(item => item.TaskId == task_id);
+        if (project_id.Length > 0) criteria.Add(item => string.Equals(item.ProjectId, project_id, StringComparison.OrdinalIgnoreCase));
+        if (detail_id.Length > 0) criteria.Add(item => string.Equals(item.ProjectDetailId, detail_id, StringComparison.OrdinalIgnoreCase));
+        if (task_id.Length > 0) criteria.Add(item => string.Equals(item.TaskId, task_id, StringComparison.OrdinalIgnoreCase));
         if (employee_id.Length > 0) criteria.Add(item => item.EmployeeId == employee_id);
         if (status.Length > 0) criteria.Add(item => filter.ExactMatch?string.Equals(item.Status,status,StringComparison.OrdinalIgnoreCase):item.Status.Contains(status, StringComparison.OrdinalIgnoreCase));
         if (filter.ProgressFrom.HasValue || filter.ProgressTo.HasValue)
@@ -96,6 +99,7 @@ public sealed class AssignmentBUS
                 item.Status.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                 item.TaskName.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                 item.EmployeeName.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                item.ProjectId.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                 item.ProjectName.Contains(keyword, StringComparison.OrdinalIgnoreCase))
                 result.Add(item);
         }

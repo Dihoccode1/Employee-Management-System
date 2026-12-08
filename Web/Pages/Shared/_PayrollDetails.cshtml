@@ -1,0 +1,36 @@
+@model DAO.CompanyPayrollRow
+@using Web.Pages
+@{
+    (string Label,string Value)[] fields=[
+        ("Mã bảng lương",Model.Id.Length>0?Model.Id:"Tổng hợp các tháng đã lưu"),
+        ("Mã nhân viên",Model.EmployeeId),("Nhân viên",Model.EmployeeName),
+        ("Kỳ lương",Model.IsSummary?Model.IsAnnual?$"Năm {Model.SalaryYear}":$"Quý {Model.SummaryQuarter}/{Model.SalaryYear}":$"{Model.SalaryMonth:00}/{Model.SalaryYear} · Quý {Model.SalaryQuarter}"),
+        ("Chấm công tháng",Model.IsSummary?"Xem từng bảng lương tháng bên dưới":Model.Payroll?.MonthlyAttendanceId??"Chưa có dữ liệu"),
+        ("Trạng thái",Model.Status),("Ngày công",PayrollModel.NumberFormat(Model.WorkDays)),
+        (Model.IsSummary?"Lương theo công":"Lương cơ bản",PayrollModel.NumberFormat(Model.BaseSalary)),
+        ("Thưởng lễ/Tết",PayrollModel.NumberFormat(Model.HolidayBonus)),
+        ("Thưởng dự án",PayrollModel.NumberFormat(Model.ProjectBonus)),
+        ("Phụ cấp thâm niên",PayrollModel.NumberFormat(Model.SeniorityAllowance)),
+        ("Phụ cấp dự án",PayrollModel.NumberFormat(Model.ProjectAllowance)),
+        ("Phụ cấp chức vụ",PayrollModel.NumberFormat(Model.PositionAllowance)),
+        ("Tiền phạt",PayrollModel.NumberFormat(Model.Penalty)),
+        ("Lý do phạt",string.IsNullOrWhiteSpace(Model.Payroll?.PenaltyReason)?"Kỳ này không có lý do phạt được ghi nhận.":Model.Payroll.PenaltyReason),
+        ("Dự án tham gia",string.IsNullOrWhiteSpace(Model.Projects)?"Kỳ này không có thông tin dự án tham gia.":Model.Projects),
+        ("Ghi chú",Model.Note)
+    ];
+}
+<dialog id="payroll-details" aria-labelledby="details-title" data-auto-open="@((ViewData["OpenDetails"] is true).ToString().ToLowerInvariant())">
+    <header class="details-header"><div><h2 id="details-title">Chi tiết bảng lương</h2><p>@Model.EmployeeName</p></div><span>@Model.Status</span></header>
+    <div class="details-content">
+        <div class="salary-total"><span>Lương thực nhận</span><strong>@(Model.NetSalary is null?"Chưa có dữ liệu để tính":PayrollModel.NumberFormat(Model.NetSalary)+" đ")</strong></div>
+        <dl class="details-grid">@foreach(var field in fields){<div><dt>@field.Label</dt><dd>@(field.Value.Length==0?"Chưa có dữ liệu":field.Value)</dd></div>}</dl>
+        @if(Model.AnnualSummary is {} summary)
+        {
+            <h3>Các bảng lương tháng đã lưu</h3>
+            <div class="table-scroll"><table class="summary-detail-table"><thead><tr><th>Mã</th><th>Tháng</th><th>Ngày công</th><th>Thực nhận</th><th>Trạng thái</th></tr></thead><tbody>
+            @foreach(var item in summary.MonthlyPayrolls){<tr><td>@item.Id</td><td>@item.SalaryMonth/@item.SalaryYear</td><td>@PayrollModel.NumberFormat(item.WorkDays)</td><td class="numeric">@PayrollModel.NumberFormat(item.NetSalary) đ</td><td>@item.Status</td></tr>}
+            </tbody></table></div>
+        }
+    </div>
+    <form method="dialog" class="details-footer"><button>Đóng</button></form>
+</dialog>

@@ -4,7 +4,7 @@ using DAO;
 namespace GUI;
 
 // GUI nhận bộ lọc và hiển thị kết quả từ BUS; không truy vấn SQL hoặc cộng tiền tại đây.
-public sealed class ProjectStatisticsForm : Form
+public sealed partial class ProjectStatisticsForm : Form
 {
     private readonly StatisticsBUS _statistics_service;
     private readonly ProjectPdfReportBUS _pdf_service;
@@ -14,6 +14,12 @@ public sealed class ProjectStatisticsForm : Form
     private readonly CancellationToken _lifetime_token;
     private StatisticsDashboard? _current_dashboard;
     private bool _loading;
+    private string _filter_report = "";
+    private readonly TableLayoutPanel _specific_filters = new() { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 3, Margin = Padding.Empty };
+    private readonly ComboBox _department_filter = CreateCombo(), _employee_filter = CreateCombo(),
+        _manager_filter = CreateCombo(), _position_filter = CreateCombo(), _state_filter = CreateCombo(), _flag_filter = CreateCombo();
+    private readonly TextBox _amount_from = new() { Dock = DockStyle.Fill, PlaceholderText = "Từ" },
+        _amount_to = new() { Dock = DockStyle.Fill, PlaceholderText = "Đến" };
     private readonly ComboBox _report_box = CreateCombo();
     private readonly Button _day_button = CreateButton("Tính theo ngày");
     private readonly ComboBox _interval_box = CreateCombo();
@@ -111,17 +117,18 @@ public sealed class ProjectStatisticsForm : Form
     private void BuildLayout()
     {
         var origin = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 4), ColumnCount = 1, RowCount = 4 };
-        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 218));
+        origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 306));
         origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));
         origin.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         origin.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
-        var filters = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 3, Padding = new Padding(4) };
+        var filters = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 4, Padding = new Padding(4) };
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
         filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
         filters.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
         filters.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        filters.RowStyles.Add(new RowStyle(SizeType.Absolute, 84));
         filters.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         AddFilter(filters, "Loại thống kê:", _report_box, 0, 0);
         var period_controls = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 1, Margin = Padding.Empty };
@@ -134,6 +141,13 @@ public sealed class ProjectStatisticsForm : Form
         AddFilter(filters, "Kỳ:", period_controls, 2, 0);
         AddFilter(filters, "Từ ngày:", _from_box, 0, 1);
         AddFilter(filters, "Đến ngày:", _to_box, 2, 1);
+        _specific_filters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+        _specific_filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55));
+        _specific_filters.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 90));
+        _specific_filters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45));
+        for (int row = 0; row < 3; row++) _specific_filters.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        filters.Controls.Add(_specific_filters, 0, 2);
+        filters.SetColumnSpan(_specific_filters, 4);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = true, Padding = new Padding(0, 2, 0, 0), Margin = Padding.Empty };
         var update_button = CreateButton("Cập nhật bảng");
         update_button.BackColor = Color.FromArgb(17, 126, 96);
@@ -142,11 +156,14 @@ public sealed class ProjectStatisticsForm : Form
         update_button.Click += async (_, _) => await LoadStatisticsAsync();
         _day_button.Click += async (_, _) => { _interval_box.SelectedValue = "DAY"; await LoadStatisticsAsync(); };
         actions.Controls.AddRange([update_button, _day_button, _excel_button, _pdf_button, _details_button]);
+        var clear_button = CreateButton("Xóa bộ lọc");
+        clear_button.Click += async (_, _) => { _filter_report = ""; await LoadStatisticsAsync(); };
+        actions.Controls.Add(clear_button);
         actions.Controls.Add(new Label { Text = "Nhóm:", AutoSize = true, Padding = new Padding(0, 6, 0, 0) });
         _group_box.Dock = DockStyle.None;
         _group_box.Width = 135;
         actions.Controls.Add(_group_box);
-        filters.Controls.Add(actions, 0, 2);
+        filters.Controls.Add(actions, 0, 3);
         filters.SetColumnSpan(actions, 4);
         _filter_panel.Controls.Add(filters);
         var filter_root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
@@ -195,15 +212,27 @@ public sealed class ProjectStatisticsForm : Form
         _status.Text = "Đang đọc số liệu từ database…";
         try
         {
+            string report_type = _report_box.SelectedValue?.ToString() ?? "PROJECT";
+            if (_filter_report != report_type)
+                BuildSpecificFilters(report_type, await _statistics_service.GetFilterOptionsAsync(report_type, _lifetime_token));
             var filter = new ProjectStatisticsDashboardFilter
             {
                 Interval = _interval_box.SelectedValue?.ToString() ?? "QUARTER",
                 Year = (int)_year_box.Value,
                 FromDate = _from_box.Value.Date,
                 ToDate = _to_box.Value.Date,
-                BudgetGroupBy = _group_box.SelectedValue?.ToString() ?? "DEPARTMENT"
+                BudgetGroupBy = _group_box.SelectedValue?.ToString() ?? "DEPARTMENT",
+                DepartmentId = Selected(_department_filter),
+                EmployeeId = report_type is "PAYROLL" or "PAYROLL_DEPARTMENT" or "ATTENDANCE" ? Selected(_employee_filter) : "",
+                ManagerId = report_type == "PROJECT" ? Selected(_manager_filter) : "",
+                PositionId = report_type == "EMPLOYEES" ? Selected(_position_filter) : "",
+                Status = report_type is "PROJECT" or "PAYROLL" or "PAYROLL_DEPARTMENT" ? Selected(_state_filter) : "",
+                IsActive = report_type == "EMPLOYEES" ? Flag() : null,
+                HasPenalty = report_type is "PAYROLL" or "PAYROLL_DEPARTMENT" ? Flag() : null,
+                HasOvertime = report_type == "ATTENDANCE" ? Flag() : null,
+                AmountFrom = report_type != "EMPLOYEES" ? Amount(_amount_from) : null,
+                AmountTo = report_type != "EMPLOYEES" ? Amount(_amount_to) : null
             };
-            string report_type = _report_box.SelectedValue?.ToString() ?? "PROJECT";
             var dashboard = await _statistics_service.GetDashboardAsync(report_type, filter, _lifetime_token);
             if (IsDisposed || Disposing || _lifetime_token.IsCancellationRequested) return;
             _current_dashboard = dashboard;

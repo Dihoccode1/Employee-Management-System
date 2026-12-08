@@ -5,14 +5,14 @@ GO
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
-IF COL_LENGTH(N'dbo.Employees', N'Employee_ID') IS NULL
+IF COL_LENGTH(N'dbo.NhanVien', N'Employee_ID') IS NULL
     THROW 51012, N'Cần schema khóa chuỗi Employee_ID trước khi đổi email.', 1;
 
 BEGIN TRY
     BEGIN TRANSACTION;
 
     -- So sánh phân biệt hoa/thường để cả email viết hoa cũng về đúng dạng chữ thường.
-    UPDATE dbo.Employees
+    UPDATE dbo.NhanVien
     SET Email = LOWER(Employee_ID) + N'@gmail.com'
     WHERE Email IS NULL
        OR Email COLLATE Latin1_General_100_BIN2
@@ -23,7 +23,7 @@ BEGIN TRY
 
     SELECT @updated_count AS UpdatedEmployees,
            COUNT(*) AS TotalEmployees
-    FROM dbo.Employees;
+    FROM dbo.NhanVien;
 END TRY
 BEGIN CATCH
     IF @@TRANCOUNT > 0 ROLLBACK TRANSACTION;

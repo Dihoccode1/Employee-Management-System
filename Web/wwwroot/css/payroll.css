@@ -2,6 +2,53 @@
 :root { font-family: "Segoe UI", sans-serif; font-size: 13px; color: #161616; background: #f0f0f0; font-synthesis: none; }
 * { box-sizing: border-box; }
 body { margin: 0; }
+[hidden] { display: none !important; }
+.period-controls,.company-actions { display:flex; align-items:center; gap:10px; flex-wrap:wrap; flex-shrink:0; padding:6px 4px; }
+.period-controls > span { display:inline-flex; align-items:center; gap:10px; }
+.period-controls select { width:175px; }
+.period-controls > span select { width:115px; }
+.period-controls input[type="number"] { width:100px; }
+.company-summary { margin:8px 4px; color:#168060; flex-shrink:0; }
+.payroll-edit-form { padding:10px; border:1px solid #c4d2dc; background:#eaf1f6; flex-shrink:0; max-height:260px; overflow:auto; }
+.payroll-edit-form > strong { display:block; margin-bottom:8px; }
+.draft-notice { margin:4px; color:#607480; flex-shrink:0; }
+.employee-search { position:relative; min-width:0; flex:1; }
+.employee-search > input { width:100%; }
+.suggestions { position:absolute; top:100%; left:0; right:0; z-index:20; max-height:260px; overflow:auto; background:white; border:1px solid #96a8b8; box-shadow:0 5px 12px #18364a26; }
+.suggestions button { display:block; width:100%; border:0; text-align:left; background:white; }
+.suggestions button:hover,.suggestions button[aria-selected="true"] { background:#dbeef8; }
+.company-payroll-table { min-width:1510px; }
+.company-payroll-table th:first-child { width:70px; }
+.company-payroll-table th:nth-child(2) { width:210px; }
+.company-payroll-table th:nth-child(3),.company-payroll-table th:nth-child(4),.company-payroll-table th:nth-child(5) { width:70px; }
+.company-payroll-table th:nth-child(6) { width:120px; }
+.missing-data { background:#ebeff2 !important; color:#687887 !important; }
+.missing-text { font-size:10px; }
+.loading-notice { position:fixed; bottom:16px; right:20px; padding:12px 22px; background:#2c5577; color:white; z-index:100; box-shadow:0 2px 8px #0003; }
+.summary-detail-table { min-width:600px; table-layout:auto; }
+.success-message { color:#13684f; background:#e3f3ed; padding:10px; margin:4px; }
+.app-name { display: block; font-size: 10px !important; letter-spacing: 1px; margin-bottom: 4px; color: #c4d8e8 !important; }
+.module-heading { flex-shrink: 0; min-height: 34px; padding: 5px 10px 0; border-bottom: 1px solid #aaa; }
+.module-heading span { display: inline-block; padding: 7px 18px; background: #168060; color: white; }
+.range-input { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); align-items: center; text-align: center; }
+.filter-hint span { margin-left: 16px; color: #666; font-size: 12px; }
+.mode-button:disabled { background: #c6cdd2; color: #f7f7f7; }
+dialog { width: min(920px, calc(100vw - 32px)); max-height: calc(100dvh - 40px); padding: 0; border: 1px solid #bdc9d3; border-radius: 8px; color: #213346; background: #f3f6fa; }
+dialog::backdrop { background: #142b4066; }
+.details-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px; background: #243a4f; color: white; }
+.details-header h2 { margin: 0 0 8px; font-size: 22px; }
+.details-header p { margin: 0; color: #cedde9; }
+.details-header > span { color: #94e5c4; }
+.details-content { padding: 20px 24px; }
+.salary-total { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: white; border: 1px solid #dae4ed; padding: 18px; border-radius: 6px; }
+.salary-total strong { font-size: 23px; color: #168060; }
+.details-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 24px; background: white; padding: 12px 18px; border: 1px solid #dae4ed; border-radius: 6px; }
+.details-grid > div { display: grid; grid-template-columns: 135px minmax(0,1fr); padding: 9px 0; gap: 8px; }
+.details-grid dt { color: #667789; }
+.details-grid dd { margin: 0; overflow-wrap: anywhere; }
+.details-footer { display: flex; justify-content: flex-end; padding: 12px 24px; background: white; }
+.details-footer button { color: white; background: #243a4f; border: 0; border-radius: 0; min-width: 112px; }
+@media(max-width:700px) { .page-header > span { display: none; } .details-grid { grid-template-columns: minmax(0,1fr); } .salary-total { align-items: flex-start; flex-direction: column; } .mode-tabs { gap: 4px; } }
 button, input, select { font: inherit; }
 button, .button { display: inline-flex; align-items: center; justify-content: center; min-height: 29px; padding: 4px 14px; color: #171717; background: linear-gradient(#fff, #f1f1f1); border: 1px solid #ccc; border-radius: 3px; cursor: pointer; white-space: nowrap; text-decoration: none; }
 button:hover, .button:hover { border-color: #0078d4; background: #e5f1fb; }
@@ -13,13 +60,13 @@ input[readonly] { background: #f0f0f0; border-color: #bbb; }
 input:disabled, select:disabled { color: #999; background: #f0f0f0; border-color: #d5d5d5; }
 /* Trang chiếm chiều cao màn hình; dữ liệu cuộn trong bảng, không đẩy cả trang dài xuống dưới. */
 .workspace { height: 100dvh; min-height: 640px; display: flex; flex-direction: column; min-width: 0; }
-.page-header { height: 44px; flex-shrink: 0; background: #2c445c; color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 0 16px; }
+.page-header { min-height: 62px; flex-shrink: 0; background: #2c445c; color: #fff; display: flex; justify-content: space-between; align-items: center; padding: 10px 18px; gap: 16px; }
 h1 { font-size: 16px; margin: 0; font-weight: 650; }
 .page-header span { font-size: 13px; color: #c4e0ff; }
-.management-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 12px 0; }
+.management-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 8px 10px 0; }
 /* Bốn nút luôn bấm được để chuyển chế độ; chỉ nút đang chọn chuyển sang xanh lá. */
 .mode-tabs { display: flex; flex-shrink: 0; align-items: flex-start; gap: 6px; min-height: 42px; padding: 3px; overflow-x: auto; }
-.mode-button { min-width: 80px; min-height: 30px; padding: 7px 12px; background: #2c5577; color: white; text-align: center; text-decoration: none; white-space: nowrap; }
+.mode-button { display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 0; min-width: 80px; min-height: 30px; padding: 7px 12px; background: #2c5577; color: white; text-align: center; text-decoration: none; white-space: nowrap; }
 .mode-button:hover { background: #38698f; }
 .mode-button.is-active { background: #168060; }
 .mode-button.is-active:hover { background: #1b9571; }
@@ -29,20 +76,20 @@ h1 { font-size: 16px; margin: 0; font-weight: 650; }
 .mode-info label { color: #161616; }
 .mode-info input { flex: 0 0 145px; width: 145px; min-height: 25px; }
 /* Ô tìm nhanh kéo hết khoảng trống ngang; giữ Tải lại ở mép phải. */
-.quick-search { display: grid; flex-shrink: 0; grid-template-columns: 76px minmax(0, 1fr) 84px; align-items: center; gap: 8px; min-height: 36px; padding: 0 3px 6px; }
+.quick-search { display: grid; flex-shrink: 0; grid-template-columns: 76px minmax(0, 1fr) 84px 84px; align-items: center; gap: 8px; min-height: 36px; padding: 0 3px 6px; }
 .quick-search input { min-height: 27px; }
 .quick-search noscript { grid-column: 2; }
 /* Nhãn/ô nhập chia hai cột, thứ tự giống ThemTruong trong ManHinhBangLuong. */
 .payroll-form { flex-shrink: 0; }
-.editor-panel { height: 296px; overflow: auto; }
+.editor-panel { height: clamp(160px, calc(100dvh - 440px), 332px); overflow: auto; scrollbar-gutter: stable; }
 .editor-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
-.editor-grid { display: grid; grid-template-columns: 140px minmax(0, 1fr) 140px minmax(0, 1fr); align-items: center; gap: 7px 12px; padding: 4px 3px; }
+.editor-grid { display: grid; grid-template-columns: 140px minmax(0, 1fr) 140px minmax(0, 1fr); align-items: center; grid-auto-rows: 36px; column-gap: 12px; padding: 0 3px; }
 .editor-grid label { min-width: 0; padding-block: 3px; }
 .editor-panel.is-disabled label { color: #aaa; }
-.editor-grid .net-salary { font-weight: 400; }
+.editor-grid .net-salary { font-weight: 600; color: #126647; }
 .editor-actions { display: flex; align-items: flex-start; gap: 8px; height: 40px; padding: 3px; }
 /* Chế độ tìm kiếm thay thế editor và hàng nút lưu, dùng nhãn đơn giản giống app. */
-.advanced-filter { flex-shrink: 0; padding: 0 4px 4px; }
+.advanced-filter { flex-shrink: 0; max-height: calc(100dvh - 355px); min-height: 180px; overflow: auto; padding: 0 4px 4px; }
 .filter-hint { margin: 3px 0 10px; line-height: 24px; }
 .filter-grid { display: grid; grid-template-columns: 130px minmax(0, 1fr) 130px minmax(0, 1fr); align-items: center; gap: 7px 12px; padding-bottom: 8px; }
 .search-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 42px; }
@@ -50,6 +97,7 @@ h1 { font-size: 16px; margin: 0; font-weight: 650; }
 .checkbox-label { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
 input[type="checkbox"] { width: 15px; height: 15px; min-height: 0; margin: 0; accent-color: #168060; }
 button.search-button { color: white; background: #168060; border-color: #168060; }
+button.search-button:disabled { color:#999; background:#f7f7f7; border-color:#ddd; }
 /* Bảng chiếm toàn bộ chiều rộng; dòng đang chọn xanh dương như DataGridView. */
 .table-panel { flex: 1; min-height: 170px; display: flex; flex-direction: column; position: relative; background: white; border: 1px solid #999; margin: 0 2px; }
 .table-scroll { overflow: auto; flex: 1; min-height: 0; }
@@ -70,6 +118,8 @@ tbody tr.is-selectable:not(.is-selected):hover td { background: #eaf3fb; }
 .employee-link:hover { text-decoration: underline; }
 .empty-state { text-align: center; color: #717171; margin: 0; padding: 26px 15px; position: absolute; inset: 35px 0 auto; pointer-events: none; }
 .status-bar { flex-shrink: 0; min-height: 28px; padding: 7px 3px; color: #696969; }
+.status-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+.pagination { display:flex; align-items:center; gap:10px; }
 /* Lỗi và xác nhận xóa nằm ngay trên vùng nhập; không thay đổi cấu trúc trang hoặc mở thêm trang khác. */
 .validation-summary-valid { display: none; }
 .validation-summary-errors { flex-shrink: 0; color: #a32720; background: #fff0ee; padding: 8px 12px; max-height: 100px; overflow: auto; }

@@ -7,6 +7,8 @@ public sealed record ProjectTaskSearchFilter
     public string Id { get; init; } = "";
     [System.Text.Json.Serialization.JsonPropertyName("name")]
     public string Name { get; init; } = "";
+    [System.Text.Json.Serialization.JsonPropertyName("projectId")]
+    public string ProjectId { get; init; } = "";
     [System.Text.Json.Serialization.JsonPropertyName("projectDetailId")]
     public string ProjectDetailId { get; init; } = "";
     [System.Text.Json.Serialization.JsonPropertyName("type")]

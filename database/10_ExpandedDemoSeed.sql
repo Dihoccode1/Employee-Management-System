@@ -8,7 +8,7 @@ GO
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 SET DATEFIRST 1;
-IF COL_LENGTH(N'dbo.Employees', N'Employee_ID') IS NULL
+IF COL_LENGTH(N'dbo.NhanVien', N'Employee_ID') IS NULL
     THROW 51000, N'Cần chạy migration 09 trước.', 1;
 
 BEGIN TRY
@@ -18,34 +18,34 @@ BEGIN TRY
         @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=10000;
     IF @lock_result < 0 THROW 51001, N'Không lấy được khóa nạp dữ liệu.', 1;
     -- Tránh thêm/xóa qua app trong khi tổng hợp và kiểm tra dữ liệu.
-    DECLARE @employee_count int=(SELECT COUNT(*) FROM dbo.Employees WITH(TABLOCKX,HOLDLOCK));
-    DECLARE @department_count int=(SELECT COUNT(*) FROM dbo.Departments WITH(TABLOCKX,HOLDLOCK));
-    DECLARE @position_count int=(SELECT COUNT(*) FROM dbo.Positions WITH(TABLOCKX,HOLDLOCK));
-    DECLARE @project_count int=(SELECT COUNT(*) FROM dbo.Projects WITH(TABLOCKX,HOLDLOCK));
+    DECLARE @employee_count int=(SELECT COUNT(*) FROM dbo.NhanVien WITH(TABLOCKX,HOLDLOCK));
+    DECLARE @department_count int=(SELECT COUNT(*) FROM dbo.PhongBan WITH(TABLOCKX,HOLDLOCK));
+    DECLARE @position_count int=(SELECT COUNT(*) FROM dbo.ChucVu WITH(TABLOCKX,HOLDLOCK));
+    DECLARE @project_count int=(SELECT COUNT(*) FROM dbo.DuAn WITH(TABLOCKX,HOLDLOCK));
     IF @employee_count > 165 OR @department_count > 20 OR @position_count > 8 OR @project_count > 40
         THROW 51002, N'Số lượng hiện tại vượt mục tiêu; cần rà soát trước khi chạy.', 1;
 
-    INSERT dbo.Departments(Name,Description)
+    INSERT dbo.PhongBan(Name,Description)
     SELECT TOP (20-@department_count) v.Name,CONCAT(N'Phụ trách nghiệp vụ ',LOWER(v.Name),N' của công ty.')
     FROM (VALUES (1,N'Pháp chế'),(2,N'Kiểm soát nội bộ'),(3,N'Mua hàng'),(4,N'Chăm sóc khách hàng'),
         (5,N'Nghiên cứu và phát triển'),(6,N'Đảm bảo chất lượng'),(7,N'Đào tạo'),(8,N'Hành chính'),
         (9,N'Logistics'),(10,N'Quản lý sản phẩm'),(11,N'Phân tích dữ liệu'),(12,N'An toàn thông tin'),
         (13,N'Đối ngoại'),(14,N'Quản lý tài sản')) v(n,Name)
-    WHERE NOT EXISTS(SELECT 1 FROM dbo.Departments d WHERE d.Name=v.Name) ORDER BY v.n;
+    WHERE NOT EXISTS(SELECT 1 FROM dbo.PhongBan d WHERE d.Name=v.Name) ORDER BY v.n;
 
-    INSERT dbo.Positions(Name,Description,AllowanceAmount)
+    INSERT dbo.ChucVu(Name,Description,AllowanceAmount)
     SELECT TOP (8-@position_count) v.Name,CONCAT(N'Chức danh ',v.Name,N' theo cơ cấu tổ chức công ty.'),v.Amount
     FROM (VALUES (1,N'Phó phòng',2500000),(2,N'Chuyên viên cao cấp',1800000),
         (3,N'Phó giám đốc',5000000),(4,N'Giám đốc',7000000)) v(n,Name,Amount)
-    WHERE NOT EXISTS(SELECT 1 FROM dbo.Positions p WHERE p.Name=v.Name) ORDER BY v.n;
+    WHERE NOT EXISTS(SELECT 1 FROM dbo.ChucVu p WHERE p.Name=v.Name) ORDER BY v.n;
 
-    SELECT ROW_NUMBER() OVER(ORDER BY Department_ID) n,Department_ID INTO #Departments FROM dbo.Departments;
-    SELECT ROW_NUMBER() OVER(ORDER BY Position_ID) n,Position_ID INTO #Positions FROM dbo.Positions;
+    SELECT ROW_NUMBER() OVER(ORDER BY Department_ID) n,Department_ID INTO #Departments FROM dbo.PhongBan;
+    SELECT ROW_NUMBER() OVER(ORDER BY Position_ID) n,Position_ID INTO #Positions FROM dbo.ChucVu;
     ;WITH numbers AS (SELECT TOP(165) ROW_NUMBER() OVER(ORDER BY (SELECT NULL)) n
         FROM sys.all_objects)
     SELECT CONVERT(int,n) n INTO #Numbers FROM numbers;
     -- 14 người đầu phụ trách 14 phòng ban mới; phần còn lại phân bổ khắp 20 phòng ban.
-    INSERT dbo.Employees(LastName,FirstName,FullName,Email,Department_ID,Position_ID,HireDate,
+    INSERT dbo.NhanVien(LastName,FirstName,FullName,Email,Department_ID,Position_ID,HireDate,
         DateOfBirth,Gender,PhoneNumber,IsActive,Status,CurrentBaseSalary,Degree)
     SELECT f.Name,g.Name,CONCAT(f.Name,N' ',g.Name),CONCAT('expanded.',n.n,'@hrm-demo.example'),
         d.Department_ID,p.Position_ID,DATEFROMPARTS(2020+(n.n%6),1+(n.n%8),1+(n.n%20)),
@@ -66,71 +66,71 @@ BEGIN TRY
         WHEN n.n%3=0 THEN 2 ELSE 1 END)) r(PositionNumber)
     JOIN #Positions p ON p.n=r.PositionNumber
     JOIN #Departments d ON d.n=CASE WHEN n.n<=14 THEN n.n+6 ELSE (n.n-15)%20+1 END
-    WHERE n.n<=110 AND NOT EXISTS(SELECT 1 FROM dbo.Employees e
+    WHERE n.n<=110 AND NOT EXISTS(SELECT 1 FROM dbo.NhanVien e
         WHERE e.Email=CONCAT('expanded.',n.n,'@hrm-demo.example'));
 
-    INSERT dbo.Contracts(Employee_ID,StartDate,EndDate,BaseSalary,ContractType,Status)
+    INSERT dbo.HopDong(Employee_ID,StartDate,EndDate,BaseSalary,ContractType,Status)
     SELECT e.Employee_ID,e.HireDate,NULL,e.CurrentBaseSalary,N'Không xác định thời hạn',N'Còn hiệu lực'
-    FROM dbo.Employees e WHERE NOT EXISTS(SELECT 1 FROM dbo.Contracts c WHERE c.Employee_ID=e.Employee_ID);
+    FROM dbo.NhanVien e WHERE NOT EXISTS(SELECT 1 FROM dbo.HopDong c WHERE c.Employee_ID=e.Employee_ID);
 
     -- Hai dự án/phòng ban: một dự án đã nghiệm thu và một dự án đang thực hiện.
-    INSERT dbo.Projects(Name,StartDate,EndDate,Deadline,Description,Budget,Department_ID,Manager_ID,Status)
+    INSERT dbo.DuAn(Name,StartDate,EndDate,Deadline,Description,Budget,Department_ID,Manager_ID,Status)
     SELECT CONCAT(v.Title,N' - ',d.Name),v.StartDate,v.EndDate,v.Deadline,
         CONCAT(N'Dự án mẫu mở rộng nghiệp vụ phòng ',d.Name,N'; khảo sát, triển khai và bàn giao.'),
         80000000+dn.n*5000000+v.n*20000000,d.Department_ID,manager.Employee_ID,v.Status
-    FROM dbo.Departments d JOIN #Departments dn ON dn.Department_ID=d.Department_ID
+    FROM dbo.PhongBan d JOIN #Departments dn ON dn.Department_ID=d.Department_ID
     CROSS JOIN(VALUES(1,N'Chuẩn hóa quy trình',CONVERT(date,'20260901'),CONVERT(date,'20261115'),
         CONVERT(date,'20261115'),N'Hoàn thành'),(2,N'Số hóa vận hành',CONVERT(date,'20261001'),
         CONVERT(date,NULL),CONVERT(date,'20261231'),N'Đang thực hiện')) v(n,Title,StartDate,EndDate,Deadline,Status)
-    CROSS APPLY(SELECT TOP(1) e.Employee_ID FROM dbo.Employees e
-        JOIN dbo.Positions p ON p.Position_ID=e.Position_ID
+    CROSS APPLY(SELECT TOP(1) e.Employee_ID FROM dbo.NhanVien e
+        JOIN dbo.ChucVu p ON p.Position_ID=e.Position_ID
         WHERE e.Department_ID=d.Department_ID AND e.IsActive=1
         ORDER BY CASE p.Name WHEN N'Trưởng phòng' THEN 0 WHEN N'Phó phòng' THEN 1
             WHEN N'Trưởng nhóm' THEN 2 ELSE 3 END,e.Employee_ID) manager
-    WHERE v.n>(SELECT COUNT(*) FROM dbo.Projects existing WHERE existing.Department_ID=d.Department_ID);
+    WHERE v.n>(SELECT COUNT(*) FROM dbo.DuAn existing WHERE existing.Department_ID=d.Department_ID);
 
-    INSERT dbo.ProjectDetails(Project_ID,CompletionPercentage,Status,Allowance,Bonus)
+    INSERT dbo.ChiTietDuAn(Project_ID,CompletionPercentage,Status,Allowance,Bonus)
     SELECT p.Project_ID,CASE WHEN p.Status=N'Hoàn thành' OR v.n=1 THEN 100 WHEN v.n=2 THEN 60 ELSE 0 END,
         CASE WHEN p.Status=N'Hoàn thành' OR v.n=1 THEN N'Hoàn thành' WHEN v.n=2 THEN N'Đang thực hiện' ELSE N'Kế hoạch' END,
         500000+v.n*250000,1000000+v.n*500000
-    FROM dbo.Projects p CROSS JOIN(VALUES(1),(2),(3)) v(n)
-    WHERE v.n>(SELECT COUNT(*) FROM dbo.ProjectDetails pd WHERE pd.Project_ID=p.Project_ID);
+    FROM dbo.DuAn p CROSS JOIN(VALUES(1),(2),(3)) v(n)
+    WHERE v.n>(SELECT COUNT(*) FROM dbo.ChiTietDuAn pd WHERE pd.Project_ID=p.Project_ID);
 
     ;WITH detail_order AS(SELECT pd.*,ROW_NUMBER() OVER(PARTITION BY Project_ID ORDER BY ProjectDetail_ID) Phase
-        FROM dbo.ProjectDetails pd)
-    INSERT dbo.ProjectTasks(ProjectDetail_ID,Name,Description,Type,Priority,StartDate,Deadline,CompletedDate,
+        FROM dbo.ChiTietDuAn pd)
+    INSERT dbo.CongViec(ProjectDetail_ID,Name,Description,Type,Priority,StartDate,Deadline,CompletedDate,
         EstimatedHours,CompletionPercentage,Status,Notes)
     SELECT pd.ProjectDetail_ID,CONCAT(v.Title,N' - ',p.Name,N' - Giai đoạn ',pd.Phase),
         CONCAT(v.Title,N' và bàn giao kết quả giai đoạn ',pd.Phase),v.Type,
         CASE WHEN v.n=1 THEN N'Cao' ELSE N'Trung bình' END,dates.StartDate,dates.Deadline,
         CASE WHEN pd.CompletionPercentage=100 THEN dates.Deadline END,
         CASE WHEN v.n=1 THEN 16 ELSE 32 END,pd.CompletionPercentage,pd.Status,N'Dữ liệu mẫu mở rộng theo kế hoạch dự án.'
-    FROM detail_order pd JOIN dbo.Projects p ON p.Project_ID=pd.Project_ID
+    FROM detail_order pd JOIN dbo.DuAn p ON p.Project_ID=pd.Project_ID
     CROSS JOIN(VALUES(1,N'Khảo sát và chuẩn bị',N'Phân tích'),(2,N'Triển khai và nghiệm thu',N'Thực hiện')) v(n,Title,Type)
     CROSS APPLY(VALUES(DATEADD(day,CONVERT(int,(pd.Phase-1)*(DATEDIFF(day,p.StartDate,p.Deadline)+1)/3),p.StartDate),
         CASE WHEN pd.Phase=3 THEN p.Deadline ELSE DATEADD(day,CONVERT(int,pd.Phase*(DATEDIFF(day,p.StartDate,p.Deadline)+1)/3)-1,p.StartDate) END)) dates(StartDate,Deadline)
-    WHERE v.n>(SELECT COUNT(*) FROM dbo.ProjectTasks t WHERE t.ProjectDetail_ID=pd.ProjectDetail_ID);
+    WHERE v.n>(SELECT COUNT(*) FROM dbo.CongViec t WHERE t.ProjectDetail_ID=pd.ProjectDetail_ID);
 
     -- Bổ sung cho đủ ba người/công việc, ưu tiên người cùng phòng có ít phân công nhất.
     DECLARE @task varchar(25),@department varchar(25),@task_start date,@task_end date,
         @task_completed date,@progress decimal(5,2),@status nvarchar(50),@person varchar(25);
     DECLARE task_cursor CURSOR LOCAL FAST_FORWARD FOR
         SELECT t.Task_ID,p.Department_ID,t.StartDate,t.Deadline,t.CompletedDate,t.CompletionPercentage,t.Status
-        FROM dbo.ProjectTasks t JOIN dbo.ProjectDetails pd ON pd.ProjectDetail_ID=t.ProjectDetail_ID
-        JOIN dbo.Projects p ON p.Project_ID=pd.Project_ID ORDER BY t.Task_ID;
+        FROM dbo.CongViec t JOIN dbo.ChiTietDuAn pd ON pd.ProjectDetail_ID=t.ProjectDetail_ID
+        JOIN dbo.DuAn p ON p.Project_ID=pd.Project_ID ORDER BY t.Task_ID;
     OPEN task_cursor;
     FETCH NEXT FROM task_cursor INTO @task,@department,@task_start,@task_end,@task_completed,@progress,@status;
     WHILE @@FETCH_STATUS=0
     BEGIN
-        WHILE (SELECT COUNT(*) FROM dbo.Assignments WHERE Task_ID=@task)<3
+        WHILE (SELECT COUNT(*) FROM dbo.PhanCong WHERE Task_ID=@task)<3
         BEGIN
             SET @person=NULL;
-            SELECT TOP(1) @person=e.Employee_ID FROM dbo.Employees e
+            SELECT TOP(1) @person=e.Employee_ID FROM dbo.NhanVien e
             WHERE e.Department_ID=@department AND e.IsActive=1 AND e.HireDate<=@task_start
-                AND NOT EXISTS(SELECT 1 FROM dbo.Assignments a WHERE a.Task_ID=@task AND a.Employee_ID=e.Employee_ID)
-            ORDER BY (SELECT COUNT(*) FROM dbo.Assignments a WHERE a.Employee_ID=e.Employee_ID),e.Employee_ID;
+                AND NOT EXISTS(SELECT 1 FROM dbo.PhanCong a WHERE a.Task_ID=@task AND a.Employee_ID=e.Employee_ID)
+            ORDER BY (SELECT COUNT(*) FROM dbo.PhanCong a WHERE a.Employee_ID=e.Employee_ID),e.Employee_ID;
             IF @person IS NULL THROW 51003,N'Không đủ nhân viên hợp lệ để phân công.',1;
-            INSERT dbo.Assignments(Task_ID,Employee_ID,AssignedDate,StartDate,Deadline,CompletedDate,
+            INSERT dbo.PhanCong(Task_ID,Employee_ID,AssignedDate,StartDate,Deadline,CompletedDate,
                 CompletionPercentage,Status,Notes,ContributionScore)
             VALUES(@task,@person,@task_start,@task_start,@task_end,@task_completed,@progress,@status,
                 N'Phân công theo phòng ban, cân đối khối lượng công việc.',0);
@@ -144,11 +144,11 @@ BEGIN TRY
     FROM #Numbers WHERE n<=DATEDIFF(day,'20260901','20261130')+1
         AND DATEPART(weekday,DATEADD(day,n-1,CONVERT(date,'20260901')))<>7;
     SELECT e.Employee_ID,c.WorkDate,CONVERT(int,SUBSTRING(e.Employee_ID,3,20)) EmployeeNumber INTO #EligibleDays
-    FROM dbo.Employees e CROSS JOIN #Calendar c
-    WHERE e.HireDate<=c.WorkDate AND EXISTS(SELECT 1 FROM dbo.Contracts contract
+    FROM dbo.NhanVien e CROSS JOIN #Calendar c
+    WHERE e.HireDate<=c.WorkDate AND EXISTS(SELECT 1 FROM dbo.HopDong contract
         WHERE contract.Employee_ID=e.Employee_ID AND contract.StartDate<=c.WorkDate
             AND (contract.EndDate IS NULL OR contract.EndDate>=c.WorkDate));
-    INSERT dbo.Attendance(Employee_ID,AttendanceStatus_ID,WorkDate,CheckIn,CheckOut,AttendanceStatus)
+    INSERT dbo.ChamCongNgay(Employee_ID,AttendanceStatus_ID,WorkDate,CheckIn,CheckOut,AttendanceStatus)
     SELECT e.Employee_ID,s.AttendanceStatus_ID,e.WorkDate,
         CASE WHEN pattern.Status=N'Đi làm' THEN '08:00' ELSE '00:00' END,
         CASE WHEN pattern.Status<>N'Đi làm' THEN '00:00' WHEN (e.EmployeeNumber+DAY(e.WorkDate))%9=0 THEN '18:00' ELSE '16:00' END,
@@ -159,8 +159,8 @@ BEGIN TRY
         WHEN DAY(e.WorkDate)=19 AND e.EmployeeNumber%17=0 THEN N'Nghỉ không phép'
         WHEN DAY(e.WorkDate)=23 AND e.EmployeeNumber%7=0 THEN N'Nghỉ hưởng lương'
         WHEN DAY(e.WorkDate)=26 AND e.EmployeeNumber%13=0 THEN N'Nghỉ không lương' ELSE N'Đi làm' END)) pattern(Status)
-    JOIN dbo.AttendanceStatuses s ON s.AttendanceStatus=pattern.Status
-    WHERE NOT EXISTS(SELECT 1 FROM dbo.Attendance a WHERE a.Employee_ID=e.Employee_ID AND a.WorkDate=e.WorkDate);
+    JOIN dbo.TrangThaiChamCong s ON s.AttendanceStatus=pattern.Status
+    WHERE NOT EXISTS(SELECT 1 FROM dbo.ChamCongNgay a WHERE a.Employee_ID=e.Employee_ID AND a.WorkDate=e.WorkDate);
 
     -- Các tổng và cách phân loại nghỉ khớp MonthlyAttendanceService.CalculateAsync.
     SELECT a.Employee_ID,YEAR(a.WorkDate) [Year],MONTH(a.WorkDate) [Month],
@@ -171,65 +171,65 @@ BEGIN TRY
         SUM(CASE WHEN a.AttendanceStatus IN(N'Nghỉ hưởng lương',N'Nghỉ có phép') THEN 1 ELSE 0 END) ApprovedLeaveDays,
         SUM(CASE WHEN a.AttendanceStatus=N'Nghỉ không phép' THEN 1 ELSE 0 END) UnapprovedLeaveDays,
         SUM(CASE WHEN a.AttendanceStatus IN(N'Đi làm',N'Có mặt') AND hours.WorkHours>8 THEN hours.WorkHours-8 ELSE 0 END) OvertimeHours
-    INTO #Monthly FROM dbo.Attendance a
+    INTO #Monthly FROM dbo.ChamCongNgay a
     CROSS APPLY(VALUES((DATEDIFF(minute,a.CheckIn,a.CheckOut)+CASE WHEN a.CheckOut<a.CheckIn THEN 1440 ELSE 0 END)/60.0)) hours(WorkHours)
     WHERE a.WorkDate BETWEEN '20260901' AND '20261130'
     GROUP BY a.Employee_ID,YEAR(a.WorkDate),MONTH(a.WorkDate);
     UPDATE m SET StandardWorkDays=s.StandardWorkDays,ActualWorkDays=s.ActualWorkDays,PaidLeaveDays=s.PaidLeaveDays,
         UnpaidLeaveDays=s.UnpaidLeaveDays,ApprovedLeaveDays=s.ApprovedLeaveDays,UnapprovedLeaveDays=s.UnapprovedLeaveDays,
         OvertimeHours=ROUND(s.OvertimeHours,2),PayrollWorkDays=s.ActualWorkDays+s.PaidLeaveDays
-    FROM dbo.MonthlyAttendance m JOIN #Monthly s ON s.Employee_ID=m.Employee_ID AND s.[Year]=m.[Year] AND s.[Month]=m.[Month];
-    INSERT dbo.MonthlyAttendance(Employee_ID,[Month],[Year],StandardWorkDays,ActualWorkDays,PaidLeaveDays,UnpaidLeaveDays,
+    FROM dbo.ChamCongThang m JOIN #Monthly s ON s.Employee_ID=m.Employee_ID AND s.[Year]=m.[Year] AND s.[Month]=m.[Month];
+    INSERT dbo.ChamCongThang(Employee_ID,[Month],[Year],StandardWorkDays,ActualWorkDays,PaidLeaveDays,UnpaidLeaveDays,
         ApprovedLeaveDays,UnapprovedLeaveDays,OvertimeHours,PayrollWorkDays)
     SELECT s.Employee_ID,s.[Month],s.[Year],s.StandardWorkDays,s.ActualWorkDays,s.PaidLeaveDays,s.UnpaidLeaveDays,
         s.ApprovedLeaveDays,s.UnapprovedLeaveDays,ROUND(s.OvertimeHours,2),s.ActualWorkDays+s.PaidLeaveDays FROM #Monthly s
-    WHERE NOT EXISTS(SELECT 1 FROM dbo.MonthlyAttendance m WHERE m.Employee_ID=s.Employee_ID AND m.[Year]=s.[Year] AND m.[Month]=s.[Month]);
+    WHERE NOT EXISTS(SELECT 1 FROM dbo.ChamCongThang m WHERE m.Employee_ID=s.Employee_ID AND m.[Year]=s.[Year] AND m.[Month]=s.[Month]);
 
-    INSERT dbo.EmployeeSeniorityAllowances(Employee_ID,AllowanceRule_ID,Project_ID,AllowanceAmount,StartDate,EndDate,Reason,PaymentStatus)
+    INSERT dbo.PhuCapNhanVien(Employee_ID,AllowanceRule_ID,Project_ID,AllowanceAmount,StartDate,EndDate,Reason,PaymentStatus)
     SELECT e.Employee_ID,r.AllowanceRule_ID,NULL,r.AllowanceAmount,'20260901',NULL,
         N'Phụ cấp thâm niên theo thời gian công tác.',N'Chờ chi trả'
-    FROM dbo.Employees e
-    JOIN dbo.SeniorityAllowanceRules r ON r.Name=CASE WHEN e.HireDate<='20210901' THEN N'Thâm niên từ 5 năm'
+    FROM dbo.NhanVien e
+    JOIN dbo.QuyDinhPhuCap r ON r.Name=CASE WHEN e.HireDate<='20210901' THEN N'Thâm niên từ 5 năm'
         WHEN e.HireDate<='20230901' THEN N'Thâm niên từ 3 năm' WHEN e.HireDate<='20250901' THEN N'Thâm niên từ 1 năm' END
-    WHERE e.IsActive=1 AND NOT EXISTS(SELECT 1 FROM dbo.EmployeeSeniorityAllowances a WHERE a.Employee_ID=e.Employee_ID AND a.Project_ID IS NULL);
+    WHERE e.IsActive=1 AND NOT EXISTS(SELECT 1 FROM dbo.PhuCapNhanVien a WHERE a.Employee_ID=e.Employee_ID AND a.Project_ID IS NULL);
 
     ;WITH participation AS(SELECT a.Employee_ID,p.Project_ID,MIN(a.StartDate) StartDate,MAX(a.Deadline) EndDate
-        FROM dbo.Assignments a JOIN dbo.ProjectTasks t ON t.Task_ID=a.Task_ID
-        JOIN dbo.ProjectDetails pd ON pd.ProjectDetail_ID=t.ProjectDetail_ID
-        JOIN dbo.Projects p ON p.Project_ID=pd.Project_ID
+        FROM dbo.PhanCong a JOIN dbo.CongViec t ON t.Task_ID=a.Task_ID
+        JOIN dbo.ChiTietDuAn pd ON pd.ProjectDetail_ID=t.ProjectDetail_ID
+        JOIN dbo.DuAn p ON p.Project_ID=pd.Project_ID
         GROUP BY a.Employee_ID,p.Project_ID)
-    INSERT dbo.EmployeeSeniorityAllowances(Employee_ID,AllowanceRule_ID,Project_ID,AllowanceAmount,StartDate,EndDate,Reason,PaymentStatus)
+    INSERT dbo.PhuCapNhanVien(Employee_ID,AllowanceRule_ID,Project_ID,AllowanceAmount,StartDate,EndDate,Reason,PaymentStatus)
     SELECT p.Employee_ID,r.AllowanceRule_ID,p.Project_ID,r.AllowanceAmount,p.StartDate,p.EndDate,
         N'Phụ cấp tham gia dự án theo phân công.',N'Chờ chi trả'
-    FROM participation p CROSS JOIN dbo.SeniorityAllowanceRules r
+    FROM participation p CROSS JOIN dbo.QuyDinhPhuCap r
     WHERE r.Name=N'Tham gia dự án' AND EXISTS(SELECT 1 FROM #Monthly m WHERE m.Employee_ID=p.Employee_ID
         AND m.ActualWorkDays>=r.MinimumWorkDays AND DATEFROMPARTS(m.[Year],m.[Month],1)<=p.EndDate
         AND EOMONTH(DATEFROMPARTS(m.[Year],m.[Month],1))>=p.StartDate)
-    AND NOT EXISTS(SELECT 1 FROM dbo.EmployeeSeniorityAllowances a WHERE a.Employee_ID=p.Employee_ID AND a.Project_ID=p.Project_ID);
+    AND NOT EXISTS(SELECT 1 FROM dbo.PhuCapNhanVien a WHERE a.Employee_ID=p.Employee_ID AND a.Project_ID=p.Project_ID);
 
-    INSERT dbo.EmployeeRewards(Employee_ID,RewardRule_ID,Project_ID,RewardDate,Reason,RewardAmount,PaymentStatus)
+    INSERT dbo.KhenThuongNhanVien(Employee_ID,RewardRule_ID,Project_ID,RewardDate,Reason,RewardAmount,PaymentStatus)
     SELECT e.Employee_ID,r.RewardRule_ID,NULL,'20260902',N'Thưởng Quốc khánh cho nhân viên có công trong tháng.',r.RewardAmount,N'Đã chi trả'
-    FROM dbo.Employees e CROSS JOIN dbo.RewardRules r
+    FROM dbo.NhanVien e CROSS JOIN dbo.QuyDinhKhenThuong r
     WHERE r.Name=N'Thưởng Quốc khánh' AND e.HireDate<='20260902'
         AND EXISTS(SELECT 1 FROM #Monthly m WHERE m.Employee_ID=e.Employee_ID AND m.[Month]=9 AND m.ActualWorkDays>=r.MinimumWorkDays)
-        AND NOT EXISTS(SELECT 1 FROM dbo.EmployeeRewards existing WHERE existing.Employee_ID=e.Employee_ID
+        AND NOT EXISTS(SELECT 1 FROM dbo.KhenThuongNhanVien existing WHERE existing.Employee_ID=e.Employee_ID
             AND existing.RewardRule_ID=r.RewardRule_ID AND existing.RewardDate='20260902' AND existing.Project_ID IS NULL);
-    INSERT dbo.EmployeeRewards(Employee_ID,RewardRule_ID,Project_ID,RewardDate,Reason,RewardAmount,PaymentStatus)
+    INSERT dbo.KhenThuongNhanVien(Employee_ID,RewardRule_ID,Project_ID,RewardDate,Reason,RewardAmount,PaymentStatus)
     SELECT m.Employee_ID,r.RewardRule_ID,NULL,'20261130',N'Thưởng chuyên cần tháng 11/2026.',r.RewardAmount,N'Chờ chi trả'
-    FROM #Monthly m CROSS JOIN dbo.RewardRules r
+    FROM #Monthly m CROSS JOIN dbo.QuyDinhKhenThuong r
     WHERE m.[Month]=11 AND r.Name=N'Thưởng chuyên cần' AND m.ActualWorkDays>=r.MinimumWorkDays AND m.UnapprovedLeaveDays=0
-        AND NOT EXISTS(SELECT 1 FROM dbo.EmployeeRewards existing WHERE existing.Employee_ID=m.Employee_ID
+        AND NOT EXISTS(SELECT 1 FROM dbo.KhenThuongNhanVien existing WHERE existing.Employee_ID=m.Employee_ID
             AND existing.RewardRule_ID=r.RewardRule_ID AND existing.RewardDate='20261130' AND existing.Project_ID IS NULL);
-    INSERT dbo.EmployeeRewards(Employee_ID,RewardRule_ID,Project_ID,RewardDate,Reason,RewardAmount,PaymentStatus)
+    INSERT dbo.KhenThuongNhanVien(Employee_ID,RewardRule_ID,Project_ID,RewardDate,Reason,RewardAmount,PaymentStatus)
     SELECT DISTINCT a.Employee_ID,r.RewardRule_ID,p.Project_ID,p.EndDate,
         N'Thưởng hoàn thành dự án theo phân công đã nghiệm thu.',r.RewardAmount,N'Chờ chi trả'
-    FROM dbo.Assignments a JOIN dbo.ProjectTasks t ON t.Task_ID=a.Task_ID
-    JOIN dbo.ProjectDetails pd ON pd.ProjectDetail_ID=t.ProjectDetail_ID JOIN dbo.Projects p ON p.Project_ID=pd.Project_ID
-    CROSS JOIN dbo.RewardRules r
+    FROM dbo.PhanCong a JOIN dbo.CongViec t ON t.Task_ID=a.Task_ID
+    JOIN dbo.ChiTietDuAn pd ON pd.ProjectDetail_ID=t.ProjectDetail_ID JOIN dbo.DuAn p ON p.Project_ID=pd.Project_ID
+    CROSS JOIN dbo.QuyDinhKhenThuong r
     WHERE p.Status=N'Hoàn thành' AND a.CompletionPercentage=100 AND r.Name=N'Thưởng hoàn thành dự án'
         AND p.EndDate BETWEEN '20260901' AND '20261130'
         AND EXISTS(SELECT 1 FROM #Monthly m WHERE m.Employee_ID=a.Employee_ID AND m.[Month]=MONTH(p.EndDate) AND m.ActualWorkDays>=r.MinimumWorkDays)
-        AND NOT EXISTS(SELECT 1 FROM dbo.EmployeeRewards existing WHERE existing.Employee_ID=a.Employee_ID
+        AND NOT EXISTS(SELECT 1 FROM dbo.KhenThuongNhanVien existing WHERE existing.Employee_ID=a.Employee_ID
             AND existing.Project_ID=p.Project_ID AND existing.RewardRule_ID=r.RewardRule_ID);
 
     -- Dùng CurrentBaseSalary, cộng tất cả khoản giao kỳ, giống PayrollService.
@@ -239,17 +239,17 @@ BEGIN TRY
         ISNULL(al.Seniority,0) SeniorityAllowance,ISNULL(al.Project,0) ProjectAllowance,
         CASE WHEN al.AllowanceCount=1 THEN al.Allowance_ID END EmployeeAllowance_ID,
         ISNULL(re.Holiday,0) HolidayBonus,ISNULL(re.Project,0) ProjectBonus
-    INTO #Payroll FROM dbo.MonthlyAttendance m JOIN dbo.Employees e ON e.Employee_ID=m.Employee_ID
-    JOIN dbo.Positions pos ON pos.Position_ID=e.Position_ID
+    INTO #Payroll FROM dbo.ChamCongThang m JOIN dbo.NhanVien e ON e.Employee_ID=m.Employee_ID
+    JOIN dbo.ChucVu pos ON pos.Position_ID=e.Position_ID
     OUTER APPLY(SELECT COUNT(*) AllowanceCount,MIN(a.EmployeeAllowance_ID) Allowance_ID,
         SUM(CASE WHEN a.Project_ID IS NULL THEN a.AllowanceAmount ELSE 0 END) Seniority,
         SUM(CASE WHEN a.Project_ID IS NOT NULL THEN a.AllowanceAmount ELSE 0 END) Project
-        FROM dbo.EmployeeSeniorityAllowances a WHERE a.Employee_ID=m.Employee_ID
+        FROM dbo.PhuCapNhanVien a WHERE a.Employee_ID=m.Employee_ID
             AND a.StartDate<=EOMONTH(DATEFROMPARTS(m.[Year],m.[Month],1))
             AND (a.EndDate IS NULL OR a.EndDate>=DATEFROMPARTS(m.[Year],m.[Month],1))) al
     OUTER APPLY(SELECT SUM(CASE WHEN r.Project_ID IS NULL THEN r.RewardAmount ELSE 0 END) Holiday,
         SUM(CASE WHEN r.Project_ID IS NOT NULL THEN r.RewardAmount ELSE 0 END) Project
-        FROM dbo.EmployeeRewards r WHERE r.Employee_ID=m.Employee_ID
+        FROM dbo.KhenThuongNhanVien r WHERE r.Employee_ID=m.Employee_ID
             AND r.RewardDate BETWEEN DATEFROMPARTS(m.[Year],m.[Month],1) AND EOMONTH(DATEFROMPARTS(m.[Year],m.[Month],1))) re
     WHERE m.[Year]=2026 AND m.[Month] BETWEEN 9 AND 11;
     -- Giữ mức phụ cấp chức vụ, tiền phạt và trạng thái đã nhập ở bảng lương cũ.
@@ -257,28 +257,28 @@ BEGIN TRY
         HolidayBonus=s.HolidayBonus,ProjectBonus=s.ProjectBonus,SeniorityAllowance=s.SeniorityAllowance,
         ProjectAllowance=s.ProjectAllowance,NetSalary=ROUND(s.BaseSalary*s.PayrollWorkDays/s.StandardWorkDays,2)
             +s.HolidayBonus+s.ProjectBonus+p.PositionAllowance+s.SeniorityAllowance+s.ProjectAllowance-p.Penalty
-    FROM dbo.Payroll p JOIN #Payroll s ON s.MonthlyAttendance_ID=p.MonthlyAttendance_ID;
-    INSERT dbo.Payroll(Employee_ID,EmployeeAllowance_ID,MonthlyAttendance_ID,SalaryMonth,SalaryYear,SalaryQuarter,
+    FROM dbo.BangLuong p JOIN #Payroll s ON s.MonthlyAttendance_ID=p.MonthlyAttendance_ID;
+    INSERT dbo.BangLuong(Employee_ID,EmployeeAllowance_ID,MonthlyAttendance_ID,SalaryMonth,SalaryYear,SalaryQuarter,
         WorkDays,HolidayBonus,ProjectBonus,PositionAllowance,SeniorityAllowance,ProjectAllowance,Penalty,BaseSalary,NetSalary,Status)
     SELECT s.Employee_ID,s.EmployeeAllowance_ID,s.MonthlyAttendance_ID,s.[Month],s.[Year],(s.[Month]-1)/3+1,
         s.PayrollWorkDays,s.HolidayBonus,s.ProjectBonus,s.PositionAllowance,s.SeniorityAllowance,s.ProjectAllowance,s.Penalty,s.BaseSalary,
         ROUND(s.BaseSalary*s.PayrollWorkDays/s.StandardWorkDays,2)+s.HolidayBonus+s.ProjectBonus+s.PositionAllowance
             +s.SeniorityAllowance+s.ProjectAllowance-s.Penalty,CASE WHEN s.[Month]<11 THEN N'Đã chi trả' ELSE N'Chờ chi trả' END
-    FROM #Payroll s WHERE NOT EXISTS(SELECT 1 FROM dbo.Payroll p WHERE p.MonthlyAttendance_ID=s.MonthlyAttendance_ID);
+    FROM #Payroll s WHERE NOT EXISTS(SELECT 1 FROM dbo.BangLuong p WHERE p.MonthlyAttendance_ID=s.MonthlyAttendance_ID);
 
-    IF (SELECT COUNT(*) FROM dbo.Employees)<>165 OR (SELECT COUNT(*) FROM dbo.Contracts)<>165
-        OR (SELECT COUNT(*) FROM dbo.Departments)<>20 OR (SELECT COUNT(*) FROM dbo.Positions)<>8
-        OR (SELECT COUNT(*) FROM dbo.Projects)<>40 THROW 51004,N'Số lượng dữ liệu không khớp mục tiêu.',1;
-    IF EXISTS(SELECT 1 FROM dbo.Projects p WHERE (SELECT COUNT(*) FROM dbo.ProjectDetails d WHERE d.Project_ID=p.Project_ID)<>3)
-        OR EXISTS(SELECT 1 FROM dbo.ProjectDetails d WHERE (SELECT COUNT(*) FROM dbo.ProjectTasks t WHERE t.ProjectDetail_ID=d.ProjectDetail_ID)<>2)
-        OR EXISTS(SELECT 1 FROM dbo.ProjectTasks t WHERE (SELECT COUNT(*) FROM dbo.Assignments a WHERE a.Task_ID=t.Task_ID)<>3)
+    IF (SELECT COUNT(*) FROM dbo.NhanVien)<>165 OR (SELECT COUNT(*) FROM dbo.HopDong)<>165
+        OR (SELECT COUNT(*) FROM dbo.PhongBan)<>20 OR (SELECT COUNT(*) FROM dbo.ChucVu)<>8
+        OR (SELECT COUNT(*) FROM dbo.DuAn)<>40 THROW 51004,N'Số lượng dữ liệu không khớp mục tiêu.',1;
+    IF EXISTS(SELECT 1 FROM dbo.DuAn p WHERE (SELECT COUNT(*) FROM dbo.ChiTietDuAn d WHERE d.Project_ID=p.Project_ID)<>3)
+        OR EXISTS(SELECT 1 FROM dbo.ChiTietDuAn d WHERE (SELECT COUNT(*) FROM dbo.CongViec t WHERE t.ProjectDetail_ID=d.ProjectDetail_ID)<>2)
+        OR EXISTS(SELECT 1 FROM dbo.CongViec t WHERE (SELECT COUNT(*) FROM dbo.PhanCong a WHERE a.Task_ID=t.Task_ID)<>3)
         THROW 51005,N'Chi tiết, công việc hoặc phân công không khớp.',1;
-    IF EXISTS(SELECT Task_ID,Employee_ID FROM dbo.Assignments GROUP BY Task_ID,Employee_ID HAVING COUNT(*)>1)
+    IF EXISTS(SELECT Task_ID,Employee_ID FROM dbo.PhanCong GROUP BY Task_ID,Employee_ID HAVING COUNT(*)>1)
         THROW 51006,N'Trùng người trong cùng công việc.',1;
-    IF EXISTS(SELECT 1 FROM dbo.Employees e WHERE e.Email LIKE 'expanded.%@hrm-demo.example'
-        AND NOT EXISTS(SELECT 1 FROM dbo.Assignments a WHERE a.Employee_ID=e.Employee_ID))
+    IF EXISTS(SELECT 1 FROM dbo.NhanVien e WHERE e.Email LIKE 'expanded.%@hrm-demo.example'
+        AND NOT EXISTS(SELECT 1 FROM dbo.PhanCong a WHERE a.Employee_ID=e.Employee_ID))
         THROW 51007,N'Có nhân viên mới chưa được phân công.',1;
-    IF EXISTS(SELECT 1 FROM dbo.Payroll p JOIN dbo.MonthlyAttendance m ON m.MonthlyAttendance_ID=p.MonthlyAttendance_ID
+    IF EXISTS(SELECT 1 FROM dbo.BangLuong p JOIN dbo.ChamCongThang m ON m.MonthlyAttendance_ID=p.MonthlyAttendance_ID
         WHERE p.SalaryYear=2026 AND p.SalaryMonth BETWEEN 9 AND 11 AND
             (p.Employee_ID<>m.Employee_ID OR p.WorkDays<>m.PayrollWorkDays OR p.NetSalary<0
             OR p.NetSalary<>ROUND(p.BaseSalary*m.PayrollWorkDays/m.StandardWorkDays,2)+p.HolidayBonus+p.ProjectBonus
@@ -291,12 +291,12 @@ BEGIN CATCH
     THROW;
 END CATCH;
 
-SELECT 'Employees' TableName,COUNT(*) Records FROM dbo.Employees UNION ALL
-SELECT 'Contracts',COUNT(*) FROM dbo.Contracts UNION ALL SELECT 'Departments',COUNT(*) FROM dbo.Departments UNION ALL
-SELECT 'Positions',COUNT(*) FROM dbo.Positions UNION ALL SELECT 'Projects',COUNT(*) FROM dbo.Projects UNION ALL
-SELECT 'ProjectDetails',COUNT(*) FROM dbo.ProjectDetails UNION ALL SELECT 'ProjectTasks',COUNT(*) FROM dbo.ProjectTasks UNION ALL
-SELECT 'Assignments',COUNT(*) FROM dbo.Assignments UNION ALL SELECT 'Attendance',COUNT(*) FROM dbo.Attendance UNION ALL
-SELECT 'MonthlyAttendance',COUNT(*) FROM dbo.MonthlyAttendance UNION ALL SELECT 'Payroll',COUNT(*) FROM dbo.Payroll UNION ALL
-SELECT 'EmployeeSeniorityAllowances',COUNT(*) FROM dbo.EmployeeSeniorityAllowances UNION ALL
-SELECT 'EmployeeRewards',COUNT(*) FROM dbo.EmployeeRewards;
+SELECT 'NhanVien' TableName,COUNT(*) Records FROM dbo.NhanVien UNION ALL
+SELECT 'HopDong',COUNT(*) FROM dbo.HopDong UNION ALL SELECT 'PhongBan',COUNT(*) FROM dbo.PhongBan UNION ALL
+SELECT 'ChucVu',COUNT(*) FROM dbo.ChucVu UNION ALL SELECT 'DuAn',COUNT(*) FROM dbo.DuAn UNION ALL
+SELECT 'ChiTietDuAn',COUNT(*) FROM dbo.ChiTietDuAn UNION ALL SELECT 'CongViec',COUNT(*) FROM dbo.CongViec UNION ALL
+SELECT 'PhanCong',COUNT(*) FROM dbo.PhanCong UNION ALL SELECT 'ChamCongNgay',COUNT(*) FROM dbo.ChamCongNgay UNION ALL
+SELECT 'ChamCongThang',COUNT(*) FROM dbo.ChamCongThang UNION ALL SELECT 'BangLuong',COUNT(*) FROM dbo.BangLuong UNION ALL
+SELECT 'PhuCapNhanVien',COUNT(*) FROM dbo.PhuCapNhanVien UNION ALL
+SELECT 'KhenThuongNhanVien',COUNT(*) FROM dbo.KhenThuongNhanVien;
 GO

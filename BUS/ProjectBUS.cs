@@ -6,6 +6,8 @@ namespace BUS;
 
 public sealed class ProjectBUS
 {
+    public Task<List<ProjectMember>> GetMembersAsync(string project_id) => _dao.GetMembersAsync(project_id);
+    public Task<List<ProjectTask>> GetTasksAsync(string project_id) => _dao.GetTasksAsync(project_id);
     private static readonly string[] _date_formats =
     [
         "dd/MM/yyyy", "d/M/yyyy", "yyyy-MM-dd", "dd-MM-yyyy", "d-M-yyyy", "M/d/yyyy"

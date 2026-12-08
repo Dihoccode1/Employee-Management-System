@@ -9,6 +9,14 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 // Đăng ký Razor Pages: giao diện .cshtml và handler C# .cshtml.cs tương tự mẫu Web_CSharp.
 builder.Services.AddRazorPages();
+builder.Services.AddMemoryCache();
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSession(options=>
+{
+    options.IdleTimeout=TimeSpan.FromMinutes(30);
+    options.Cookie.HttpOnly=true;
+    options.Cookie.IsEssential=true;
+});
 // Đăng ký dịch vụ tạo phản hồi lỗi Problem Details theo dạng JSON chuẩn để middleware xử lý lỗi có thể sử dụng.
 builder.Services.AddProblemDetails();
 // Gọi hàm mở rộng của dự án để đọc cấu hình kết nối và đăng ký NhanVienBUS, BangLuongBUS cùng CauHinhCoSoDuLieu.
@@ -22,6 +30,7 @@ app.UseExceptionHandler();
 app.UseRequestLocalization(new RequestLocalizationOptions().SetDefaultCulture("en-US").AddSupportedCultures("en-US").AddSupportedUICultures("en-US"));
 // wwwroot chỉ chứa tài nguyên CSS/JS; giao diện bảng lương được Razor dựng từ Pages/BangLuong.cshtml.
 app.UseStaticFiles();
+app.UseSession();
 // Ánh xạ @page và các handler OnGet/OnPost; POST của Razor tự kiểm tra token chống giả mạo.
 app.MapRazorPages();
 // Đưa các route khai báo bằng attribute trong controller vào bảng định tuyến, ví dụ GET /api/payroll.

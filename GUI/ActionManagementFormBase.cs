@@ -29,7 +29,33 @@ public abstract class ActionManagementFormBase : Form
     private readonly Dictionary<TextBox, bool> _original_read_only = new();
     private readonly List<Button> _extra_actions = new();
     protected bool IsBusy => _busy;
+    protected bool IsAddMode => _current_action == RecordAction.Add;
+    private Control? _add_mode_view;
+    private int _add_mode_height;
+    protected virtual void OnActionChanged() { }
+    protected virtual Task<bool> EditRecordsAsync()=>Task.FromResult(false);
+    protected virtual bool IsEditPageOpen=>false;
+    protected virtual Task<bool> DeleteRecordsAsync()=>Task.FromResult(false);
+    protected virtual bool IsDeletePageOpen=>false;
+    protected void RefreshActionPresentation()=>UpdateModePresentation();
+    protected virtual bool CanChangeAction()=>true;
+
+    protected void ShowPageBelowToolbar(Control page)
+    {
+        void PositionPage(object? sender,EventArgs args)
+        {
+            int top=_layout.Top+_layout.Padding.Top+_layout.GetRowHeights()[0];
+            page.Bounds=new Rectangle(0,top,ClientSize.Width,Math.Max(0,ClientSize.Height-top));
+            page.BringToFront();
+        }
+        page.Dock=DockStyle.None;
+        Controls.Add(page);
+        _layout.Layout+=PositionPage;
+        page.Disposed+=(_,_)=>_layout.Layout-=PositionPage;
+        PositionPage(null,EventArgs.Empty);
+    }
     protected virtual bool CanAddRecord => true;
+    protected virtual bool ShowEditAction => true;
 
     protected ActionManagementFormBase(string title, string entity_name)
     {
@@ -74,6 +100,7 @@ public abstract class ActionManagementFormBase : Form
         _layout.Controls.Add(content, 0, 3);
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, WrapContents = false };
         actions.Controls.AddRange([_btn_commit, _btn_new]);
+        actions.Controls.Add(SearchResultsExcelExport.CreateButton(_grid, () => Text));
         _layout.Controls.Add(actions, 0, 4);
         _grid.Dock = DockStyle.Fill;
         _grid.ReadOnly = true;
@@ -84,6 +111,7 @@ public abstract class ActionManagementFormBase : Form
         _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
         _grid.RowHeadersVisible = false;
         _grid.BackgroundColor = SystemColors.Window;
+        _grid.DataBindingComplete += (_, _) => _message_label.Text = $"Đang hiển thị {_grid.Rows.Count} bản ghi.";
         _layout.Controls.Add(_grid, 0, 5);
         _layout.Controls.Add(_message_label, 0, 6);
         Controls.Add(_layout);
@@ -96,8 +124,8 @@ public abstract class ActionManagementFormBase : Form
             SwitchMode(RecordAction.Add);
             await RunAsync(RefreshNextIdCoreAsync);
         };
-        _btn_edit.Click += (_, _) => SwitchMode(RecordAction.Edit);
-        _btn_delete.Click += (_, _) => SwitchMode(RecordAction.Delete);
+        _btn_edit.Click += async (_, _) => {if(!_busy && !await EditRecordsAsync())SwitchMode(RecordAction.Edit);};
+        _btn_delete.Click += async (_, _) => {if(!_busy && !await DeleteRecordsAsync())SwitchMode(RecordAction.Delete);};
         _btn_search.Click += (_, _) => SwitchMode(RecordAction.Search);
         _advanced_search.SearchRequested += (_, _) => ApplyAdvancedFilter();
         _advanced_search.ClearRequested += (_, _) =>
@@ -137,24 +165,37 @@ public abstract class ActionManagementFormBase : Form
     private void SwitchMode(RecordAction action)
     {
         if (_busy) return;
+        if(!CanChangeAction())return;
         _current_action = action;
+        _binding = true;
+        try { OnActionChanged(); }
+        finally { _binding = false; }
         ResetInputs(clear_selection: action is RecordAction.Add or RecordAction.Search);
         if (action is RecordAction.Edit or RecordAction.Delete) SelectRecord();
     }
 
     private void UpdateModePresentation()
     {
+        _btn_edit.Visible=ShowEditAction;
         bool has_selection = _selected_id.Length > 0;
         bool search_mode = _current_action == RecordAction.Search;
-        _editor.Visible = !search_mode;
+        bool custom_add = IsAddMode && _add_mode_view is not null;
+        _editor.Visible = !search_mode && !custom_add;
+        if (_add_mode_view is not null)
+        {
+            _add_mode_view.Visible = custom_add;
+            _add_mode_view.Enabled = !_busy;
+            if (custom_add) _add_mode_view.BringToFront();
+        }
         _advanced_search.Visible = search_mode;
         _advanced_search.Enabled = !_busy;
-        if (search_mode) _advanced_search.BringToFront(); else _editor.BringToFront();
-        _layout.RowStyles[4].Height = search_mode ? 0 : 40;
+        if (search_mode) _advanced_search.BringToFront(); else if (!custom_add) _editor.BringToFront();
+        _layout.RowStyles[4].Height = custom_add ? 0 : 40;
+        _layout.GetControlFromPosition(0,4)!.Visible = !custom_add;
         UpdateEditorHeight();
         _btn_new.Visible = _btn_commit.Visible = !search_mode;
-        _code_box.Visible = !search_mode;
-        _code_label.Visible = !search_mode;
+        _code_box.Visible = !search_mode && !custom_add;
+        _code_label.Visible = !search_mode && !custom_add;
         bool can_edit = _current_action == RecordAction.Add ? CanAddRecord : has_selection;
         _editor.Enabled = !_busy && can_edit;
         SetEditorReadOnly(_editor, _current_action == RecordAction.Delete);
@@ -178,7 +219,8 @@ public abstract class ActionManagementFormBase : Form
             _ => $"Thêm {_entity_name} mới"
         };
         _btn_new.Enabled = _reload_button.Enabled = _search_box.Enabled = _grid.Enabled = !_busy;
-        Button active = _current_action switch { RecordAction.Edit => _btn_edit, RecordAction.Delete => _btn_delete, RecordAction.Search => _btn_search, _ => _btn_add };
+        if (custom_add) _mode_label.Text = $"Thêm: chọn kỳ để lập {_entity_name} toàn công ty";
+        Button active = IsDeletePageOpen ? _btn_delete : IsEditPageOpen ? _btn_edit : _current_action switch { RecordAction.Edit => _btn_edit, RecordAction.Delete => _btn_delete, RecordAction.Search => _btn_search, _ => _btn_add };
         foreach (Button button in new[] { _btn_add, _btn_edit, _btn_delete, _btn_search })
         {
             Color color = ReferenceEquals(button, active) ? Color.FromArgb(22, 128, 96) : Color.FromArgb(44, 85, 119);
@@ -212,8 +254,9 @@ public abstract class ActionManagementFormBase : Form
     private void UpdateEditorHeight()
     {
         bool search = _current_action == RecordAction.Search;
-        int desired = search ? _advanced_search.PanelHeight : _editor.RowCount * 36 + 8;
-        int fixed_rows_height = 42 + 34 + 36 + (search ? 0 : 40) + 28 + _layout.Padding.Vertical;
+        int desired = IsAddMode && _add_mode_view is not null ? _add_mode_height
+            : search ? _advanced_search.PanelHeight : _editor.RowCount * 36 + 8;
+        int fixed_rows_height = 42 + 34 + 36 + 40 + 28 + _layout.Padding.Vertical;
         int available = Math.Max(80, _layout.ClientSize.Height - fixed_rows_height - 150);
         int height = Math.Min(desired, available);
         if (Math.Abs(_layout.RowStyles[3].Height - height) >= 1)
@@ -231,6 +274,15 @@ public abstract class ActionManagementFormBase : Form
             _code_box.Text = _current_action == RecordAction.Add ? _next_id : "";
         }
         finally { _binding = false; }
+        UpdateModePresentation();
+    }
+
+    protected void ConfigureAddModeView(Control view, int height)
+    {
+        _add_mode_view=view;
+        _add_mode_height=height;
+        view.Dock=DockStyle.Fill;
+        _editor.Parent!.Controls.Add(view);
         UpdateModePresentation();
     }
 
@@ -259,6 +311,7 @@ public abstract class ActionManagementFormBase : Form
     // Giữ nguyên các chế độ và vùng nhập; thay bảng đơn bằng hai bảng có quan hệ Main–Sub.
     protected (GroupBox Main, GroupBox Sub) ConfigureMasterDetailView(Control main_content, string main_title, string sub_title)
     {
+        _btn_commit.Parent!.Controls.Add(SearchResultsExcelExport.CreateButton(main_content, () => main_title, "Xuất Excel bảng trên"));
         _layout.Controls.Remove(_grid);
         var tables = new TableLayoutPanel
         {

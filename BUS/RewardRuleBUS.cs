@@ -20,6 +20,11 @@ public sealed class RewardRuleBUS
     public Task<string> SaveAsync(RewardRule item)
     {
         RecordId(item.Id);
+        if (item.RewardKind is not ("MANUAL" or "HOLIDAY" or "ATTENDANCE" or "PROJECT"))
+            throw new ArgumentException("Loại quy định thưởng không hợp lệ.");
+        if (item.RewardKind == "HOLIDAY" && (item.RewardMonth is not (>= 1 and <= 12) || item.RewardDay is not (>= 1 and <= 31)
+            || item.RewardDay > DateTime.DaysInMonth(2000, item.RewardMonth.Value)))
+            throw new ArgumentException("Quy định lễ/Tết cần có tháng/ngày hợp lệ.");
         Number(item.MinimumWorkDays, "Số ngày công tối thiểu", 999.99m);
         Number(item.RewardAmount, "Mức thưởng", MaximumMoney);
         return _reward_rule_dao.SaveAsync(item with

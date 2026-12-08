@@ -5,7 +5,19 @@ namespace GUI;
 
 internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
 {
-    private readonly PayrollBUS _service;
+    private readonly BangLuongBUS _service;
+    private readonly TextBox _employee_code = new() { Name = "PayrollEmployeeCodeInput", MaxLength = 25,
+        PlaceholderText = "Nhập mã NV, ví dụ NV001", AutoCompleteMode = AutoCompleteMode.SuggestAppend,
+        AutoCompleteSource = AutoCompleteSource.CustomSource };
+    private readonly System.Windows.Forms.Timer _auto_fill_timer = new() { Interval = 350 };
+    private bool _filling_employee;
+    private int _auto_fill_version;
+    private string _position_allowance_employee_id = "";
+    private readonly Label _preview_state = new()
+    {
+        Name="PayrollAutoCalculationState", AutoEllipsis=true, TextAlign=ContentAlignment.MiddleLeft,
+        ForeColor=Color.FromArgb(24,90,140)
+    };
     private readonly TextBox _monthly_attendance = new()
     {
         Name="PayrollMonthlyAttendanceInput", PlaceholderText="VD: CCT001, NV001, tên nhân viên hoặc 09/2026; chọn dòng gợi ý",
@@ -28,28 +40,36 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
     private readonly TextBox _seniority_allowance = OutputBox();
     private readonly TextBox _project_allowance = OutputBox();
     private readonly TextBox _net_salary = OutputBox();
-    private readonly Button details_button;
     private readonly TextBox penalty_reason = TextBoxFor(500);
     private readonly TextBox position_allowance_reason = TextBoxFor(500);
     private readonly ComboBox penalty_rule = ChoiceBox();
     private List<PenaltyRule> penalty_rules = [];
 
-    public PayrollForm(PayrollBUS service)
+    public PayrollForm(BangLuongBUS service)
         : base("Bảng lương", use_shared_filter: false)
     {
         _service = service;
+        InitializeProjectEntry();
         InitializePayrollFilter();
+        _monthly_attendance.ReadOnly = true;
+        _monthly_attendance.PlaceholderText = "Tự tìm theo mã nhân viên và tháng/năm";
+        AddField("Mã nhân viên", _employee_code);
+        AddField("Nhân viên", _employee_name);
+        AddField("Tháng", _salary_month);
+        AddField("Năm", _salary_year);
         AddField("Chấm công tháng", _monthly_attendance);
+        AddField("Dự án tham gia", _entry_project);
+        AddField("Quy định PC dự án", _entry_allowance_rule);
+        AddField("Phụ cấp DA mới", _entry_allowance_amount);
+        AddField("Quy định thưởng DA", _entry_reward_rule);
+        AddField("Thưởng DA mới", _entry_reward_amount);
         AddField("Phụ cấp chức vụ", WithExample(_position_allowance,"VD: 500.000đ; không có: 0"));
         AddField("Tiền phạt", WithExample(_penalty,"VD: 100.000đ; không có: 0"));
         AddField("Trạng thái", _status);
         AddField("Quy định phạt", penalty_rule);
         AddField("Lý do phạt", penalty_reason);
         AddField("Ghi chú PC chức vụ", position_allowance_reason);
-        AddField("Nhân viên", _employee_name);
-        AddField("Tháng", _salary_month);
-        AddField("Năm", _salary_year);
-        AddField("Quý", _salary_quarter);
+        AddField("Kết quả tự tính", _preview_state);
         AddField("Ngày công", _work_days);
         AddField("Lương cơ bản", _base_salary);
         AddField("Thưởng lễ/Tết", _holiday_bonus);
@@ -62,15 +82,28 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
         penalty_reason.PlaceholderText="VD: Đi trễ ngày 02/12; chọn quy định phạt để điền sẵn";
         position_allowance_reason.PlaceholderText="VD: Phụ cấp trưởng phòng; bỏ trống nếu không điều chỉnh";
         foreach(var o in new[] {_employee_name,_salary_quarter,_work_days})
-            o.PlaceholderText="Tự hiện khi bấm Tính lương";
+            o.PlaceholderText="Tự hiện theo nhân viên và kỳ lương";
         foreach(var o in new[] {_base_salary,_holiday_bonus,_project_bonus,_seniority_allowance,_project_allowance,_net_salary})
-            o.PlaceholderText="Bấm Tính lương để xem số tiền";
-        _monthly_attendance.TextChanged += (_,_) =>
         {
-            ClearPayrollPreview();
-            if(MonthlyAttendanceInput() is MonthlyAttendance attendance_service) FillSalaryPeriod(attendance_service.Month,attendance_service.Year);
-            else UpdateSalaryQuarter();
-        };
+            o.PlaceholderText="Tự tính theo kỳ và quy định";
+            o.BackColor=Color.White;
+            o.ForeColor=Color.FromArgb(24,54,75);
+            o.TextAlign=HorizontalAlignment.Right;
+        }
+        foreach(var o in new[] {_entry_allowance_amount,_entry_reward_amount})
+        {
+            o.BackColor=Color.White;
+            o.TextAlign=HorizontalAlignment.Right;
+        }
+        _employee_code.TextChanged += (_,_) => ScheduleAutoFill();
+        _position_allowance.ValueChanged += (_,_) => ScheduleAutoFill();
+        _penalty.ValueChanged += (_,_) => ScheduleAutoFill();
+        _status.TextChanged += (_,_) => ScheduleAutoFill();
+        penalty_reason.TextChanged += (_,_) => ScheduleAutoFill();
+        position_allowance_reason.TextChanged += (_,_) => ScheduleAutoFill();
+        penalty_rule.SelectedValueChanged += (_,_) => ScheduleAutoFill();
+        _auto_fill_timer.Tick += async (_,_) => { _auto_fill_timer.Stop(); await AutoFillAsync(_auto_fill_version); };
+        Disposed += (_,_) => { _auto_fill_version++; _auto_fill_timer.Dispose(); };
         _salary_month.TextChanged += (_,_) => ChangeSalaryPeriod();
         _salary_year.TextChanged += (_,_) => ChangeSalaryPeriod();
 
@@ -89,12 +122,6 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
         AddColumn(nameof(Payroll.PositionAllowance), "Phụ cấp chức vụ", "N2");
         AddColumn(nameof(Payroll.Penalty), "Tiền phạt", "N2");
         AddColumn(nameof(Payroll.Status), "Trạng thái");
-        details_button = AddActionButton("Xem chi tiết", async () => await OpenPayrollDetailsAsync());
-        details_button.Name = "PayrollDetailsButton";
-        _grid.SelectionChanged += (_, _) => UpdateDetailsButton();
-        _grid.CurrentCellChanged += (_, _) => UpdateDetailsButton();
-        _grid.EnabledChanged += (_, _) => UpdateDetailsButton();
-        UpdateDetailsButton();
         penalty_rule.Name = "PenaltyRuleSelection";
         penalty_rule.SelectionChangeCommitted += (_, _) =>
         {
@@ -107,14 +134,27 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
         _grid.CellToolTipTextNeeded += (_, e) =>
         {
             if (e.RowIndex >= 0 && e.ColumnIndex >= 0)
-                e.ToolTipText = "Nhấp đúp để xem nguồn và cách tính của khoản này.";
+                e.ToolTipText = _grid.Rows[e.RowIndex].DataBoundItem is CompanyPayrollRow row
+                    && _grid.Columns[e.ColumnIndex].DataPropertyName is nameof(CompanyPayrollRow.Note) or nameof(CompanyPayrollRow.Projects)
+                        ? _grid.Columns[e.ColumnIndex].DataPropertyName==nameof(CompanyPayrollRow.Note)?row.Note:row.Projects
+                        : "Nhấp đúp để xem nguồn và cách tính của khoản này.";
         };
+        InitializeCompanyPayroll();
     }
 
     private async Task OpenSalaryExplanationAsync(DataGridViewCellEventArgs e)
     {
-        if (!_grid.Enabled || e.RowIndex < 0 || e.ColumnIndex < 0
-            || _grid.Rows[e.RowIndex].DataBoundItem is not Payroll payroll_record) return;
+        if (!_grid.Enabled || e.RowIndex < 0 || e.ColumnIndex < 0) return;
+        if(_grid.Rows[e.RowIndex].DataBoundItem is CompanyPayrollRow {IsSummary:true})
+        {
+            await OpenPayrollDetailsAsync();
+            return;
+        }
+        if (GetPayrollRecord(_grid.Rows[e.RowIndex].DataBoundItem) is not Payroll payroll_record)
+        {
+            await OpenPayrollDetailsAsync();
+            return;
+        }
         string column = _grid.Columns[e.ColumnIndex].DataPropertyName;
         string[] components = [nameof(Payroll.BaseSalary), nameof(Payroll.WorkDays), nameof(Payroll.HolidayBonus),
             nameof(Payroll.ProjectBonus), nameof(Payroll.SeniorityAllowance), nameof(Payroll.ProjectAllowance),
@@ -122,46 +162,90 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
         if (!components.Contains(column)) { await OpenPayrollDetailsAsync(payroll_record); return; }
         await RunAsync(async () =>
         {
-            var explanation = await _service.GetExplanationAsync(payroll_record, column);
+            var explanation = await _service.LayGiaiThichAsync(payroll_record, column);
             if (IsDisposed) return;
             using var dialog = new SalaryExplanationDialog(payroll_record, explanation);
             dialog.ShowDialog(TopLevelControl ?? this);
         });
     }
 
-    private void UpdateDetailsButton()
-    {
-        details_button.Enabled = _grid.Enabled && _grid.SelectedRows.Count == 1
-            && _grid.CurrentRow?.DataBoundItem is Payroll;
-    }
-
     // Mở bản ghi đang chọn, kể cả sau khi tìm kiếm hoặc sắp xếp bảng.
     private async Task OpenPayrollDetailsAsync(Payroll? record = null)
     {
+        record??=Controls.OfType<CompanyPayrollEditDialog>().FirstOrDefault()?.SelectedPayroll;
         if (record is null && _grid.SelectedRows.Count != 1) return;
-        if ((record ?? _grid.CurrentRow?.DataBoundItem) is not Payroll payroll_record) return;
+        var company_row=record is null?_grid.CurrentRow?.DataBoundItem as CompanyPayrollRow:null;
+        if (record is null && company_row is {Payroll:null})
+        {
+            using var missing=new CompanyPayrollRowInfoDialog(company_row);
+            missing.ShowDialog(TopLevelControl??this);
+            return;
+        }
+        if ((record ?? GetPayrollRecord(_grid.CurrentRow?.DataBoundItem)) is not Payroll payroll_record) return;
         await RunAsync(async () =>
         {
-            var components = await _service.GetAllExplanationsAsync(payroll_record);
-            if (IsDisposed) return;
-            using var detail = new PayrollDetailsDialog(payroll_record, components);
-            detail.ShowDialog(TopLevelControl ?? this);
+            if(company_row is {AnnualSummary:{} year_summary})
+            {
+                var year_components=await _service.LayTatCaGiaiThichAsync(payroll_record);
+                if(IsDisposed)return;
+                using var year_detail=new PayrollDetailsDialog(payroll_record,year_components,year_summary,company_row,show_annual_first:true);
+                year_detail.ShowDialog(TopLevelControl??this);
+                return;
+            }
+            // Bảng chính ẩn các cột phụ; đọc đúng kỳ để hiển thị chúng trong popup.
+            if(company_row is null || company_row.EmployeeId!=payroll_record.EmployeeId
+                || company_row.SalaryMonth!=payroll_record.SalaryMonth || company_row.SalaryYear!=payroll_record.SalaryYear)
+            {
+                var context=await _service.CompanyPayroll.PreviewAsync(payroll_record.SalaryMonth,payroll_record.SalaryYear);
+                company_row=context.Rows.FirstOrDefault(row=>row.EmployeeId==payroll_record.EmployeeId);
+            }
+            while(!IsDisposed)
+            {
+                var components=await _service.LayTatCaGiaiThichAsync(payroll_record);
+                if(IsDisposed)return;
+                var annual=AnnualPayrollBUS.Summarize(Records.OfType<Payroll>(),payroll_record.EmployeeId,payroll_record.SalaryYear);
+                using var detail=new PayrollDetailsDialog(payroll_record,components,annual,company_row);
+                if(company_row is not {IsSaved:false})detail.EnableEditing(_service);
+                detail.ShowDialog(TopLevelControl??this);
+                if(!detail.SavedChanges)break;
+                var all=await _service.LayDanhSachAsync();
+                if(IsDisposed)return;
+                SetRecords(all);LoadStatusFilter(all);
+                payroll_record=all.First(item=>item.Id==payroll_record.Id);
+                var updated=await _service.CompanyPayroll.PreviewAsync(payroll_record.SalaryMonth,payroll_record.SalaryYear);
+                company_row=updated.Rows.FirstOrDefault(item=>item.EmployeeId==payroll_record.EmployeeId);
+                if(IsAddMode)await LoadCompanyCoreAsync();
+            }
         });
     }
 
-    protected override Task<string> GetNextIdPreviewAsync() => _service.GetNextIdPreviewAsync();
+    protected override Task<string> GetNextIdPreviewAsync() => _service.XemMaKeTiepAsync();
 
     protected override async Task LoadRecordsAsync()
     {
-        penalty_rules = await _service.GetPenaltyRulesAsync();
-        BindChoices();
-        BindChoices(penalty_rule, new List<LookupItem> { new() { Id = "", Name = "Không chọn / nhập tiền phạt thủ công" } }
-            .Concat(penalty_rules.Select(q => new LookupItem { Id = q.Id, Name = $"{q.Id} - {q.Name} ({q.PenaltyAmount:N0} đ)" })).ToList());
-        monthly_attendance_records = await _service.GetMonthlyAttendanceAsync();
-        LoadMonthlyAttendanceSuggestions();
-        var payroll_records = await _service.GetAllAsync();
-        SetRecords(payroll_records);
-        LoadStatusFilter(payroll_records);
+        payroll_load_failed=false;
+        try
+        {
+            penalty_rules = await _service.LayQuyDinhPhatAsync();
+            await LoadProjectEntryOptionsAsync();
+            BindChoices();
+            BindChoices(penalty_rule, new List<LookupItem> { new() { Id = "", Name = "Không chọn / nhập tiền phạt thủ công" } }
+                .Concat(penalty_rules.Select(q => new LookupItem { Id = q.Id, Name = $"{q.Id} - {q.Name} ({q.PenaltyAmount:N0} đ)" })).ToList());
+            monthly_attendance_records = await _service.LayChamCongThangAsync();
+            var employee_codes = new AutoCompleteStringCollection();
+            employee_codes.AddRange(monthly_attendance_records.Select(item => item.EmployeeId).Distinct().Order().ToArray());
+            _employee_code.AutoCompleteCustomSource = employee_codes;
+            LoadMonthlyAttendanceSuggestions();
+            var payroll_records = await _service.LayDanhSachAsync();
+            SetRecords(payroll_records);
+            LoadStatusFilter(payroll_records);
+            await LoadCompanyPeriodAsync();
+        }
+        catch
+        {
+            payroll_load_failed=true;
+            throw;
+        }
     }
 
     protected override void FillInputs()
@@ -169,7 +253,12 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
         if (_grid.CurrentRow?.DataBoundItem is not Payroll item)
             return;
 
+        _filling_employee = true;
+        _auto_fill_timer.Stop(); _auto_fill_version++;
         _selected_id = item.Id;
+        _employee_code.Text = item.EmployeeId;
+        _position_allowance_employee_id=item.EmployeeId;
+        ClearProjectEntry();
         var attendance_service=monthly_attendance_records.FirstOrDefault(c=>c.Id==item.MonthlyAttendanceId);
         _monthly_attendance.Text = attendance_service is null ? item.MonthlyAttendanceId : FormatAttendanceSuggestion(attendance_service);
         _position_allowance.Value = item.PositionAllowance;
@@ -179,10 +268,25 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
         penalty_reason.Text = item.PenaltyReason;
         position_allowance_reason.Text = item.PositionAllowanceReason;
         ShowResult(item);
+        _filling_employee = false;
     }
 
     protected override void ClearInputs()
     {
+        _filling_employee = true;
+        _auto_fill_timer.Stop(); _auto_fill_version++;
+        if (IsAddMode && _company_panel is not null)
+        {
+            _filling_employee=false;
+            return;
+        }
+        _employee_code.Clear();
+        _position_allowance_employee_id="";
+        _preview_state.Text="Nhập mã nhân viên để tự tính các khoản tiền theo kỳ lương.";
+        _employee_name.PlaceholderText="Tự hiện theo mã nhân viên";
+        _monthly_attendance.PlaceholderText="Tự tìm theo mã nhân viên và tháng/năm";
+        _net_salary.PlaceholderText="Tự tính theo kỳ và quy định";
+        ClearProjectEntry();
         _monthly_attendance.Clear();
         _position_allowance.Value = 0;
         _penalty.Value = 0;
@@ -190,9 +294,14 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
         _status.Text = "Chờ chi trả";
         penalty_reason.Clear();
         position_allowance_reason.Clear();
-        _salary_month.Clear();
-        _salary_year.Clear();
+        // Mở đúng kỳ công gần nhất đang có dữ liệu; tháng/năm vẫn hiện rõ và đổi được.
+        var latest_period=monthly_attendance_records
+            .Where(item=>item.Year<DateTime.Today.Year || item.Year==DateTime.Today.Year && item.Month<=DateTime.Today.Month)
+            .OrderByDescending(item=>item.Year).ThenByDescending(item=>item.Month).FirstOrDefault();
+        FillSalaryPeriod(latest_period?.Month??DateTime.Today.Month, latest_period?.Year??DateTime.Today.Year);
         ClearPayrollPreview();
+        UpdateSalaryQuarter();
+        _filling_employee = false;
     }
 
     private void ClearPayrollPreview()
@@ -210,9 +319,10 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
 
     private async Task PreviewAsync()
     {
-        var result = await _service.CalculatePayrollAsync(
+        var result = _selected_id.Length>0 ? await _service.TinhLuongAsync(ChoiceId(),_position_allowance.Value,_penalty.Value,_status.Text,
+            penalty_reason.Text,position_allowance_reason.Text,ChoiceId(penalty_rule)) : await _service.PayrollEntry.PreviewAsync(
             ChoiceId(), _position_allowance.Value, _penalty.Value, _status.Text,
-            penalty_reason.Text, position_allowance_reason.Text, ChoiceId(penalty_rule));
+            penalty_reason.Text, position_allowance_reason.Text, ChoiceId(penalty_rule), ReadProjectEntry());
         ShowResult(result);
     }
 
@@ -228,6 +338,8 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
         _seniority_allowance.Text = item.SeniorityAllowance.ToString("N2");
         _project_allowance.Text = item.ProjectAllowance.ToString("N2");
         _net_salary.Text = item.NetSalary.ToString("N2");
+        _preview_state.Text=$"Đã tính kỳ {item.SalaryMonth:00}/{item.SalaryYear} — các ô kết quả chỉ để xem.";
+        _preview_state.ForeColor=Color.FromArgb(22,128,96);
     }
 
     protected override Task<string> SaveRecordAsync()
@@ -236,13 +348,13 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
         if (_penalty.Value > 0 && string.IsNullOrWhiteSpace(penalty_reason.Text))
             throw new ArgumentException("Hãy nhập lý do phạt trước khi lưu bảng lương có tiền phạt.");
         return string.IsNullOrEmpty(_selected_id)
-            ? _service.AddAsync(attendance_id, _position_allowance.Value, _penalty.Value, _status.Text,
-                penalty_reason.Text, position_allowance_reason.Text, ChoiceId(penalty_rule))
-            : _service.UpdateAsync(_selected_id, attendance_id, _position_allowance.Value, _penalty.Value, _status.Text,
+            ? _service.PayrollEntry.SaveAsync(attendance_id, _position_allowance.Value, _penalty.Value, _status.Text,
+                penalty_reason.Text, position_allowance_reason.Text, ChoiceId(penalty_rule), ReadProjectEntry())
+            : _service.SuaAsync(_selected_id, attendance_id, _position_allowance.Value, _penalty.Value, _status.Text,
                 penalty_reason.Text, position_allowance_reason.Text, ChoiceId(penalty_rule));
     }
 
-    protected override Task DeleteRecordAsync() => _service.DeleteAsync(_selected_id);
+    protected override Task DeleteRecordAsync() => _service.XoaAsync(_selected_id);
 
     private static string FormatAttendanceSuggestion(MonthlyAttendance c) => $"{c.Id} - {c.EmployeeName} · {c.Month:00}/{c.Year}";
 
@@ -282,7 +394,7 @@ internal sealed partial class PayrollForm : SalaryFormBase<Payroll>
     private void ChangeSalaryPeriod()
     {
         if(filling_period) return;
-        ClearPayrollPreview();
+        ScheduleAutoFill();
         UpdateSalaryQuarter();
     }
 

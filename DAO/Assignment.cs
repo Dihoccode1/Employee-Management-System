@@ -33,6 +33,9 @@ public sealed class Assignment
     [System.Text.Json.Serialization.JsonPropertyName("employeeName")]
     public string EmployeeName { get; set; } = "";
     public string ProjectId { get; set; } = "";
+    // Lấy từ công việc được phân công, không thêm cột vào bảng Assignments.
+    [System.Text.Json.Serialization.JsonPropertyName("projectDetailId")]
+    public string ProjectDetailId { get; set; } = "";
     [System.Text.Json.Serialization.JsonPropertyName("projectName")]
     public string ProjectName { get; set; } = "";
 }

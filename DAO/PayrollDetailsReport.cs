@@ -4,6 +4,7 @@ namespace DAO;
 public sealed class PayrollDetailsReport
 {
     public Payroll Payroll { get; init; } = new();
+    public AnnualPayrollSummary? AnnualSummary {get;init;}
     public string SourceNote { get; set; } = "";
     public List<PayrollReportRow> Components { get; } = [];
     public IReadOnlyList<SalaryComponentExplanation> Sources { get; init; } = [];

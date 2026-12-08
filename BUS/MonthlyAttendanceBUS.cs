@@ -104,7 +104,13 @@ public sealed class MonthlyAttendanceBUS
                     approved_days++;
                     break;
                 case "NGHỈ KHÔNG LƯƠNG":
-                    unpaid_days++;
+                    // Có giờ làm thì đây là nghỉ một phần ngày; 00:00–00:00 vẫn là nghỉ cả ngày.
+                    decimal worked_hours = (decimal)(record.CheckOut - record.CheckIn).TotalHours;
+                    if (worked_hours < 0) worked_hours += 24;
+                    decimal worked_fraction = Math.Round(Math.Min(worked_hours / standard_daily_hours, 1m), 2,
+                        MidpointRounding.AwayFromZero);
+                    actual_days += worked_fraction;
+                    unpaid_days += 1m - worked_fraction;
                     break;
                 case "NGHỈ CÓ PHÉP":
                     approved_days++;

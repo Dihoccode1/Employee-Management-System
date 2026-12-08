@@ -50,8 +50,8 @@ internal static class MonthlyAttendanceEntryCases
         Program.Assert((await dao.GetByCodeAsync(id))!.ActualWorkDays==standard-2,"Lưu sai tổng không làm đổi dữ liệu.");
         await bus.SaveAsync(item with {Id=id,ActualWorkDays=standard-3,UnpaidLeaveDays=2,UnapprovedLeaveDays=2});
         Program.Assert((await dao.GetByCodeAsync(id))!.PayrollWorkDays==standard-2,"Sửa lưu đúng các số nhập.");
-        var payroll=ServiceFactory.CreatePayrollService(connection);
-        var calculated=await payroll.CalculatePayrollAsync(id,0,0,"Chờ chi trả");
+        BangLuongBUS payroll=ServiceFactory.CreatePayrollService(connection);
+        var calculated=await payroll.TinhLuongAsync(id,0,0,"Chờ chi trả");
         Program.Assert(calculated.WorkDays==standard-2,"Tính lương dùng công tháng nhập tay.");
         await bus.DeleteAsync(id);
         Program.Assert(await dao.GetByCodeAsync(id) is null,"Xóa bản công nhập tay.");

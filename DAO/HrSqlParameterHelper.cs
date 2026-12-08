@@ -45,10 +45,10 @@ internal static class HrSqlParameterHelper
         using var check_command = connection.CreateCommand();
         check_command.CommandText = """
             SELECT CASE
-                WHEN COL_LENGTH(N'dbo.Departments', N'Description') IS NOT NULL
-                 AND COL_LENGTH(N'dbo.Positions', N'AllowanceAmount') IS NOT NULL
-                 AND COL_LENGTH(N'dbo.Employees', N'CurrentBaseSalary') IS NOT NULL
-                 AND COL_LENGTH(N'dbo.Employees', N'Degree') IS NOT NULL
+                WHEN COL_LENGTH(N'dbo.PhongBan', N'Description') IS NOT NULL
+                 AND COL_LENGTH(N'dbo.ChucVu', N'AllowanceAmount') IS NOT NULL
+                 AND COL_LENGTH(N'dbo.NhanVien', N'CurrentBaseSalary') IS NOT NULL
+                 AND COL_LENGTH(N'dbo.NhanVien', N'Degree') IS NOT NULL
                 THEN 1 ELSE 0
             END;
             """;
@@ -59,32 +59,32 @@ internal static class HrSqlParameterHelper
             // Bổ sung từng cột còn thiếu trước khi thực hiện UPDATE đồng bộ dữ liệu cũ.
             using var update_command = connection.CreateCommand();
             update_command.CommandText = """
-                IF COL_LENGTH(N'dbo.Departments', N'Description') IS NULL
-                    ALTER TABLE dbo.Departments ADD Description NVARCHAR(500) NOT NULL CONSTRAINT DF_Departments_Description DEFAULT (N'');
-                IF COL_LENGTH(N'dbo.Positions', N'Description') IS NULL
-                    ALTER TABLE dbo.Positions ADD Description NVARCHAR(500) NOT NULL CONSTRAINT DF_Positions_Description DEFAULT (N'');
-                IF COL_LENGTH(N'dbo.Positions', N'AllowanceAmount') IS NULL
-                    ALTER TABLE dbo.Positions ADD AllowanceAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_Positions_AllowanceAmount DEFAULT (0)
+                IF COL_LENGTH(N'dbo.PhongBan', N'Description') IS NULL
+                    ALTER TABLE dbo.PhongBan ADD Description NVARCHAR(500) NOT NULL CONSTRAINT DF_Departments_Description DEFAULT (N'');
+                IF COL_LENGTH(N'dbo.ChucVu', N'Description') IS NULL
+                    ALTER TABLE dbo.ChucVu ADD Description NVARCHAR(500) NOT NULL CONSTRAINT DF_Positions_Description DEFAULT (N'');
+                IF COL_LENGTH(N'dbo.ChucVu', N'AllowanceAmount') IS NULL
+                    ALTER TABLE dbo.ChucVu ADD AllowanceAmount DECIMAL(18,2) NOT NULL CONSTRAINT DF_Positions_AllowanceAmount DEFAULT (0)
                         CONSTRAINT CK_Positions_AllowanceAmount CHECK (AllowanceAmount >= 0);
-                IF COL_LENGTH(N'dbo.Employees', N'LastName') IS NULL
-                    ALTER TABLE dbo.Employees ADD LastName NVARCHAR(100) NOT NULL CONSTRAINT DF_Employees_LastName DEFAULT (N'');
-                IF COL_LENGTH(N'dbo.Employees', N'FirstName') IS NULL
-                    ALTER TABLE dbo.Employees ADD FirstName NVARCHAR(50) NOT NULL CONSTRAINT DF_Employees_FirstName DEFAULT (N'');
-                IF COL_LENGTH(N'dbo.Employees', N'DateOfBirth') IS NULL
-                    ALTER TABLE dbo.Employees ADD DateOfBirth DATE NOT NULL CONSTRAINT DF_Employees_DateOfBirth DEFAULT ('2000-01-01');
-                IF COL_LENGTH(N'dbo.Employees', N'Gender') IS NULL
-                    ALTER TABLE dbo.Employees ADD Gender NVARCHAR(20) NOT NULL CONSTRAINT DF_Employees_Gender DEFAULT (N'Nam');
-                IF COL_LENGTH(N'dbo.Employees', N'PhoneNumber') IS NULL
-                    ALTER TABLE dbo.Employees ADD PhoneNumber VARCHAR(20) NOT NULL CONSTRAINT DF_Employees_PhoneNumber DEFAULT ('');
-                IF COL_LENGTH(N'dbo.Employees', N'Status') IS NULL
-                    ALTER TABLE dbo.Employees ADD Status NVARCHAR(50) NOT NULL CONSTRAINT DF_Employees_Status DEFAULT (N'Đang làm việc');
-                IF COL_LENGTH(N'dbo.Employees', N'CurrentBaseSalary') IS NULL
-                    ALTER TABLE dbo.Employees ADD CurrentBaseSalary DECIMAL(18,2) NOT NULL CONSTRAINT DF_Employees_CurrentBaseSalary DEFAULT (0)
+                IF COL_LENGTH(N'dbo.NhanVien', N'LastName') IS NULL
+                    ALTER TABLE dbo.NhanVien ADD LastName NVARCHAR(100) NOT NULL CONSTRAINT DF_Employees_LastName DEFAULT (N'');
+                IF COL_LENGTH(N'dbo.NhanVien', N'FirstName') IS NULL
+                    ALTER TABLE dbo.NhanVien ADD FirstName NVARCHAR(50) NOT NULL CONSTRAINT DF_Employees_FirstName DEFAULT (N'');
+                IF COL_LENGTH(N'dbo.NhanVien', N'DateOfBirth') IS NULL
+                    ALTER TABLE dbo.NhanVien ADD DateOfBirth DATE NOT NULL CONSTRAINT DF_Employees_DateOfBirth DEFAULT ('2000-01-01');
+                IF COL_LENGTH(N'dbo.NhanVien', N'Gender') IS NULL
+                    ALTER TABLE dbo.NhanVien ADD Gender NVARCHAR(20) NOT NULL CONSTRAINT DF_Employees_Gender DEFAULT (N'Nam');
+                IF COL_LENGTH(N'dbo.NhanVien', N'PhoneNumber') IS NULL
+                    ALTER TABLE dbo.NhanVien ADD PhoneNumber VARCHAR(20) NOT NULL CONSTRAINT DF_Employees_PhoneNumber DEFAULT ('');
+                IF COL_LENGTH(N'dbo.NhanVien', N'Status') IS NULL
+                    ALTER TABLE dbo.NhanVien ADD Status NVARCHAR(50) NOT NULL CONSTRAINT DF_Employees_Status DEFAULT (N'Đang làm việc');
+                IF COL_LENGTH(N'dbo.NhanVien', N'CurrentBaseSalary') IS NULL
+                    ALTER TABLE dbo.NhanVien ADD CurrentBaseSalary DECIMAL(18,2) NOT NULL CONSTRAINT DF_Employees_CurrentBaseSalary DEFAULT (0)
                         CONSTRAINT CK_Employees_CurrentBaseSalary CHECK (CurrentBaseSalary >= 0);
-                IF COL_LENGTH(N'dbo.Employees', N'Degree') IS NULL
-                    ALTER TABLE dbo.Employees ADD Degree NVARCHAR(100) NULL;
-                IF COL_LENGTH(N'dbo.Employees', N'CreatedAt') IS NULL
-                    ALTER TABLE dbo.Employees ADD CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_Employees_CreatedAt DEFAULT (SYSUTCDATETIME());
+                IF COL_LENGTH(N'dbo.NhanVien', N'Degree') IS NULL
+                    ALTER TABLE dbo.NhanVien ADD Degree NVARCHAR(100) NULL;
+                IF COL_LENGTH(N'dbo.NhanVien', N'CreatedAt') IS NULL
+                    ALTER TABLE dbo.NhanVien ADD CreatedAt DATETIME2(0) NOT NULL CONSTRAINT DF_Employees_CreatedAt DEFAULT (SYSUTCDATETIME());
                 """;
             await update_command.ExecuteNonQueryAsync(cancellation_token);
         }

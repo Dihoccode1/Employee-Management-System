@@ -20,6 +20,7 @@ internal sealed partial class PayrollForm
     private readonly TextBox salary_from_filter = new() { PlaceholderText = "Từ", Name = "FilterSalaryFrom" };
     private readonly TextBox salary_to_filter = new() { PlaceholderText = "Đến", Name = "FilterSalaryTo" };
     private PayrollSearchFilter payroll_filter = new();
+    private bool payroll_load_failed;
 
     private void InitializePayrollFilter()
     {
@@ -87,8 +88,11 @@ internal sealed partial class PayrollForm
         reason_filter.SelectedValue = selected;
     }
 
-    protected override void ApplySearch() =>
-        _grid.DataSource = ApplyEmployeeQuickSearch(PayrollSearchBUS.Search(Records, payroll_filter));
+    protected override void ApplySearch()
+    {
+        if (IsAddMode && _company_panel is not null) RenderCompanyRows();
+        else _grid.DataSource = ApplyEmployeeQuickSearch(PayrollSearchBUS.Search(Records, payroll_filter));
+    }
 
     protected override void SetAdvancedFilter()
     {

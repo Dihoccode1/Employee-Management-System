@@ -7,30 +7,30 @@ GO
 SET XACT_ABORT ON;
 BEGIN TRY
     BEGIN TRANSACTION;
-    IF NOT EXISTS (SELECT 1 FROM dbo.PenaltyRules WHERE Name=N'Nghỉ không phép')
-        INSERT dbo.PenaltyRules (Name,Description,PenaltyAmount,EffectiveDate)
+    IF NOT EXISTS (SELECT 1 FROM dbo.QuyDinhPhat WHERE Name=N'Nghỉ không phép')
+        INSERT dbo.QuyDinhPhat (Name,Description,PenaltyAmount,EffectiveDate)
         VALUES (N'Nghỉ không phép',N'Mức minh họa 100.000đ/ngày nghỉ không phép; đối chiếu chấm công ngày và công tháng.',100000,'20260101');
 
-    DECLARE @ma_nghi varchar(25) = (SELECT TOP (1) PenaltyRule_ID FROM dbo.PenaltyRules
+    DECLARE @ma_nghi varchar(25) = (SELECT TOP (1) PenaltyRule_ID FROM dbo.QuyDinhPhat
         WHERE Name=N'Nghỉ không phép' AND PenaltyAmount=100000 ORDER BY PenaltyRule_ID);
     UPDATE p
     SET PenaltyRule_ID=@ma_nghi,
         PenaltyReason=CONCAT(N'Nghỉ không phép ',a.SoNgay,N' ngày: ',a.Dates,
             N'. Phạt 100.000đ/ngày (dữ liệu mẫu).')
-    FROM dbo.Payroll p
-    JOIN dbo.MonthlyAttendance m ON m.MonthlyAttendance_ID=p.MonthlyAttendance_ID
+    FROM dbo.BangLuong p
+    JOIN dbo.ChamCongThang m ON m.MonthlyAttendance_ID=p.MonthlyAttendance_ID
         AND m.Employee_ID=p.Employee_ID AND m.[Month]=p.SalaryMonth AND m.[Year]=p.SalaryYear
     CROSS APPLY (
         SELECT COUNT(*) AS SoNgay,
             STRING_AGG(CONVERT(nvarchar(max),CONVERT(nvarchar(10),cc.WorkDate,103)),N', ')
                 WITHIN GROUP (ORDER BY cc.WorkDate) AS Dates
-        FROM dbo.Attendance cc
-        JOIN dbo.AttendanceStatuses s ON s.AttendanceStatus_ID=cc.AttendanceStatus_ID
+        FROM dbo.ChamCongNgay cc
+        JOIN dbo.TrangThaiChamCong s ON s.AttendanceStatus_ID=cc.AttendanceStatus_ID
         WHERE cc.Employee_ID=p.Employee_ID AND cc.WorkDate>=DATEFROMPARTS(p.SalaryYear,p.SalaryMonth,1)
             AND cc.WorkDate<=EOMONTH(DATEFROMPARTS(p.SalaryYear,p.SalaryMonth,1))
             AND cc.AttendanceStatus=N'Nghỉ không phép' AND s.AttendanceStatus=N'Nghỉ không phép'
     ) a
-    JOIN dbo.PenaltyRules r ON r.PenaltyRule_ID=@ma_nghi
+    JOIN dbo.QuyDinhPhat r ON r.PenaltyRule_ID=@ma_nghi
         AND r.EffectiveDate<=EOMONTH(DATEFROMPARTS(p.SalaryYear,p.SalaryMonth,1))
     WHERE p.SalaryYear=2026 AND p.SalaryMonth BETWEEN 9 AND 11
         AND p.Penalty>0 AND p.Penalty=m.UnapprovedLeaveDays*100000
@@ -41,9 +41,9 @@ BEGIN TRY
 
     -- Trường hợp mẫu còn lại không có ngày nghỉ/đi trễ làm căn cứ.
     -- Giữ mức đã nhập 100.000đ và ghi rõ tình huống minh họa được bổ sung.
-    DECLARE @ma_noi_quy varchar(25) = (SELECT TOP (1) PenaltyRule_ID FROM dbo.PenaltyRules
+    DECLARE @ma_noi_quy varchar(25) = (SELECT TOP (1) PenaltyRule_ID FROM dbo.QuyDinhPhat
         WHERE Name=N'Không tuân thủ nội quy' ORDER BY PenaltyRule_ID);
-    UPDATE dbo.Payroll
+    UPDATE dbo.BangLuong
     SET PenaltyRule_ID=@ma_noi_quy,
         PenaltyReason=N'Vi phạm nội quy mức nhắc nhở; áp dụng mức phạt mẫu 100.000đ (tình huống minh họa bổ sung, không lấy từ chấm công).'
     WHERE Payroll_ID='BL004' AND Employee_ID='NV002' AND SalaryMonth=11 AND SalaryYear=2026

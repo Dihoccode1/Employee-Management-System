@@ -198,7 +198,9 @@ public partial class MainForm : Form
                     ServiceFactory.CreateProjectService(connection_string),
                     ServiceFactory.CreateProjectLookupService(connection_string),
                     ServiceFactory.CreateDepartmentService(connection_string),
-                    employee_service)),
+                    employee_service,
+                    ServiceFactory.CreateProjectTaskService(connection_string),
+                    ServiceFactory.CreateProjectDetailService(connection_string))),
             new("Chi tiết dự án (Main–Sub)", "Chi tiết\ndự án", "\uE9F9", Color.FromArgb(116, 206, 238),
                 () => new ProjectDetailForm(
                     ServiceFactory.CreateProjectDetailService(connection_string),

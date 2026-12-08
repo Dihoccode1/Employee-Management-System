@@ -49,13 +49,14 @@ public sealed class AssignmentDAO : IAssignmentDAO
                    a.Notes,
                    t.Name AS TaskName,
                    e.FullName AS EmployeeName,
+                   t.ProjectDetail_ID,
                    p.Project_ID,
                    p.Name AS ProjectName
-            FROM dbo.Assignments a
-            JOIN dbo.ProjectTasks t ON t.Task_ID = a.Task_ID
-            JOIN dbo.ProjectDetails d ON d.ProjectDetail_ID = t.ProjectDetail_ID
-            JOIN dbo.Projects p ON p.Project_ID = d.Project_ID
-            JOIN dbo.Employees e ON e.Employee_ID = a.Employee_ID
+            FROM dbo.PhanCong a
+            JOIN dbo.CongViec t ON t.Task_ID = a.Task_ID
+            JOIN dbo.ChiTietDuAn d ON d.ProjectDetail_ID = t.ProjectDetail_ID
+            JOIN dbo.DuAn p ON p.Project_ID = d.Project_ID
+            JOIN dbo.NhanVien e ON e.Employee_ID = a.Employee_ID
             ORDER BY a.Assignment_ID DESC;
             """;
         using var reader = await command.ExecuteReaderAsync();
@@ -76,6 +77,7 @@ public sealed class AssignmentDAO : IAssignmentDAO
                 Notes = reader.GetString(reader.GetOrdinal("Notes")),
                 TaskName = reader.GetString(reader.GetOrdinal("TaskName")),
                 EmployeeName = reader.GetString(reader.GetOrdinal("EmployeeName")),
+                ProjectDetailId = reader.GetString(reader.GetOrdinal("ProjectDetail_ID")),
                 ProjectId = reader.GetString(reader.GetOrdinal("Project_ID")),
                 ProjectName = reader.GetString(reader.GetOrdinal("ProjectName")),
             });
@@ -90,7 +92,7 @@ public sealed class AssignmentDAO : IAssignmentDAO
         await EnsureContributionScoreColumnAsync(connection);
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO dbo.Assignments
+            INSERT INTO dbo.PhanCong
                 (Task_ID,
                  Employee_ID,
                  AssignedDate,
@@ -132,7 +134,7 @@ public sealed class AssignmentDAO : IAssignmentDAO
         await EnsureContributionScoreColumnAsync(connection);
         using var command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE dbo.Assignments
+            UPDATE dbo.PhanCong
             SET Task_ID = @TaskId,
                 Employee_ID = @EmployeeId,
                 AssignedDate = @AssignedDate,
@@ -163,7 +165,7 @@ public sealed class AssignmentDAO : IAssignmentDAO
         using var connection = _connection_factory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM dbo.Assignments WHERE Assignment_ID = @Id;";
+        command.CommandText = "DELETE FROM dbo.PhanCong WHERE Assignment_ID = @Id;";
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         try
         {
@@ -197,9 +199,9 @@ public sealed class AssignmentDAO : IAssignmentDAO
         // Tự động bổ sung cột DiemDongGop nếu CSDL cũ chưa chạy migration mới.
         using var command = connection.CreateCommand();
         command.CommandText = """
-            IF OBJECT_ID(N'dbo.Assignments', N'U') IS NOT NULL
-               AND COL_LENGTH(N'dbo.Assignments', N'ContributionScore') IS NULL
-                ALTER TABLE dbo.Assignments ADD ContributionScore DECIMAL(5,2) NOT NULL
+            IF OBJECT_ID(N'dbo.PhanCong', N'U') IS NOT NULL
+               AND COL_LENGTH(N'dbo.PhanCong', N'ContributionScore') IS NULL
+                ALTER TABLE dbo.PhanCong ADD ContributionScore DECIMAL(5,2) NOT NULL
                     CONSTRAINT DF_Assignments_ContributionScore DEFAULT (0)
                     CONSTRAINT CK_Assignments_ContributionScore CHECK (ContributionScore BETWEEN 0 AND 100);
             """;

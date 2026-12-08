@@ -5,6 +5,34 @@ namespace DAO;
 
 public sealed class ProjectTaskDAO : IProjectTaskDAO
 {
+    public async Task<string> AddWithNewDetailAsync(string project_id,ProjectTask item)
+    {
+        using var connection=_connection_factory.CreateConnection(); await connection.OpenAsync();
+        using var transaction=connection.BeginTransaction();
+        try
+        {
+            using var detail=new SqlCommand("""
+                INSERT dbo.ChiTietDuAn(Project_ID,CompletionPercentage,Status,Allowance,Bonus)
+                OUTPUT INSERTED.ProjectDetail_ID VALUES(@Project,@Progress,@Status,0,0);
+                """,connection,transaction);
+            detail.Parameters.Add("@Project",SqlDbType.VarChar,25).Value=project_id;
+            SqlParameterHelper.AddDecimal(detail,"@Progress",item.CompletionPercentage,5);
+            detail.Parameters.Add("@Status",SqlDbType.NVarChar,50).Value=item.Status;
+            string detail_id=(string)(await detail.ExecuteScalarAsync())!;
+            using var task=new SqlCommand("""
+                INSERT dbo.CongViec(ProjectDetail_ID,Name,Description,Type,Priority,StartDate,Deadline,
+                    CompletedDate,EstimatedHours,CompletionPercentage,Status,Notes)
+                OUTPUT INSERTED.Task_ID VALUES(@ProjectDetailId,@Name,@Description,@Type,@Priority,@StartDate,
+                    @Deadline,@CompletedDate,@EstimatedHours,@CompletionPercentage,@Status,@Notes);
+                """,connection,transaction);
+            AddParameters(task,item);task.Parameters["@ProjectDetailId"].Value=detail_id;
+            string task_id=(string)(await task.ExecuteScalarAsync())!;
+            await transaction.CommitAsync();item.ProjectDetailId=detail_id;
+            return task_id;
+        }
+        catch(SqlException error) { await transaction.RollbackAsync();throw SqlParameterHelper.CreateWriteException(error); }
+        catch { await transaction.RollbackAsync();throw; }
+    }
     private readonly MyConnection _connection_factory;
 
     public ProjectTaskDAO(MyConnection connection_factory)
@@ -50,9 +78,9 @@ public sealed class ProjectTaskDAO : IProjectTaskDAO
                    t.Notes,
                    p.Project_ID,
                    p.Name AS ProjectName
-            FROM dbo.ProjectTasks t
-            JOIN dbo.ProjectDetails d ON d.ProjectDetail_ID = t.ProjectDetail_ID
-            JOIN dbo.Projects p ON p.Project_ID = d.Project_ID
+            FROM dbo.CongViec t
+            JOIN dbo.ChiTietDuAn d ON d.ProjectDetail_ID = t.ProjectDetail_ID
+            JOIN dbo.DuAn p ON p.Project_ID = d.Project_ID
             ORDER BY t.Task_ID DESC;
             """;
         using var reader = await command.ExecuteReaderAsync();
@@ -86,7 +114,7 @@ public sealed class ProjectTaskDAO : IProjectTaskDAO
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO dbo.ProjectTasks
+            INSERT INTO dbo.CongViec
                 (ProjectDetail_ID,
                  Name,
                  Description,
@@ -131,7 +159,7 @@ public sealed class ProjectTaskDAO : IProjectTaskDAO
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE dbo.ProjectTasks
+            UPDATE dbo.CongViec
             SET ProjectDetail_ID = @ProjectDetailId,
                 Name = @Name,
                 Description = @Description,
@@ -164,7 +192,7 @@ public sealed class ProjectTaskDAO : IProjectTaskDAO
         using var connection = _connection_factory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM dbo.ProjectTasks WHERE Task_ID = @Id;";
+        command.CommandText = "DELETE FROM dbo.CongViec WHERE Task_ID = @Id;";
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         try
         {

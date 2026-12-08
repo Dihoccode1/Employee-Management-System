@@ -42,8 +42,8 @@ public sealed class ProjectDetailDAO : IProjectDetailDAO
                    d.Allowance,
                    d.Bonus,
                    p.Name AS ProjectName
-            FROM dbo.ProjectDetails d
-            JOIN dbo.Projects p ON p.Project_ID = d.Project_ID
+            FROM dbo.ChiTietDuAn d
+            JOIN dbo.DuAn p ON p.Project_ID = d.Project_ID
             ORDER BY d.ProjectDetail_ID DESC;
             """;
         using var reader = await command.ExecuteReaderAsync();
@@ -69,7 +69,7 @@ public sealed class ProjectDetailDAO : IProjectDetailDAO
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO dbo.ProjectDetails
+            INSERT INTO dbo.ChiTietDuAn
                 (Project_ID,
                  CompletionPercentage,
                  Status,
@@ -100,7 +100,7 @@ public sealed class ProjectDetailDAO : IProjectDetailDAO
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE dbo.ProjectDetails
+            UPDATE dbo.ChiTietDuAn
             SET Project_ID = @ProjectId,
                 CompletionPercentage = @CompletionPercentage,
                 Status = @Status,
@@ -126,7 +126,7 @@ public sealed class ProjectDetailDAO : IProjectDetailDAO
         using var connection = _connection_factory.CreateConnection();
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM dbo.ProjectDetails WHERE ProjectDetail_ID = @Id;";
+        command.CommandText = "DELETE FROM dbo.ChiTietDuAn WHERE ProjectDetail_ID = @Id;";
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         try
         {

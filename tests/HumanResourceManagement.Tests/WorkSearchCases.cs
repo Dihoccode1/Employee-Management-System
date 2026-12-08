@@ -11,13 +11,20 @@ internal static class WorkSearchCases
         var service = new ProjectTaskBUS(new FakeProjectTaskDAO());
         var source = new ArrayList
         {
-            new ProjectTask { Id = "CVIEC001", Name = "Thiết kế", ProjectDetailId = "CTDA001", CompletionPercentage = 0, StartDate = new DateTime(2026, 1, 1) },
-            new ProjectTask { Id = "CVIEC002", Name = "Thiết kế API", Type = "Lập trình", Priority = "Cao", Status = "Đang làm", ProjectDetailId = "CTDA002", CompletionPercentage = 50.25m, StartDate = new DateTime(2026, 2, 1) },
-            new ProjectTask { Id = "CVIEC003", Name = "Bàn giao", ProjectDetailId = "CTDA0020", CompletionPercentage = 100, StartDate = new DateTime(2026, 3, 1) },
+            new ProjectTask { Id = "CVIEC001", Name = "Thiết kế", ProjectId = "DA001", ProjectDetailId = "CTDA001", CompletionPercentage = 0, StartDate = new DateTime(2026, 1, 1) },
+            new ProjectTask { Id = "CVIEC002", Name = "Thiết kế API", ProjectId = "DA001", Type = "Lập trình", Priority = "Cao", Status = "Đang làm", ProjectDetailId = "CTDA002", CompletionPercentage = 50.25m, StartDate = new DateTime(2026, 2, 1) },
+            new ProjectTask { Id = "CVIEC003", Name = "Bàn giao", ProjectId = "DA002", ProjectDetailId = "CTDA0020", CompletionPercentage = 100, StartDate = new DateTime(2026, 3, 1) },
             "ignore"
         };
         string[] Ids(ProjectTaskSearchFilter filter) => service.SearchFiltered(source, filter).Select(item => item.Id).ToArray();
         Program.Assert(Ids(new()).Length == 3, "Empty task filters include all typed records.");
+        Program.Assert(Ids(new() { ProjectId = " da001 " }).Length == 2, "Ô mã dự án lấy đủ công việc, bỏ qua khoảng trắng và hoa/thường.");
+        Program.Assert(Ids(new() { ProjectDetailId = "ctda002" }).Single() == "CVIEC002", "Mã chi tiết khớp đúng khóa, không lấy CTDA0020.");
+        Program.Assert(Ids(new() { ProjectId = "DA001", ProjectDetailId = "CTDA002" }).Single() == "CVIEC002", "Hai ô mã công việc ghép bằng AND.");
+        Program.Assert(Ids(new() { ProjectId = "DA002", ProjectDetailId = "CTDA002" }).Length == 0, "Mã dự án và chi tiết khác dự án không trả công việc khi ghép AND.");
+        var project_or_detail = new ProjectTaskSearchFilter { ProjectId = "DA002", ProjectDetailId = "CTDA002", MatchAny = true };
+        Program.Assert(Ids(project_or_detail).SequenceEqual(new[] { "CVIEC002", "CVIEC003" }), "Hai mã tham gia điều kiện OR của tìm kiếm nâng cao.");
+        Program.Assert(Ids(project_or_detail with { ExcludeMatches = true }).Single() == "CVIEC001", "NOT áp dụng đúng với điều kiện hai mã.");
         Program.Assert(Ids(new() { Name = " API ", Type = "LẬP", Priority = "cao", Status = "đang", ProjectDetailId = "CTDA002" }).SequenceEqual(new[] { "CVIEC002" }), "Combine text and exact detail lookup with AND.");
         var either = new ProjectTaskSearchFilter { Id = "CVIEC001", ProgressFrom = 30, ProgressTo = 70, MatchAny = true };
         Program.Assert(Ids(either).SequenceEqual(new[] { "CVIEC001", "CVIEC002" }), "OR retains both progress bounds together.");
@@ -33,13 +40,25 @@ internal static class WorkSearchCases
         var service = new AssignmentBUS(new FakeAssignmentDAO());
         var source = new ArrayList
         {
-            new Assignment { Id = "PC001", EmployeeId = "NV001", TaskId = "CVIEC001", CompletionPercentage = 10, ContributionScore = 10, AssignedDate = new DateTime(2026, 1, 1) },
-            new Assignment { Id = "PC002", EmployeeId = "NV002", TaskId = "CVIEC002", Status = "Đang làm", CompletionPercentage = 50, ContributionScore = 50.25m, AssignedDate = new DateTime(2026, 2, 1) },
-            new Assignment { Id = "PC003", EmployeeId = "NV0010", TaskId = "CVIEC0010", CompletionPercentage = 90, ContributionScore = 90, AssignedDate = new DateTime(2026, 3, 1) }
+            new Assignment { Id = "PC001", ProjectId = "DA001", ProjectDetailId = "CTDA001", EmployeeId = "NV001", TaskId = "CVIEC001", CompletionPercentage = 10, ContributionScore = 10, AssignedDate = new DateTime(2026, 1, 1) },
+            new Assignment { Id = "PC002", ProjectId = "DA001", ProjectDetailId = "CTDA002", EmployeeId = "NV002", TaskId = "CVIEC002", Status = "Đang làm", CompletionPercentage = 50, ContributionScore = 50.25m, AssignedDate = new DateTime(2026, 2, 1) },
+            new Assignment { Id = "PC003", ProjectId = "DA002", ProjectDetailId = "CTDA0020", EmployeeId = "NV0010", TaskId = "CVIEC0010", CompletionPercentage = 90, ContributionScore = 90, AssignedDate = new DateTime(2026, 3, 1) }
         };
         string[] Ids(AssignmentSearchFilter filter) => service.SearchFiltered(source, filter).Select(item => item.Id).ToArray();
         Program.Assert(Ids(new()).Length == 3, "Empty assignment filters return all records.");
+        Program.Assert(Ids(new() { ProjectId = " da001 " }).Length == 2, "Ô mã dự án lấy đúng phân công thuộc dự án.");
+        Program.Assert(Ids(new() { ProjectDetailId = "ctda002" }).Single() == "PC002", "Ô mã chi tiết phân công khớp đúng khóa liên kết.");
+        Program.Assert(Ids(new() { ProjectId = "DA001", ProjectDetailId = "CTDA002" }).Single() == "PC002", "Hai ô mã phân công ghép bằng AND.");
+        Program.Assert(Ids(new() { ProjectId = "DA002", ProjectDetailId = "CTDA002" }).Length == 0, "Không lẫn phân công của dự án khác khi ghép AND.");
+        var project_or_detail = new AssignmentSearchFilter { ProjectId = "DA002", ProjectDetailId = "CTDA002", MatchAny = true };
+        Program.Assert(Ids(project_or_detail).SequenceEqual(new[] { "PC002", "PC003" }), "Hai mã phân công hoạt động với OR.");
+        Program.Assert(Ids(project_or_detail with { ExcludeMatches = true }).Single() == "PC001", "Hai mã phân công hoạt động với NOT.");
         Program.Assert(Ids(new() { EmployeeId = "NV001", TaskId = "CVIEC001" }).SequenceEqual(new[] { "PC001" }), "Employee/task lookups match whole foreign keys.");
+        Program.Assert(Ids(new() { TaskId = " cviec001 " }).Single() == "PC001", "Ô mã công việc nhận mã nhập trực tiếp, bỏ qua hoa/thường và khoảng trắng, không lấy CVIEC0010.");
+        Program.Assert(Ids(new() { ProjectId = "da001", ProjectDetailId = "ctda001", TaskId = "cviec001" }).Single() == "PC001",
+            "Kết hợp đủ mã dự án, mã chi tiết và mã công việc theo AND.");
+        Program.Assert(Ids(new() { ProjectId = "DA001", ProjectDetailId = "CTDA001", TaskId = "CVIEC0010" }).Length == 0,
+            "Ba mã không cùng quan hệ không trả phân công của dự án khác.");
         var either = new AssignmentSearchFilter { Id = "PC001", ScoreFrom = 40, ScoreTo = 60, MatchAny = true };
         Program.Assert(Ids(either).SequenceEqual(new[] { "PC001", "PC002" }), "OR keeps score bounds together.");
         Program.Assert(Ids(either with { ExcludeMatches = true }).SequenceEqual(new[] { "PC003" }), "Assignment NOT excludes the complete matching set.");

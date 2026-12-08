@@ -3,6 +3,7 @@ namespace DAO;
 // Chỉ giữ thông tin dùng để giải thích phép tính; không sao chép dữ liệu liên hệ cá nhân.
 public sealed class PayrollEmployeeProfile
 {
+    public bool IsActive { get; init; } = true;
     public string EmployeeId { get; init; } = "";
     public string EmployeeName { get; init; } = "";
     public DateTime HireDate { get; init; }
@@ -27,6 +28,7 @@ public sealed class SalaryComponentExplanation
     public string Title { get; init; } = "";
     public string Explanation { get; set; } = "";
     public string SourceNote { get; set; } = "";
+    public string PeriodNotice { get; set; } = "";
     public string Unit { get; init; } = "đ";
     public decimal SavedAmount { get; init; }
     public decimal? SourceTotal { get; set; }

@@ -26,9 +26,9 @@ public sealed class ProjectStatisticsDAO(MyConnection connection_factory)
                    p.Status,
                    d.Name AS DepartmentName,
                    e.FullName AS ManagerName
-            FROM dbo.Projects p
-            JOIN dbo.Departments d ON d.Department_ID = p.Department_ID
-            JOIN dbo.Employees e ON e.Employee_ID = p.Manager_ID
+            FROM dbo.DuAn p
+            JOIN dbo.PhongBan d ON d.Department_ID = p.Department_ID
+            JOIN dbo.NhanVien e ON e.Employee_ID = p.Manager_ID
             ORDER BY p.StartDate ASC, p.Project_ID ASC;
             """;
 
@@ -70,10 +70,10 @@ public sealed class ProjectStatisticsDAO(MyConnection connection_factory)
                    e.FullName AS ManagerName,
                    pd.Allowance,
                    pd.Bonus
-            FROM dbo.ProjectDetails pd
-            JOIN dbo.Projects p ON p.Project_ID = pd.Project_ID
-            JOIN dbo.Departments d ON d.Department_ID = p.Department_ID
-            JOIN dbo.Employees e ON e.Employee_ID = p.Manager_ID
+            FROM dbo.ChiTietDuAn pd
+            JOIN dbo.DuAn p ON p.Project_ID = pd.Project_ID
+            JOIN dbo.PhongBan d ON d.Department_ID = p.Department_ID
+            JOIN dbo.NhanVien e ON e.Employee_ID = p.Manager_ID
             ORDER BY p.Project_ID ASC, pd.ProjectDetail_ID ASC;
             """;
 

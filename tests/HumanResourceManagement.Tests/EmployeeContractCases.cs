@@ -29,10 +29,10 @@ internal static class EmployeeContractCases
         foreach (var employee in batch)
             await VerifyContractsAsync(connection_string, employee.Id, employee.HireDate, employee.CurrentBaseSalary);
 
-        long employee_count = await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.Employees;");
-        long contract_count = await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.Contracts;");
+        long employee_count = await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.NhanVien;");
+        long contract_count = await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.HopDong;");
         await ExecuteAsync(connection_string,
-            "ALTER TABLE dbo.Contracts ADD CONSTRAINT CK_KiemThu_LoiTaoHopDong CHECK (BaseSalary<>9876543.21);");
+            "ALTER TABLE dbo.HopDong ADD CONSTRAINT CK_KiemThu_LoiTaoHopDong CHECK (BaseSalary<>9876543.21);");
         try
         {
             var first_error = CreateEmployee("Lỗi hợp đồng", 9876543.21m);
@@ -40,20 +40,20 @@ internal static class EmployeeContractCases
             Employee[] invalid_batch = [CreateEmployee("Đầu lô hợp lệ"), CreateEmployee("Cuối lô lỗi", 9876543.21m)];
             await Program.Reject<InvalidOperationException>(() => emp.AddBatchAsync(invalid_batch));
             Program.Assert(first_error.Id == "" && invalid_batch.All(employee => employee.Id == "")
-                && await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.Employees;") == employee_count
-                && await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.Contracts;") == contract_count,
+                && await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.NhanVien;") == employee_count
+                && await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.HopDong;") == contract_count,
                 "Tạo hợp đồng lỗi rollback cả nhân viên/hợp đồng trong thao tác đơn và toàn bộ lô.");
         }
         finally
         {
-            await ExecuteAsync(connection_string, "ALTER TABLE dbo.Contracts DROP CONSTRAINT CK_KiemThu_LoiTaoHopDong;");
+            await ExecuteAsync(connection_string, "ALTER TABLE dbo.HopDong DROP CONSTRAINT CK_KiemThu_LoiTaoHopDong;");
         }
 
         await Program.Reject<InvalidOperationException>(() => emp.DeleteAsync(item.Id));
         await DeleteAsync(connection_string, item.Id);
         long missing_count = await CountAsync(connection_string,
-            "SELECT COUNT_BIG(*) FROM dbo.Employees e WHERE NOT EXISTS(SELECT 1 FROM dbo.Contracts c WHERE c.Employee_ID=e.Employee_ID);");
-        long before_backfill = await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.Contracts;");
+            "SELECT COUNT_BIG(*) FROM dbo.NhanVien e WHERE NOT EXISTS(SELECT 1 FROM dbo.HopDong c WHERE c.Employee_ID=e.Employee_ID);");
+        long before_backfill = await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.HopDong;");
         string script = await File.ReadAllTextAsync(Path.Combine(origin, "database", "13_EmployeeContractBackfill.sql"));
         string database_name = new SqlConnectionStringBuilder(connection_string).InitialCatalog;
         script = script.Replace("HumanResourceManagement", database_name);
@@ -61,7 +61,7 @@ internal static class EmployeeContractCases
         {
             foreach (string command in Regex.Split(script, @"^\s*GO\s*$", RegexOptions.Multiline | RegexOptions.IgnoreCase))
                 if (!string.IsNullOrWhiteSpace(command)) await ExecuteAsync(connection_string, command);
-            Program.Assert(await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.Contracts;") == before_backfill + missing_count,
+            Program.Assert(await CountAsync(connection_string, "SELECT COUNT_BIG(*) FROM dbo.HopDong;") == before_backfill + missing_count,
                 "Script bổ sung đủ hợp đồng còn thiếu, chạy lại không sinh trùng.");
         }
         await VerifyContractsAsync(connection_string, item.Id, item.HireDate, 9000000);
@@ -78,7 +78,7 @@ internal static class EmployeeContractCases
         using var connection = new SqlConnection(connection_string);
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Contract_ID,StartDate,EndDate,BaseSalary,ContractType,Status FROM dbo.Contracts WHERE Employee_ID=@Id;";
+        command.CommandText = "SELECT Contract_ID,StartDate,EndDate,BaseSalary,ContractType,Status FROM dbo.HopDong WHERE Employee_ID=@Id;";
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         using var doc = await command.ExecuteReaderAsync();
         Program.Assert(await doc.ReadAsync() && doc.GetString(0).StartsWith("HD") && doc.GetDateTime(1) == date.Date
@@ -93,7 +93,7 @@ internal static class EmployeeContractCases
         using var connection = new SqlConnection(connection_string);
         await connection.OpenAsync();
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE dbo.Contracts WHERE Employee_ID=@Id;";
+        command.CommandText = "DELETE dbo.HopDong WHERE Employee_ID=@Id;";
         var args = command.Parameters.Add("@Id", SqlDbType.VarChar, 25);
         foreach (string id in codes)
         {

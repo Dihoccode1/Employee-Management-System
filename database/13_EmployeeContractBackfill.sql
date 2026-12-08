@@ -10,19 +10,19 @@ DECLARE @HopDongMoi TABLE (MaHopDong varchar(25), EmployeeId varchar(25));
 BEGIN TRY
     BEGIN TRANSACTION;
 
-    INSERT dbo.Contracts (Employee_ID, StartDate, EndDate, BaseSalary, ContractType, Status)
+    INSERT dbo.HopDong (Employee_ID, StartDate, EndDate, BaseSalary, ContractType, Status)
     OUTPUT INSERTED.Contract_ID, INSERTED.Employee_ID INTO @HopDongMoi
     SELECT e.Employee_ID, e.HireDate, NULL, e.CurrentBaseSalary,
         N'Không xác định thời hạn',
         CASE WHEN e.IsActive=1 THEN N'Còn hiệu lực' ELSE N'Đã chấm dứt' END
-    FROM dbo.Employees AS e WITH (UPDLOCK, HOLDLOCK)
+    FROM dbo.NhanVien AS e WITH (UPDLOCK, HOLDLOCK)
     WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.Contracts AS c WITH (UPDLOCK, HOLDLOCK)
+        SELECT 1 FROM dbo.HopDong AS c WITH (UPDLOCK, HOLDLOCK)
         WHERE c.Employee_ID=e.Employee_ID
     );
 
-    IF EXISTS (SELECT 1 FROM dbo.Employees AS e
-        WHERE NOT EXISTS (SELECT 1 FROM dbo.Contracts AS c WHERE c.Employee_ID=e.Employee_ID))
+    IF EXISTS (SELECT 1 FROM dbo.NhanVien AS e
+        WHERE NOT EXISTS (SELECT 1 FROM dbo.HopDong AS c WHERE c.Employee_ID=e.Employee_ID))
         THROW 51010, N'Vẫn còn nhân viên chưa có hợp đồng.', 1;
 
     COMMIT TRANSACTION;
@@ -34,10 +34,10 @@ END CATCH;
 
 SELECT h.MaHopDong, h.EmployeeId, c.StartDate AS StartDate,
     c.BaseSalary AS BaseSalary, c.ContractType AS LoaiHopDong, c.Status AS Status
-FROM @HopDongMoi AS h JOIN dbo.Contracts AS c ON c.Contract_ID=h.MaHopDong;
+FROM @HopDongMoi AS h JOIN dbo.HopDong AS c ON c.Contract_ID=h.MaHopDong;
 
-SELECT (SELECT COUNT_BIG(*) FROM dbo.Employees) AS Employee,
-    (SELECT COUNT_BIG(*) FROM dbo.Contracts) AS HopDong,
-    (SELECT COUNT_BIG(*) FROM dbo.Employees AS e
-        WHERE NOT EXISTS (SELECT 1 FROM dbo.Contracts AS c WHERE c.Employee_ID=e.Employee_ID)) AS NhanVienThieuHopDong;
+SELECT (SELECT COUNT_BIG(*) FROM dbo.NhanVien) AS Employee,
+    (SELECT COUNT_BIG(*) FROM dbo.HopDong) AS HopDong,
+    (SELECT COUNT_BIG(*) FROM dbo.NhanVien AS e
+        WHERE NOT EXISTS (SELECT 1 FROM dbo.HopDong AS c WHERE c.Employee_ID=e.Employee_ID)) AS NhanVienThieuHopDong;
 GO

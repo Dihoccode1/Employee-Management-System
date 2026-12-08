@@ -23,7 +23,8 @@ public sealed class PayrollDetailsExportBUS
     {
         Check(path, report);
         var payroll_record = report.Payroll;
-        var overview = new List<ExcelRow>
+        var annual=report.AnnualSummary;
+        var overview = annual is null ? new List<ExcelRow>
         {
             new(["BẢNG LƯƠNG CHI TIẾT"], 4, true), new([]),
             new(["Nhân viên", payroll_record.EmployeeName]), new(["Mã nhân viên", payroll_record.EmployeeId]),
@@ -32,6 +33,12 @@ public sealed class PayrollDetailsExportBUS
             new(["Lương cơ bản (đ)", payroll_record.BaseSalary]), new(["Trạng thái", payroll_record.Status]),
             new([report.SourceNote], 5, true), new([]),
             new(["KHOẢN LƯƠNG", "NỘI DUNG / LÝ DO", "SỐ TIỀN (đ)"], 1)
+        } : new List<ExcelRow>
+        {
+            new(["BẢNG LƯƠNG "+annual.PeriodLabel.ToUpperInvariant()],4,true),new([]),
+            new(["Nhân viên",annual.EmployeeName]),new(["Mã nhân viên",annual.EmployeeId]),
+            new(["Kỳ lương",annual.PeriodLabel]),new(["Số tháng đã có lương",annual.MonthCount]),new(["Tổng ngày công",annual.WorkDays]),
+            new([report.SourceNote],5,true),new([]),new([$"KHOẢN LƯƠNG {annual.PeriodUnit.ToUpperInvariant()}","NỘI DUNG","SỐ TIỀN (đ)"],1)
         };
         foreach (var component in report.Components)
         {
@@ -42,7 +49,7 @@ public sealed class PayrollDetailsExportBUS
             overview.Add(new([]));
         }
 
-        var source = new List<ExcelRow> { new(["CHỨNG TỪ NGUỒN BẢNG LƯƠNG " + payroll_record.Id], 4, true) };
+        var source = new List<ExcelRow> { new([annual is null?"CHỨNG TỪ NGUỒN BẢNG LƯƠNG " + payroll_record.Id:"BẢNG LƯƠNG CÁC THÁNG "+annual.PeriodLabel.ToUpperInvariant()], 4, true) };
         foreach (var component in report.Sources)
         {
             source.Add(new([]));
@@ -53,7 +60,8 @@ public sealed class PayrollDetailsExportBUS
             source.Add(new([component.SourceNote], 5, true));
             source.Add(new(component.Columns.Cast<object?>().ToArray(), 1));
             foreach (var row in component.Rows) source.Add(new(row));
-            if (component.Rows.Count == 0) source.Add(new(["Không có chứng từ nguồn phù hợp trong kỳ."], 0, true));
+            if (component.PeriodNotice.Length > 0) source.Add(new([component.PeriodNotice], 0, true));
+            else if (component.Rows.Count == 0) source.Add(new(["Chưa có chi tiết nguồn trong kỳ lương đang xem."], 0, true));
         }
 
         using var memory = new MemoryStream();

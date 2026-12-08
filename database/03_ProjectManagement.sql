@@ -4,9 +4,9 @@ SET XACT_ABORT ON;
 BEGIN TRANSACTION;
 
 -- Mã tự tăng. Các quan hệ chỉ đi từ bảng con đến bảng cha.
-IF OBJECT_ID(N'dbo.Projects', N'U') IS NULL
+IF OBJECT_ID(N'dbo.DuAn', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.Projects (
+    CREATE TABLE dbo.DuAn (
         Id INT IDENTITY PRIMARY KEY,
         Name NVARCHAR(200) NOT NULL CHECK (LEN(LTRIM(RTRIM(Name))) > 0),
         StartDate DATE NOT NULL,
@@ -14,34 +14,34 @@ BEGIN
         Deadline DATE NOT NULL,
         Description NVARCHAR(2000) NOT NULL,
         Budget DECIMAL(18,2) NOT NULL CHECK (Budget >= 0),
-        DepartmentId INT NOT NULL REFERENCES dbo.Departments(Id),
-        ManagerId INT NOT NULL REFERENCES dbo.Employees(Id),
+        DepartmentId INT NOT NULL REFERENCES dbo.PhongBan(Id),
+        ManagerId INT NOT NULL REFERENCES dbo.NhanVien(Id),
         Status NVARCHAR(50) NOT NULL CHECK (LEN(LTRIM(RTRIM(Status))) > 0),
         CHECK (Deadline >= StartDate),
         CHECK (EndDate IS NULL OR EndDate >= StartDate)
     );
-    CREATE INDEX IX_Projects_DepartmentId ON dbo.Projects(DepartmentId);
-    CREATE INDEX IX_Projects_ManagerId ON dbo.Projects(ManagerId);
+    CREATE INDEX IX_Projects_DepartmentId ON dbo.DuAn(DepartmentId);
+    CREATE INDEX IX_Projects_ManagerId ON dbo.DuAn(ManagerId);
 END;
 
-IF OBJECT_ID(N'dbo.ProjectDetails', N'U') IS NULL
+IF OBJECT_ID(N'dbo.ChiTietDuAn', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.ProjectDetails (
+    CREATE TABLE dbo.ChiTietDuAn (
         Id INT IDENTITY PRIMARY KEY,
-        ProjectId INT NOT NULL REFERENCES dbo.Projects(Id),
+        ProjectId INT NOT NULL REFERENCES dbo.DuAn(Id),
         CompletionPercentage DECIMAL(5,2) NOT NULL CHECK (CompletionPercentage BETWEEN 0 AND 100),
         Status NVARCHAR(50) NOT NULL CHECK (LEN(LTRIM(RTRIM(Status))) > 0),
         Allowance DECIMAL(18,2) NOT NULL CHECK (Allowance >= 0),
         Bonus DECIMAL(18,2) NOT NULL CHECK (Bonus >= 0)
     );
-    CREATE INDEX IX_ProjectDetails_ProjectId ON dbo.ProjectDetails(ProjectId);
+    CREATE INDEX IX_ProjectDetails_ProjectId ON dbo.ChiTietDuAn(ProjectId);
 END;
 
-IF OBJECT_ID(N'dbo.ProjectTasks', N'U') IS NULL
+IF OBJECT_ID(N'dbo.CongViec', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.ProjectTasks (
+    CREATE TABLE dbo.CongViec (
         Id INT IDENTITY PRIMARY KEY,
-        ProjectDetailId INT NOT NULL REFERENCES dbo.ProjectDetails(Id),
+        ProjectDetailId INT NOT NULL REFERENCES dbo.ChiTietDuAn(Id),
         Name NVARCHAR(200) NOT NULL CHECK (LEN(LTRIM(RTRIM(Name))) > 0),
         Description NVARCHAR(2000) NOT NULL,
         Type NVARCHAR(100) NOT NULL,
@@ -56,15 +56,15 @@ BEGIN
         CHECK (Deadline >= StartDate),
         CHECK (CompletedDate IS NULL OR CompletedDate >= StartDate)
     );
-    CREATE INDEX IX_ProjectTasks_ProjectDetailId ON dbo.ProjectTasks(ProjectDetailId);
+    CREATE INDEX IX_ProjectTasks_ProjectDetailId ON dbo.CongViec(ProjectDetailId);
 END;
 
-IF OBJECT_ID(N'dbo.Assignments', N'U') IS NULL
+IF OBJECT_ID(N'dbo.PhanCong', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.Assignments (
+    CREATE TABLE dbo.PhanCong (
         Id INT IDENTITY PRIMARY KEY,
-        TaskId INT NOT NULL REFERENCES dbo.ProjectTasks(Id),
-        EmployeeId INT NOT NULL REFERENCES dbo.Employees(Id),
+        TaskId INT NOT NULL REFERENCES dbo.CongViec(Id),
+        EmployeeId INT NOT NULL REFERENCES dbo.NhanVien(Id),
         AssignedDate DATE NOT NULL,
         StartDate DATE NOT NULL,
         Deadline DATE NOT NULL,
@@ -76,14 +76,14 @@ BEGIN
         CHECK (Deadline >= StartDate),
         CHECK (CompletedDate IS NULL OR CompletedDate >= StartDate)
     );
-    CREATE INDEX IX_Assignments_TaskId ON dbo.Assignments(TaskId);
-    CREATE INDEX IX_Assignments_EmployeeId ON dbo.Assignments(EmployeeId);
+    CREATE INDEX IX_Assignments_TaskId ON dbo.PhanCong(TaskId);
+    CREATE INDEX IX_Assignments_EmployeeId ON dbo.PhanCong(EmployeeId);
 END;
 
 -- Không dùng ON DELETE CASCADE: còn dữ liệu con thì SQL Server chặn xóa.
 -- Tiến độ, trạng thái, phụ cấp, thưởng và điểm đánh giá đóng góp do người dùng nhập; không tự cập nhật bảng lương.
-IF OBJECT_ID(N'dbo.Assignments', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.Assignments', N'ContributionScore') IS NULL
-    ALTER TABLE dbo.Assignments ADD ContributionScore DECIMAL(5,2) NOT NULL
+IF OBJECT_ID(N'dbo.PhanCong', N'U') IS NOT NULL AND COL_LENGTH(N'dbo.PhanCong', N'ContributionScore') IS NULL
+    ALTER TABLE dbo.PhanCong ADD ContributionScore DECIMAL(5,2) NOT NULL
         CONSTRAINT DF_Assignments_ContributionScore DEFAULT (0)
         CONSTRAINT CK_Assignments_ContributionScore CHECK (ContributionScore BETWEEN 0 AND 100);
 COMMIT TRANSACTION;

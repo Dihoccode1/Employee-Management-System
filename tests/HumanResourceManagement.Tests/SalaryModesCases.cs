@@ -21,32 +21,32 @@ internal static class SalaryModesCases
                 "Sửa danh sách kết quả không làm mất bản ghi trong danh sách gốc.");
         }
 
-        var payroll = ServiceFactory.CreatePayrollService("");
-        payroll.Items.AddRange(new[]
+        BangLuongBUS payroll = ServiceFactory.CreatePayrollService("");
+        payroll.DanhSach.AddRange(new[]
         {
             new Payroll { Id = "BL001", EmployeeName = "Nguyễn Văn Hải" },
             new Payroll { Id = "BL002", EmployeeName = "Trần Mai" },
             new Payroll { Id = "BL003", EmployeeName = "Lê Quốc Hải" }
         });
-        Check(payroll.Items, payroll.Search);
+        Check(payroll.DanhSach, payroll.TimKiem);
 
-        var allowance_item = ServiceFactory.CreateEmployeeSeniorityAllowanceService("");
-        allowance_item.Items.AddRange(new[]
+        PhuCapNhanVienBUS allowance_item = ServiceFactory.CreateEmployeeSeniorityAllowanceService("");
+        allowance_item.DanhSach.AddRange(new[]
         {
             new EmployeeAllowance { Id = "PCNV001", EmployeeName = "Nguyễn Văn Hải" },
             new EmployeeAllowance { Id = "PCNV002", EmployeeName = "Trần Mai" },
             new EmployeeAllowance { Id = "PCNV003", EmployeeName = "Lê Quốc Hải" }
         });
-        Check(allowance_item.Items, allowance_item.Search);
+        Check(allowance_item.DanhSach, allowance_item.TimKiem);
 
-        var reward = ServiceFactory.CreateEmployeeRewardService("");
-        reward.Items.AddRange(new[]
+        KhenThuongNhanVienBUS reward = ServiceFactory.CreateEmployeeRewardService("");
+        reward.DanhSach.AddRange(new[]
         {
             new EmployeeReward { Id = "KT001", EmployeeName = "Nguyễn Văn Hải" },
             new EmployeeReward { Id = "KT002", EmployeeName = "Trần Mai" },
             new EmployeeReward { Id = "KT003", EmployeeName = "Lê Quốc Hải" }
         });
-        Check(reward.Items, reward.Search);
+        Check(reward.DanhSach, reward.TimKiem);
         return Task.CompletedTask;
     }
 

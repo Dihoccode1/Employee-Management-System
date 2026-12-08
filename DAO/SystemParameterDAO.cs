@@ -8,7 +8,7 @@ using Microsoft.Data.SqlClient;
 
 namespace DAO;
 
-/// <summary>Truy xuất bảng tham số nghiệp vụ dbo.SystemParameters qua MyConnection và SqlParameter.</summary>
+/// <summary>Truy xuất bảng tham số nghiệp vụ dbo.ThamSoHeThong qua MyConnection và SqlParameter.</summary>
 public sealed class SystemParameterDAO(MyConnection connection_factory) : ISystemParameterDAO
 {
     private static readonly ConcurrentDictionary<string, bool> _initialized_connections = new(StringComparer.Ordinal);
@@ -23,7 +23,7 @@ public sealed class SystemParameterDAO(MyConnection connection_factory) : ISyste
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description, UpdatedAt
-            FROM dbo.SystemParameters
+            FROM dbo.ThamSoHeThong
             ORDER BY Parameter_ID ASC;
             """;
 
@@ -43,7 +43,7 @@ public sealed class SystemParameterDAO(MyConnection connection_factory) : ISyste
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description, UpdatedAt
-            FROM dbo.SystemParameters
+            FROM dbo.ThamSoHeThong
             WHERE Parameter_ID = @Code;
             """;
         command.Parameters.Add("@Code", SqlDbType.VarChar, 50).Value = id;
@@ -62,7 +62,7 @@ public sealed class SystemParameterDAO(MyConnection connection_factory) : ISyste
         await EnsureTableAsync(connection, cancellation_token);
 
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(1) FROM dbo.SystemParameters WHERE Parameter_ID = @Code;";
+        command.CommandText = "SELECT COUNT(1) FROM dbo.ThamSoHeThong WHERE Parameter_ID = @Code;";
         command.Parameters.Add("@Code", SqlDbType.VarChar, 50).Value = id;
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellation_token)) > 0;
     }
@@ -75,7 +75,7 @@ public sealed class SystemParameterDAO(MyConnection connection_factory) : ISyste
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO dbo.SystemParameters (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description, UpdatedAt)
+            INSERT INTO dbo.ThamSoHeThong (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description, UpdatedAt)
             VALUES (@Code, @Name, @Value, @ValueType, @MinValue, @MaxValue, @Description, SYSUTCDATETIME());
             """;
         AddParameters(command, item);
@@ -98,7 +98,7 @@ public sealed class SystemParameterDAO(MyConnection connection_factory) : ISyste
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE dbo.SystemParameters
+            UPDATE dbo.ThamSoHeThong
             SET Name = @Name,
                 Value = @Value,
                 ValueType = @ValueType,
@@ -128,7 +128,7 @@ public sealed class SystemParameterDAO(MyConnection connection_factory) : ISyste
         await EnsureTableAsync(connection, cancellation_token);
 
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE FROM dbo.SystemParameters WHERE Parameter_ID = @Code;";
+        command.CommandText = "DELETE FROM dbo.ThamSoHeThong WHERE Parameter_ID = @Code;";
         command.Parameters.Add("@Code", SqlDbType.VarChar, 50).Value = id;
 
         if (await command.ExecuteNonQueryAsync(cancellation_token) == 0)
@@ -166,9 +166,9 @@ public sealed class SystemParameterDAO(MyConnection connection_factory) : ISyste
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            IF OBJECT_ID(N'dbo.SystemParameters', N'U') IS NULL
+            IF OBJECT_ID(N'dbo.ThamSoHeThong', N'U') IS NULL
             BEGIN
-                CREATE TABLE dbo.SystemParameters (
+                CREATE TABLE dbo.ThamSoHeThong (
                     Parameter_ID VARCHAR(50) NOT NULL PRIMARY KEY,
                     Name NVARCHAR(150) NOT NULL,
                     Value NVARCHAR(200) NOT NULL,
@@ -180,20 +180,20 @@ public sealed class SystemParameterDAO(MyConnection connection_factory) : ISyste
                 );
             END;
 
-            IF NOT EXISTS (SELECT 1 FROM dbo.SystemParameters WHERE Parameter_ID = 'STANDARD_WORK_DAYS')
-                INSERT INTO dbo.SystemParameters (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description)
+            IF NOT EXISTS (SELECT 1 FROM dbo.ThamSoHeThong WHERE Parameter_ID = 'STANDARD_WORK_DAYS')
+                INSERT INTO dbo.ThamSoHeThong (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description)
                 VALUES ('STANDARD_WORK_DAYS', N'Số ngày công chuẩn trong tháng', '26', 'INT', 1, 31, N'Số ngày công chuẩn dùng tính chấm công và lương tháng');
-            IF NOT EXISTS (SELECT 1 FROM dbo.SystemParameters WHERE Parameter_ID = 'STANDARD_WORK_HOURS')
-                INSERT INTO dbo.SystemParameters (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description)
+            IF NOT EXISTS (SELECT 1 FROM dbo.ThamSoHeThong WHERE Parameter_ID = 'STANDARD_WORK_HOURS')
+                INSERT INTO dbo.ThamSoHeThong (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description)
                 VALUES ('STANDARD_WORK_HOURS', N'Số giờ làm việc chuẩn mỗi ngày', '8', 'DECIMAL', 1, 24, N'Số giờ làm việc tiêu chuẩn trong một ngày');
-            IF NOT EXISTS (SELECT 1 FROM dbo.SystemParameters WHERE Parameter_ID = 'MIN_BASE_SALARY')
-                INSERT INTO dbo.SystemParameters (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description)
+            IF NOT EXISTS (SELECT 1 FROM dbo.ThamSoHeThong WHERE Parameter_ID = 'MIN_BASE_SALARY')
+                INSERT INTO dbo.ThamSoHeThong (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description)
                 VALUES ('MIN_BASE_SALARY', N'Lương cơ bản tối thiểu', '4960000', 'DECIMAL', 0, 1000000000, N'Mức lương cơ bản tối thiểu áp dụng khi lập hồ sơ nhân viên và hợp đồng');
-            IF NOT EXISTS (SELECT 1 FROM dbo.SystemParameters WHERE Parameter_ID = 'MAX_OVERTIME_HOURS_MONTH')
-                INSERT INTO dbo.SystemParameters (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description)
+            IF NOT EXISTS (SELECT 1 FROM dbo.ThamSoHeThong WHERE Parameter_ID = 'MAX_OVERTIME_HOURS_MONTH')
+                INSERT INTO dbo.ThamSoHeThong (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description)
                 VALUES ('MAX_OVERTIME_HOURS_MONTH', N'Số giờ tăng ca tối đa/tháng', '40', 'DECIMAL', 0, 200, N'Giới hạn giờ làm thêm hợp lệ trong một tháng');
-            IF NOT EXISTS (SELECT 1 FROM dbo.SystemParameters WHERE Parameter_ID = 'LATE_THRESHOLD_MINUTES')
-                INSERT INTO dbo.SystemParameters (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description)
+            IF NOT EXISTS (SELECT 1 FROM dbo.ThamSoHeThong WHERE Parameter_ID = 'LATE_THRESHOLD_MINUTES')
+                INSERT INTO dbo.ThamSoHeThong (Parameter_ID, Name, Value, ValueType, MinValue, MaxValue, Description)
                 VALUES ('LATE_THRESHOLD_MINUTES', N'Số phút trễ cho phép', '15', 'INT', 0, 120, N'Số phút đi trễ tối đa trước khi ghi nhận đi muộn');
             """;
         await command.ExecuteNonQueryAsync(cancellation_token);

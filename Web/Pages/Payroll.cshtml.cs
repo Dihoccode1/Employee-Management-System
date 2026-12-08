@@ -5,306 +5,319 @@ using BUS;
 using DAO;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.Extensions.Caching.Memory;
 using Web.Configuration;
 using Web.Models;
 
 namespace Web.Pages;
 
-// Lớp giao diện Web: nhận GET/POST rồi gọi BUS; không viết SQL hoặc công thức lương ở đây.
-public sealed class PayrollModel(
-    PayrollBUS payroll_service,
-    DatabaseSettings database,
-    ILogger<PayrollModel> logger) : PageModel
+public sealed class PayrollModel(BangLuongBUS payroll_service,DatabaseSettings database,
+    IMemoryCache cache,ILogger<PayrollModel> logger) : PageModel
 {
-    private static readonly CultureInfo display_culture = CultureInfo.GetCultureInfo("vi-VN");
-
-    // Razor tự liên kết các ô ten="du_lieu_nhap.…" khi người dùng gửi màn hình POST.
-    [BindProperty]
-    public PayrollFormInput input { get; set; } = new();
-
-    // Bộ lọc và mã lựa chọn được giữ trên URL để chọn dòng và tải lại trang.
-    [BindProperty(SupportsGet = true)]
-    public PayrollPageFilter filter { get; set; } = new();
-
-    [BindProperty(SupportsGet = true)]
-    public string? selected_id { get; set; }
-
-    [BindProperty(SupportsGet = true)]
-    public bool show_search { get; set; }
-
-    // Bốn chế độ giao diện giống ung_dung; thay đổi bằng GET, không thay đổi dữ liệu SQL.
-    [BindProperty(SupportsGet = true)]
-    public string? mode { get; set; } = "add";
-
-    // Tìm nhanh độc lập với các điều kiện nâng cao, giống ô Tìm nhanh trong WinForms.
-    [BindProperty(SupportsGet = true), StringLength(200, ErrorMessage = "Từ khóa tối đa 200 ký tự.")]
-    public string? quick_search { get; set; }
-
-    public List<Payroll> payrolls { get; private set; } = [];
-    public List<MonthlyAttendance> monthly_attendance_records { get; private set; } = [];
-    public List<PenaltyRule> penalty_rules { get; private set; } = [];
-    public Payroll? selected_record { get; private set; }
-    public Payroll? result { get; private set; }
+    [BindProperty(SupportsGet=true)] public string? mode { get; set; }="add";
+    [BindProperty(SupportsGet=true)] public string? period_type { get; set; }="month";
+    [BindProperty(SupportsGet=true),Range(1,12)] public int month { get; set; }=DateTime.Today.Month;
+    [BindProperty(SupportsGet=true),Range(1753,9999)] public int year { get; set; }=DateTime.Today.Year;
+    [BindProperty(SupportsGet=true),Range(1,4)] public int quarter { get; set; }=(DateTime.Today.Month-1)/3+1;
+    [BindProperty(SupportsGet=true),StringLength(200)] public string? quick_search { get; set; }
+    [BindProperty(SupportsGet=true),StringLength(25)] public string? selected_employee_id { get; set; }
+    [BindProperty(SupportsGet=true),StringLength(25)] public string? selected_id { get; set; }
+    [BindProperty(SupportsGet=true),StringLength(25)] public string? employee_id { get; set; }
+    [BindProperty(SupportsGet=true)] public bool details { get; set; }
+    [BindProperty(SupportsGet=true),Range(1,int.MaxValue)] public int page_index { get; set; }=1;
+    [BindProperty(SupportsGet=true),StringLength(32)] public string? draft_id { get; set; }
+    [BindProperty(Name="filter",SupportsGet=true)] public PayrollPageFilter filter { get; set; }=new();
+    [BindProperty] public PayrollEditInput? edit_input { get; set; }
+    public CompanyPayrollReport? report { get; private set; }
+    public List<CompanyPayrollRow> rows { get; private set; }=[];
+    public List<LookupItem> employees { get; private set; }=[];
+    public List<string> payment_statuses { get; private set; }=[];
+    public List<PenaltyRule> penalty_rules { get; private set; }=[];
+    public CompanyPayrollRow? selected_row { get; private set; }
     public bool data_loaded { get; private set; }
     public bool confirm_delete { get; private set; }
     public int total_count { get; private set; }
-    public string? message { get; private set; }
-    public string next_id { get; private set; } = string.Empty;
-    public string id => mode == "add" ? next_id : selected_record?.Id ?? string.Empty;
-    public bool search_mode => mode == "search";
-    public bool can_edit => data_loaded && (mode == "add" || mode == "edit" && selected_record is not null);
-    public bool can_save => can_edit && monthly_attendance_records.Count > 0;
-    public string save_button_label => mode switch
-    {
-        "edit" => "Lưu thay đổi",
-        "delete" => "Xác nhận xóa",
-        _ => "Lưu bảng lương mới"
-    };
-    public string record_label => mode switch
-    {
-        "edit" => selected_record is null ? "Sửa: chọn bảng lương trong bảng bên dưới" : $"Sửa bảng lương [{selected_record.Id}]",
-        "delete" => selected_record is null ? "Xóa: chọn bảng lương trong bảng bên dưới" : $"Xóa bảng lương [{selected_record.Id}]",
-        "search" => "Tìm kiếm bảng lương",
-        _ => "Thêm bảng lương mới"
-    };
+    public int page_count=>Math.Max(1,(rows.Count+199)/200);
+    public IEnumerable<CompanyPayrollRow> visible_rows=>search_mode?rows.Skip((page_index-1)*200).Take(200):rows;
+    public bool search_mode=>mode=="search";
+    public bool summary_mode=>period_type!="month" && mode=="add";
+    public bool can_save=>report is {IsSummary:false,IsCalculated:true,UnsavedCount:>0};
+    public string period_label=>summary_mode?(period_type=="year"?$"năm {year}":$"quý {quarter}/{year}"):$"tháng {month:00}/{year}";
+    public string empty_message=>!data_loaded?"Chưa tải được bảng lương. Bấm Tải lại để thử lại."
+        :total_count>0?"Không tìm thấy bảng lương phù hợp. Thay đổi điều kiện hoặc xóa bộ lọc."
+        :search_mode?"Hiện chưa có bảng lương đã lưu để tìm kiếm."
+        :mode=="delete"?$"Hiện chưa có bảng lương {period_label} để xóa."
+        :mode=="edit"?$"Hiện chưa có bảng lương {period_label} để sửa."
+        :$"Hiện chưa có bảng lương {period_label}."+(summary_mode?" Chưa có lương tháng đã lưu trong kỳ này.":" Bấm Tính lương để lập bản tính tạm.");
 
-    // GET chỉ tải dữ liệu và hiển thị lựa chọn; không thay đổi cơ sở dữ liệu.
-    public async Task OnGetAsync()
+    private sealed class PayrollSnapshot(string owner,string kind,int month,int year,CompanyPayrollReport? report=null,List<Payroll>? records=null)
     {
-        if (await LoadPageDataAsync())
-            ShowSelectedRecord();
+        public string Owner { get; }=owner;
+        public string Kind { get; }=kind;
+        public int Month { get; }=month;
+        public int Year { get; }=year;
+        public CompanyPayrollReport? Report { get; }=report;
+        public List<Payroll> Records { get; }=records??[];
+        public SemaphoreSlim Gate { get; }=new(1,1);
+        public bool Consumed { get; set; }
     }
 
-    // Tính thử bằng đúng BangLuongBUS mà WinForms đang sử dụng; chưa lưu vào SQL Server.
-    public async Task<IActionResult> OnPostPreviewAsync()
+    public async Task OnGetAsync()=>await LoadPageAsync();
+    public async Task<IActionResult> OnPostCalculateAsync()
     {
-        if (!await LoadPageDataAsync() || !ModelState.IsValid || !ValidateModeInput())
-            return Page();
-
+        if(!ValidateCompanyMode("add"))return await ReloadPageAsync();
         try
         {
-            result = await payroll_service.CalculatePayrollAsync(input.MonthlyAttendanceId,
-                input.PositionAllowance, input.Penalty, input.Status, input.PenaltyReason, input.PositionAllowanceReason, input.PenaltyRuleId);
-            message = "Đã tính lương. Kết quả chưa được lưu.";
+            report=period_type switch
+            {
+                "year"=>await payroll_service.CompanyPayroll.PreviewAnnualAsync(year),
+                "quarter"=>await payroll_service.CompanyPayroll.PreviewQuarterAsync(quarter,year),
+                _=>await payroll_service.CompanyPayroll.PreviewAsync(month,year)
+            };
+            draft_id=summary_mode?null:StoreSnapshot(new(Owner(),"save",month,year,report));
+            ModelState.Remove(nameof(draft_id));
+            await LoadPageAsync(report);
         }
-        catch (Exception exception)
-        {
-            ShowError(exception);
-        }
+        catch(Exception error){ShowError(error);await LoadPageAsync();}
         return Page();
     }
 
-    // Lưu luôn tính lại trong BUS, bỏ qua mọi giá trị lương tự tính giả mạo từ trình duyệt.
-    public async Task<IActionResult> OnPostSaveAsync()
+    public async Task<IActionResult> OnPostSaveCompanyAsync()
     {
-        if (!await LoadPageDataAsync() || !ModelState.IsValid || !ValidateModeInput())
-            return Page();
-
+        if(!ValidateCompanyMode("add") || summary_mode)return await ReloadPageAsync();
         try
         {
-            string saved_id = mode == "add"
-                ? await payroll_service.AddAsync(input.MonthlyAttendanceId, input.PositionAllowance, input.Penalty, input.Status, input.PenaltyReason, input.PositionAllowanceReason, input.PenaltyRuleId)
-                : await payroll_service.UpdateAsync(selected_id ?? string.Empty,
-                    input.MonthlyAttendanceId, input.PositionAllowance, input.Penalty, input.Status, input.PenaltyReason, input.PositionAllowanceReason, input.PenaltyRuleId);
-            TempData["SuccessMessage"] = $"Đã lưu bảng lương mã {saved_id}.";
-            // POST/Redirect/GET: F5 sau khi lưu chỉ tải lại GET, tránh gửi lại lệnh thêm.
-            return RedirectToPage("/BangLuong", mode == "add" ? GetPathValue() : GetPathValue(saved_id));
+            var snapshot=GetSnapshot("save")??throw new InvalidOperationException("Bản tính tạm đã hết hạn hoặc kỳ đã đổi. Bấm Tính lương lại trước khi lưu.");
+            await snapshot.Gate.WaitAsync();
+            try
+            {
+                if(snapshot.Consumed)throw new InvalidOperationException("Bản tính này đã được lưu. Hãy tải lại bảng lương.");
+                // 1. THÊM: CompanyPayrollBUS.SaveCalculatedAsync() gọi DAO lưu đúng bản tính tạm đang xem.
+                var result=await payroll_service.CompanyPayroll.SaveCalculatedAsync(snapshot.Report!);
+                snapshot.Consumed=true;cache.Remove(CacheKey(draft_id!));draft_id=null;
+                TempData["SuccessMessage"]=$"Đã lưu {result.Created} bảng lương mới của tháng {month:00}/{year}.";
+                return RedirectToPage("/Payroll",GetPathValue());
+            }
+            finally{snapshot.Gate.Release();}
         }
-        catch (Exception exception)
-        {
-            ShowError(exception);
-            return Page();
-        }
+        catch(Exception error){ShowError(error);return await ReloadPageAsync();}
     }
 
-    // Bước đầu chỉ hiện xác nhận xóa; những ô nhập chưa hoàn thành không cản việc chọn xóa.
     public async Task<IActionResult> OnPostConfirmDeleteAsync()
     {
-        IgnoreEditorValidation();
-        if (await LoadPageDataAsync() && ValidateDeleteMode())
+        if(!ValidateCompanyMode("delete"))return await ReloadPageAsync();
+        try
         {
-            ShowSelectedRecord();
-            confirm_delete = true;
+            var records=await payroll_service.CompanyPayroll.GetPeriodAsync(month,year);
+            if(records.Count==0)throw new InvalidOperationException("Kỳ này chưa có bảng lương để xóa.");
+            draft_id=StoreSnapshot(new(Owner(),"delete",month,year,records:records));
+            ModelState.Remove(nameof(draft_id));confirm_delete=true;
+            await LoadPageAsync(ToReport(records));
         }
+        catch(Exception error){ShowError(error);await LoadPageAsync();}
         return Page();
     }
 
-    // Chỉ màn hình xác nhận POST có token chống giả mạo mới gọi nghiệp vụ xóa thực tế.
-    public async Task<IActionResult> OnPostDeleteAsync()
+    public async Task<IActionResult> OnPostEditAsync()
     {
-        IgnoreEditorValidation();
-        if (!await LoadPageDataAsync() || !ModelState.IsValid || !ValidateDeleteMode())
-            return Page();
-
-        try
+        if(!ValidateCompanyMode("edit") || !ModelState.IsValid || edit_input is null)
         {
-            string deleting_id = selected_record!.Id;
-            await payroll_service.DeleteAsync(deleting_id);
-            TempData["SuccessMessage"] = $"Đã xóa bảng lương mã {deleting_id}.";
-            return RedirectToPage("/BangLuong", GetPathValue());
-        }
-        catch (Exception exception)
-        {
-            ShowError(exception);
-            ShowSelectedRecord();
-            return Page();
-        }
-    }
-
-    // Nạp qua BUS; luôn tra lựa chọn từ toàn bộ danh sách trước khi áp dụng bộ lọc.
-    private async Task<bool> LoadPageDataAsync()
-    {
-        NormalizeMode();
-        if (!database.IsConfigured)
-        {
-            ModelState.AddModelError(string.Empty, "Chưa cấu hình kết nối SQL Server. Hãy thiết lập HRM_CONNECTION_STRING.");
-            return false;
+            if(edit_input is null)ModelState.AddModelError(string.Empty,"Hãy chọn bảng lương đã lưu để sửa.");
+            return await ReloadPageAsync();
         }
         try
         {
-            var all_records = await payroll_service.GetAllAsync();
-            monthly_attendance_records = await payroll_service.GetMonthlyAttendanceAsync();
-            penalty_rules = await payroll_service.GetPenaltyRulesAsync();
-            // Chỉ xem mã tiếp theo; SQL Server vẫn tự sinh mã thực tế khi INSERT.
-            if (mode == "add") next_id = await payroll_service.GetNextIdPreviewAsync();
-            total_count = all_records.Count;
-            selected_record = all_records.FirstOrDefault(record => record.Id == selected_id);
-            payrolls = FilterRecords(all_records);
-            data_loaded = true;
-            return true;
-        }
-        catch (Exception exception)
-        {
-            ShowError(exception);
-            return false;
-        }
-    }
-
-    // Giữ ô nhập hợp lệ khi mở lại bản ghi; chỉ gọi khi muốn hiển thị dữ liệu đã lưu.
-    private void ShowSelectedRecord()
-    {
-        if (mode is "add" or "search" || !ValidateSelection() || selected_record is null)
-            return;
-        input = new PayrollFormInput
-        {
-            MonthlyAttendanceId = selected_record.MonthlyAttendanceId,
-            PositionAllowance = selected_record.PositionAllowance,
-            Penalty = selected_record.Penalty,
-            PenaltyRuleId = selected_record.PenaltyRuleId,
-            PenaltyReason = selected_record.PenaltyReason,
-            PositionAllowanceReason = selected_record.PositionAllowanceReason,
-            Status = selected_record.Status
-        };
-        result = selected_record;
-    }
-
-    // Không cho một mã đã bị người khác xóa chuyển thành thao tác thêm mới ngoài ý muốn.
-    private bool ValidateSelection(bool existing_request = false)
-    {
-        if (selected_record is not null || (!existing_request && string.IsNullOrEmpty(selected_id)))
-            return true;
-        ModelState.AddModelError(string.Empty, "Bảng lương đã chọn không còn tồn tại. Hãy tải lại hoặc chọn Thêm mới.");
-        return false;
-    }
-
-    // Giữ tương thích liên kết cũ chưa có mode; chỉ chấp nhận bốn chế độ đã định nghĩa.
-    private void NormalizeMode()
-    {
-        bool has_mode = Request.Query.ContainsKey(nameof(mode))
-            || Request.HasFormContentType && Request.Form.ContainsKey(nameof(mode));
-        if (!has_mode)
-            mode = show_search ? "search" : string.IsNullOrEmpty(selected_id) ? "add" : "edit";
-        if (mode is not ("add" or "edit" or "delete" or "search"))
-        {
-            ModelState.AddModelError(nameof(mode), "Chế độ thao tác không hợp lệ.");
-            mode = "add";
-        }
-        show_search = search_mode;
-    }
-
-    // Tách Thêm/Sửa khỏi Xóa/Tìm kiếm cả ở server, tránh nút ẩn vẫn gửi lệnh lưu được.
-    private bool ValidateModeInput()
-    {
-        if (mode == "add" && string.IsNullOrEmpty(selected_id)) return true;
-        if (mode == "edit") return ValidateSelection(existing_request: true);
-        ModelState.AddModelError(string.Empty, "Hãy chọn chế độ Thêm hoặc Sửa để lưu hoặc tính lương.");
-        return false;
-    }
-
-    private bool ValidateDeleteMode()
-    {
-        if (mode == "delete") return ValidateSelection(existing_request: true);
-        ModelState.AddModelError(string.Empty, "Hãy chọn chế độ Xóa và chọn bảng lương cần xóa.");
-        return false;
-    }
-
-    // Chuyển lựa chọn trên màn hình sang bộ lọc BUS dùng chung với WinForms, tìm trên ArrayList.
-    private List<Payroll> FilterRecords(List<Payroll> all_records)
-    {
-        // Giữ danh sách khi số tiền/từ khóa liên kết không hợp lệ; validation tổng hợp giải thích lỗi.
-        if (ModelState.Any(item => item.Key.StartsWith("filter.", StringComparison.OrdinalIgnoreCase)
-            && item.Value?.Errors.Count > 0))
-            return all_records;
-        var search_filter = new SalarySearchFilter(filter.Keyword ?? string.Empty,
-            filter.Join switch
+            var snapshot=GetSnapshot("edit")??throw new InvalidOperationException("Phiên sửa đã hết hạn hoặc kỳ đã đổi. Hãy chọn lại bảng lương.");
+            await snapshot.Gate.WaitAsync();
+            try
             {
-                "and" => SalarySearchJoin.All,
-                "or" => SalarySearchJoin.Any,
-                _ => throw new ArgumentException("Hãy chọn AND hoặc OR.")
-            }, filter.Negate,
-            filter.Comparison switch
+                if(snapshot.Consumed || snapshot.Records.Count!=1 || snapshot.Records[0].Id!=selected_id)
+                    throw new InvalidOperationException("Bảng lương đang sửa không hợp lệ. Hãy chọn lại.");
+                var original=snapshot.Records[0];
+                var edited=original with {PositionAllowance=edit_input.PositionAllowance,Penalty=edit_input.Penalty,
+                    Status=edit_input.Status,PenaltyReason=edit_input.PenaltyReason,PositionAllowanceReason=edit_input.PositionAllowanceReason};
+                // 2. SỬA: giao diện gọi BangLuongBUS.SuaCaKyAsync() để sửa bảng lương đã chọn, BUS tự tính lại thực nhận và gọi DAO.
+                await payroll_service.SuaCaKyAsync([original],[edited]);
+                snapshot.Consumed=true;cache.Remove(CacheKey(draft_id!));draft_id=null;
+                TempData["SuccessMessage"]=$"Đã sửa bảng lương {original.Id}.";
+                return RedirectToPage("/Payroll",GetPathValue(record_id:original.Id));
+            }
+            finally{snapshot.Gate.Release();}
+        }
+        catch(Exception error){ShowError(error);return await ReloadPageAsync();}
+    }
+
+    public async Task<IActionResult> OnPostDeleteCompanyAsync()
+    {
+        if(!ValidateCompanyMode("delete"))return await ReloadPageAsync();
+        try
+        {
+            var snapshot=GetSnapshot("delete")??throw new InvalidOperationException("Xác nhận xóa đã hết hạn hoặc kỳ đã đổi. Hãy mở bảng lương và xác nhận lại.");
+            await snapshot.Gate.WaitAsync();
+            try
             {
-                "eq" => SalarySearchOperator.Grid,
-                "ne" => SalarySearchOperator.NotEqual,
-                "gt" => SalarySearchOperator.GreaterThan,
-                "ge" => SalarySearchOperator.GreaterOrEqual,
-                "lt" => SalarySearchOperator.LessThan,
-                "le" => SalarySearchOperator.LessOrEqual,
-                _ => throw new ArgumentException("Toán tử so sánh không hợp lệ.")
-            }, filter.UseAmount ? filter.Amount : null);
-        // BUS so sánh decimal và ghép AND/OR/NOT; PageModel chỉ cung cấp các trường hiển thị.
-        string SearchText(Payroll record) => $"{record.Id} {record.EmployeeName} {record.SalaryMonth:00}/{record.SalaryYear} {record.Status}";
-        var filtered = SalarySearch.Search<Payroll>(new ArrayList(all_records), search_filter, SearchText, record => record.NetSalary);
-        var quick_filter = new SalarySearchFilter(quick_search ?? string.Empty, SalarySearchJoin.All,
-            false, SalarySearchOperator.Grid, null);
-        return SalarySearch.Search<Payroll>(new ArrayList(filtered), quick_filter, SearchText, record => record.NetSalary);
+                if(snapshot.Consumed)throw new InvalidOperationException("Kỳ lương này đã được xử lý. Hãy tải lại.");
+                // 3. XÓA: CompanyPayrollBUS.DeletePeriodAsync() gọi DAO xóa cả kỳ, đối chiếu dữ liệu đã xác nhận trong transaction.
+                int deleted=await payroll_service.CompanyPayroll.DeletePeriodAsync(month,year,snapshot.Records);
+                snapshot.Consumed=true;cache.Remove(CacheKey(draft_id!));draft_id=null;
+                TempData["SuccessMessage"]=$"Đã xóa {deleted} bảng lương công ty tháng {month:00}/{year}.";
+                return RedirectToPage("/Payroll",GetPathValue());
+            }
+            finally{snapshot.Gate.Release();}
+        }
+        catch(Exception error){ShowError(error);draft_id=null;return await ReloadPageAsync();}
     }
 
-    // Các handler xóa chỉ cần mã bản ghi, không yêu cầu ô chấm công/tiền của màn hình sửa.
-    private void IgnoreEditorValidation()
+    public async Task<IActionResult> OnGetExportAsync()
     {
-        // Khi POST không có nhóm du_lieu_nhap, model binder có thể dùng tên trường không kèm tiền tố.
-        string[] input_keys = [nameof(input), nameof(PayrollFormInput.MonthlyAttendanceId),
-            nameof(PayrollFormInput.PositionAllowance), nameof(PayrollFormInput.Penalty), nameof(PayrollFormInput.Status),
-            nameof(PayrollFormInput.PenaltyRuleId)];
-        foreach (string key in ModelState.Keys.Where(key => key.StartsWith("input.", StringComparison.OrdinalIgnoreCase)
-            || input_keys.Contains(key, StringComparer.OrdinalIgnoreCase)).ToArray())
-            ModelState.Remove(key);
+        if(!await LoadPageAsync())return Page();
+        string path=Path.GetTempFileName();
+        try
+        {
+            if(!search_mode && report is not null)
+            {
+                payroll_service.CompanyPayroll.ExportExcel(path,report);
+                return File(await System.IO.File.ReadAllBytesAsync(path),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    $"BangLuongCongTy_{(summary_mode?period_type=="year"?"Nam":"Quy_"+quarter:month.ToString("00"))}_{year}.xlsx");
+            }
+            new RecordListExcelBUS().ExportXls(path,"BẢNG LƯƠNG NHÂN VIÊN","Kết quả tìm kiếm",
+                ["Mã","Nhân viên","Tháng","Năm","Ngày công","Lương cơ bản","Thưởng lễ/Tết","Thưởng dự án","Phụ cấp thâm niên","Phụ cấp dự án","Lương thực nhận","Phụ cấp chức vụ","Tiền phạt","Trạng thái"],
+                rows.Select(row=>new object?[] {row.Id,row.EmployeeName,row.SalaryMonth,row.SalaryYear,row.WorkDays,row.BaseSalary,row.HolidayBonus,row.ProjectBonus,row.SeniorityAllowance,row.ProjectAllowance,row.NetSalary,row.PositionAllowance,row.Penalty,row.Status}).ToList());
+            return File(await System.IO.File.ReadAllBytesAsync(path),"application/vnd.ms-excel","BangLuongTimKiem.xls");
+        }
+        finally{System.IO.File.Delete(path);}
     }
 
-    // Lỗi nghiệp vụ hiển thị cho người dùng; lỗi kết nối/kỹ thuật được ghi log phía server.
-    private void ShowError(Exception exception)
+    private async Task<bool> LoadPageAsync(CompanyPayrollReport? preview=null)
     {
-        logger.LogError(exception, "Không thể thực hiện thao tác bảng lương.");
-        string error = exception is ArgumentException or InvalidOperationException
-            ? exception.Message : "Không thể truy cập dữ liệu. Hãy kiểm tra kết nối SQL Server và thử lại.";
-        ModelState.AddModelError(string.Empty, error);
+        if(!ValidateRequest())return false;
+        try
+        {
+            if(search_mode)
+            {
+                var all=await payroll_service.LayDanhSachAsync();
+                payment_statuses=all.Select(item=>item.Status).Distinct().Order().ToList();
+                penalty_rules=await payroll_service.LayQuyDinhPhatAsync();
+                employees=EmployeeQuickSearchBUS.GetEmployees(all);total_count=all.Count;
+                rows=FilterRecords(all).Select(ToRow).ToList();
+            }
+            else
+            {
+                var snapshot=GetSnapshot(mode=="delete"?"delete":"save");
+                if(preview is not null)report=preview;
+                else if(mode is "delete" or "edit")report=ToReport(await payroll_service.CompanyPayroll.GetPeriodAsync(month,year));
+                else if(!summary_mode && snapshot is {Consumed:false,Report:not null})report=snapshot.Report;
+                else
+                {
+                    if(!string.IsNullOrEmpty(draft_id))ModelState.AddModelError(string.Empty,"Bản tính tạm đã hết hạn hoặc không thuộc kỳ này. Bấm Tính lương để lập lại; dữ liệu chưa lưu không được ghi vào database.");
+                    draft_id=null;
+                    report=period_type switch
+                    {
+                        "year"=>await payroll_service.CompanyPayroll.PreviewAnnualAsync(year),
+                        "quarter"=>await payroll_service.CompanyPayroll.PreviewQuarterAsync(quarter,year),
+                        _=>await payroll_service.CompanyPayroll.GetSavedAsync(month,year)
+                    };
+                }
+                employees=report.Rows.Select(row=>new LookupItem {Id=row.EmployeeId,Name=row.EmployeeName}).DistinctBy(item=>item.Id).ToList();
+                total_count=report.Rows.Count;
+                var ids=EmployeeQuickSearchBUS.Search(report.Rows.Select(row=>new Payroll {EmployeeId=row.EmployeeId,EmployeeName=row.EmployeeName}),quick_search??"",selected_employee_id??"").Select(item=>item.EmployeeId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                rows=mode=="delete"?report.Rows:report.Rows.Where(row=>ids.Contains(row.EmployeeId)).ToList();
+            }
+            page_index=Math.Min(page_index,page_count);
+            selected_row=!string.IsNullOrEmpty(selected_id)?rows.FirstOrDefault(row=>row.Id==selected_id):rows.FirstOrDefault(row=>row.EmployeeId==employee_id);
+            if(search_mode && selected_row is {} selected)
+            {
+                var period=await payroll_service.CompanyPayroll.GetSavedAsync(selected.SalaryMonth,selected.SalaryYear);
+                if(period.Rows.FirstOrDefault(row=>row.EmployeeId==selected.EmployeeId) is {} enriched)
+                {
+                    rows[rows.IndexOf(selected)]=enriched;
+                    selected_row=enriched;
+                }
+            }
+            if(mode=="edit" && selected_row?.Payroll is {} editing)
+            {
+                var snapshot=GetSnapshot("edit");
+                if(snapshot is null || snapshot.Consumed || snapshot.Records.Count!=1 || snapshot.Records[0].Id!=editing.Id)
+                {
+                    draft_id=StoreSnapshot(new(Owner(),"edit",month,year,records:[editing]));
+                    ModelState.Remove(nameof(draft_id));
+                }
+                if(Request.Method=="GET" || edit_input is null)
+                    edit_input=new() {PositionAllowance=editing.PositionAllowance,Penalty=editing.Penalty,Status=editing.Status,
+                        PenaltyReason=editing.PenaltyReason,PositionAllowanceReason=editing.PositionAllowanceReason};
+            }
+            data_loaded=true;return true;
+        }
+        catch(Exception error){ShowError(error);return false;}
     }
 
-    // Tái sử dụng bộ lọc khi chọn dòng, tính lương, xác nhận xóa và chuyển hướng sau khi lưu.
-    public Dictionary<string, string> GetPathValue(string? record_id = null, string? action_mode = null, bool clear_filter = false) => new()
+    private List<Payroll> FilterRecords(List<Payroll> all)
     {
-        ["selected_id"] = record_id ?? string.Empty,
-        ["mode"] = action_mode ?? mode ?? "add",
-        ["quick_search"] = clear_filter ? string.Empty : quick_search ?? string.Empty,
-        ["filter.Keyword"] = clear_filter ? string.Empty : filter.Keyword ?? string.Empty,
-        ["filter.UseAmount"] = (!clear_filter && filter.UseAmount).ToString().ToLowerInvariant(),
-        ["filter.Join"] = clear_filter ? "and" : filter.Join,
-        ["filter.Comparison"] = clear_filter ? "eq" : filter.Comparison,
-        ["filter.Amount"] = clear_filter ? string.Empty : filter.Amount?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-        ["filter.Negate"] = (!clear_filter && filter.Negate).ToString().ToLowerInvariant()
+        var found=PayrollSearchBUS.Search(new ArrayList(all),new PayrollSearchFilter
+        {
+            Keyword=filter.Keyword??"",EmployeeId=filter.EmployeeId??"",Status=filter.Status??"",
+            Month=filter.Month,Year=filter.Year,Quarter=filter.Quarter,HasPenalty=filter.HasPenalty,
+            PenaltyFrom=filter.PenaltyFrom,PenaltyTo=filter.PenaltyTo,NetSalaryFrom=filter.NetSalaryFrom,NetSalaryTo=filter.NetSalaryTo,
+            PenaltyReason=filter.PenaltyReason switch {null or ""=>PenaltyReasonMatchMode.All,"multiple"=>PenaltyReasonMatchMode.MultipleReasons,"other"=>PenaltyReasonMatchMode.Other,_=>PenaltyReasonMatchMode.AccordingToRule},
+            PenaltyRuleId=filter.PenaltyReason??"",Join=filter.Join=="or"?SalarySearchJoin.Any:SalarySearchJoin.All,Negate=filter.Negate
+        });
+        return EmployeeQuickSearchBUS.Search(found,quick_search??"",selected_employee_id??"");
+    }
+
+    private bool ValidateRequest()
+    {
+        mode=string.IsNullOrEmpty(mode)?"add":mode;
+        period_type=string.IsNullOrEmpty(period_type)?"month":period_type;
+        if(mode is not ("add" or "edit" or "delete" or "search"))ModelState.AddModelError(nameof(mode),"Chế độ không hợp lệ.");
+        if(period_type is not ("month" or "quarter" or "year"))ModelState.AddModelError(nameof(period_type),"Loại bảng lương không hợp lệ.");
+        if(filter.Join is not ("and" or "or"))ModelState.AddModelError("filter.Join","Cách khớp điều kiện không hợp lệ.");
+        if(!database.IsConfigured)ModelState.AddModelError(string.Empty,"Chưa cấu hình kết nối SQL Server (HRM_CONNECTION_STRING).");
+        return database.IsConfigured && ModelState.Where(item=>item.Key.Length>0 && !item.Key.StartsWith("edit_input.",StringComparison.OrdinalIgnoreCase)).All(item=>item.Value?.Errors.Count==0);
+    }
+    private bool ValidateCompanyMode(string expected)
+    {
+        if(mode!=expected)ModelState.AddModelError(nameof(mode),"Chọn đúng chế độ thao tác trước khi tiếp tục.");
+        if(mode is "delete" or "edit" && period_type!="month")ModelState.AddModelError(nameof(period_type),"Sửa/xóa bảng lương theo tháng/năm.");
+        return ValidateRequest();
+    }
+    private async Task<IActionResult> ReloadPageAsync(){await LoadPageAsync();return Page();}
+    private string Owner()
+    {
+        string? owner=HttpContext.Session.GetString("payroll-owner");
+        if(owner is null){owner=Guid.NewGuid().ToString("N");HttpContext.Session.SetString("payroll-owner",owner);}
+        return owner;
+    }
+    private static string CacheKey(string token)=>"company-payroll:"+token;
+    private string StoreSnapshot(PayrollSnapshot snapshot)
+    {
+        string token=Guid.NewGuid().ToString("N");cache.Set(CacheKey(token),snapshot,TimeSpan.FromMinutes(20));return token;
+    }
+    private PayrollSnapshot? GetSnapshot(string kind)=>!string.IsNullOrEmpty(draft_id)
+        && cache.TryGetValue<PayrollSnapshot>(CacheKey(draft_id),out var snapshot)
+        && snapshot is not null && snapshot.Owner==Owner() && snapshot.Kind==kind && snapshot.Month==month && snapshot.Year==year?snapshot:null;
+    private CompanyPayrollReport ToReport(List<Payroll> records)=>new() {Month=month,Year=year,Rows=records.Select(ToRow).ToList()};
+    private static CompanyPayrollRow ToRow(Payroll item)=>new()
+    {
+        Payroll=item,IsSaved=true,EmployeeId=item.EmployeeId,EmployeeName=item.EmployeeName,
+        SalaryMonth=item.SalaryMonth,SalaryYear=item.SalaryYear,Note="Bảng lương đã lưu trong database."
     };
-
-    // Chỉ định dạng tiếng Việt khi hiển thị; giá trị nhập so vẫn dùng dấu chấm thập phân.
-    public static string NumberFormat(decimal? value) => value?.ToString("N2", display_culture) ?? string.Empty;
+    private void ShowError(Exception error)
+    {
+        logger.LogError(error,"Không thể xử lý bảng lương web.");
+        ModelState.AddModelError(string.Empty,error is ArgumentException or InvalidOperationException?error.Message:"Không thể tải dữ liệu SQL Server. Bấm Tải lại để thử lại.");
+    }
+    public Dictionary<string,string> GetPathValue(string? record_id=null,string? action_mode=null,bool clear_filter=false,string? employee=null,bool open_details=false,int? page=null)
+    {
+        string target=action_mode??mode??"add";
+        var values=new Dictionary<string,string>
+        {
+            ["mode"]=target,["period_type"]=target is "delete" or "edit"?"month":period_type??"month",["month"]=month.ToString(),["year"]=year.ToString(),["quarter"]=quarter.ToString(),["page_index"]=(clear_filter?1:page??page_index).ToString(),
+            ["draft_id"]=target==mode && !clear_filter?draft_id??"":"",["quick_search"]=clear_filter?"":quick_search??"",["selected_employee_id"]=clear_filter?"":selected_employee_id??"",
+            ["selected_id"]=record_id??"",["employee_id"]=employee??"",["details"]=open_details.ToString().ToLowerInvariant()
+        };
+        if(!clear_filter)foreach(var property in typeof(PayrollPageFilter).GetProperties())
+            if(property.GetValue(filter) is {} value)values["filter."+property.Name]=Convert.ToString(value,CultureInfo.InvariantCulture)??"";
+        return values;
+    }
+    public static string NumberFormat(decimal? value)=>value?.ToString("N2",CultureInfo.GetCultureInfo("vi-VN"))??"";
 }

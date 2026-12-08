@@ -9,11 +9,13 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
     private readonly ProjectTaskBUS _service;
     private readonly ProjectDetailBUS _details;
     private readonly AssignmentBUS _assignments;
+    private readonly string? _fixed_detail_id;
     private ArrayList _items = new();
     private ProjectTaskSearchFilter? _applied_filter;
+    private readonly TextBox _filter_project_code = new() { Name = "FilterProjectId", PlaceholderText = "VD: DA001", MaxLength = 25 };
+    private readonly TextBox _filter_detail_code = new() { Name = "FilterProjectDetailId", PlaceholderText = "VD: CTDA001", MaxLength = 25 };
     private readonly TextBox _filter_code = new() {PlaceholderText="VD: CVIEC001"}, _filter_name = new() {PlaceholderText="VD: Kiểm thử"};
     private readonly ComboBox _filter_type=SearchLayoutHelper.CreateList(), _filter_priority=SearchLayoutHelper.CreateList(), _filter_status=SearchLayoutHelper.CreateList();
-    private readonly ComboBox _filter_detail = ChoiceBox();
     private readonly TextBox _filter_progress_from = new() { PlaceholderText = "Không giới hạn (0–100)" };
     private readonly TextBox _filter_progress_to = new() { PlaceholderText = "Không giới hạn (0–100)" };
     private readonly DateTimePicker _filter_start_from = DateBox(true), _filter_start_to = DateBox(true);
@@ -31,15 +33,18 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
     private readonly TextBox _status_box = new() { MaxLength = 50 };
     private readonly TextBox _notes_box = new() { MaxLength = 2000 };
 
-    public ProjectTaskForm(ProjectTaskBUS service, ProjectDetailBUS details, AssignmentBUS assignments)
+    public ProjectTaskForm(ProjectTaskBUS service, ProjectDetailBUS details, AssignmentBUS assignments, string? detail_id = null)
         : base("Quản lý công việc", "công việc")
     {
         _service = service;
         _details = details;
         _assignments = assignments;
+        _fixed_detail_id = detail_id;
+        if(_fixed_detail_id is not null) Text=$"Công việc thuộc chi tiết {_fixed_detail_id}";
+        _search_box.PlaceholderText = "Tìm mã dự án (DA001), mã/tên công việc, trạng thái...";
 
         AddField("Chi tiết dự án", _project_detail_id_box);
-        AddField("Tên", _name_box);
+        AddField("Tên công việc", _name_box);
         AddField("Mô tả", _description_box);
         AddField("Loại công việc", _type_box);
         AddField("Mức độ ưu tiên", _priority_box);
@@ -52,7 +57,7 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
         AddField("Ghi chú", _notes_box);
 
         AddColumn(nameof(ProjectTask.Id), "Mã", null);
-        AddColumn(nameof(ProjectTask.Name), "Tên", null);
+        AddColumn(nameof(ProjectTask.Name), "Tên công việc", null);
         AddColumn(nameof(ProjectTask.ProjectName), "Dự án", null);
         AddColumn(nameof(ProjectTask.ProjectDetailId), "Chi tiết dự án", null);
         AddColumn(nameof(ProjectTask.Status), "Trạng thái", null);
@@ -67,7 +72,8 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
         AddColumn(nameof(ProjectTask.Notes), "Ghi chú", null);
         _advanced_search.AddField("Mã công việc:", _filter_code);
         _advanced_search.AddField("Tên công việc:", _filter_name);
-        _advanced_search.AddField("Chi tiết dự án:", _filter_detail);
+        _advanced_search.AddField("Mã dự án:", _filter_project_code);
+        _advanced_search.AddField("Mã chi tiết dự án:", _filter_detail_code);
         _advanced_search.AddField("Trạng thái:", _filter_status);
         _advanced_search.AddField("Loại công việc:", _filter_type);
         _advanced_search.AddField("Mức ưu tiên:", _filter_priority);
@@ -91,14 +97,19 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
     protected override async Task LoadRecordsAsync()
     {
         var details = await _details.GetAllAsync();
+        if(_fixed_detail_id is not null)
+        {
+            details=details.Where(item=>string.Equals(item.Id,_fixed_detail_id,StringComparison.OrdinalIgnoreCase)).ToList();
+            if(details.Count!=1)throw new InvalidOperationException("Chi tiết dự án đã chọn không còn tồn tại. Hãy tải lại form Main–Sub.");
+        }
         var choices = details.Select(item => new LookupItem
         {
             Id = item.Id,
             Name = $"Chi tiết #{item.Id} - {item.ProjectName}"
         }).ToList();
         BindChoices(_project_detail_id_box, choices);
-        BindSearchChoices(_filter_detail, choices);
-        _items = new ArrayList(await _service.GetAllAsync());
+        _items = new ArrayList((await _service.GetAllAsync()).Where(item=>_fixed_detail_id is null
+            || string.Equals(item.ProjectDetailId,_fixed_detail_id,StringComparison.OrdinalIgnoreCase)).ToList());
         var tasks=_items.Cast<ProjectTask>().ToList();
         SearchLayoutHelper.Load(_filter_status,tasks.Select(m=>m.Status));
         SearchLayoutHelper.Load(_filter_type,tasks.Select(m=>m.Type));
@@ -117,7 +128,8 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
         {
             Id = _filter_code.Text,
             Name = _filter_name.Text,
-            ProjectDetailId = ChoiceId(_filter_detail),
+            ProjectId = _filter_project_code.Text,
+            ProjectDetailId = _filter_detail_code.Text,
             Type = SearchLayoutHelper.Value(_filter_type),
             Priority = SearchLayoutHelper.Value(_filter_priority),
             Status = SearchLayoutHelper.Value(_filter_status),ExactMatch=true,
@@ -154,7 +166,8 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
 
     protected override void ClearInputs()
     {
-        _project_detail_id_box.SelectedIndex = -1;
+        if(_fixed_detail_id is not null && _project_detail_id_box.Items.Count>0) _project_detail_id_box.SelectedValue=_fixed_detail_id;
+        else _project_detail_id_box.SelectedIndex = -1;
         _name_box.Text = "";
         _description_box.Text = "";
         _type_box.Text = "";
@@ -170,6 +183,8 @@ public sealed class ProjectTaskForm : ActionManagementFormBase
 
     protected override Task<string> SaveRecordAsync()
     {
+        if(_fixed_detail_id is not null && !string.Equals(ChoiceId(_project_detail_id_box),_fixed_detail_id,StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Công việc phải thuộc mã chi tiết đang mở từ Main–Sub.");
         // GUI đọc ô nhập; BUS chịu trách nhiệm kiểm tra trước khi lưu.
         var item = new ProjectTask
         {

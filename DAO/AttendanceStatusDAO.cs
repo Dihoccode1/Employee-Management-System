@@ -15,7 +15,7 @@ public sealed class AttendanceStatusDAO(MyConnection connection_factory)
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT AttendanceStatus_ID, AttendanceStatus, Description
-            FROM dbo.AttendanceStatuses
+            FROM dbo.TrangThaiChamCong
             ORDER BY AttendanceStatus, AttendanceStatus_ID;
             """;
 
@@ -41,12 +41,12 @@ public sealed class AttendanceStatusDAO(MyConnection connection_factory)
         using var command = connection.CreateCommand();
         command.CommandText = string.IsNullOrEmpty(status_id)
             ? """
-                INSERT dbo.AttendanceStatuses (AttendanceStatus, Description)
+                INSERT dbo.TrangThaiChamCong (AttendanceStatus, Description)
                 OUTPUT INSERTED.AttendanceStatus_ID
                 VALUES (@Name, @Description);
                 """
             : """
-                UPDATE dbo.AttendanceStatuses
+                UPDATE dbo.TrangThaiChamCong
                 SET AttendanceStatus = @Name, Description = @Description
                 OUTPUT INSERTED.AttendanceStatus_ID
                 WHERE AttendanceStatus_ID = @Id;
@@ -59,7 +59,7 @@ public sealed class AttendanceStatusDAO(MyConnection connection_factory)
     }
 
     public Task DeleteAsync(string status_id) =>
-        DeleteAsync("DELETE FROM dbo.AttendanceStatuses WHERE AttendanceStatus_ID = @Id;", status_id);
+        DeleteAsync("DELETE FROM dbo.TrangThaiChamCong WHERE AttendanceStatus_ID = @Id;", status_id);
 
     private static async Task<string> SaveAsync(SqlCommand command)
     {

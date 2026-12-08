@@ -2,6 +2,10 @@ namespace DAO;
 
 public sealed record RewardRule
 {
+    public string RewardKind { get; init; } = "MANUAL";
+    public int? RewardMonth { get; init; }
+    public int? RewardDay { get; init; }
+    public bool RepeatAnnually { get; init; }
     [System.Text.Json.Serialization.JsonPropertyName("id")]
     public string Id { get; init; } = string.Empty;
     [System.Text.Json.Serialization.JsonPropertyName("name")]

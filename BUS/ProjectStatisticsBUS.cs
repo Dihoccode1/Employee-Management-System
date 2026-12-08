@@ -23,6 +23,9 @@ public sealed class ProjectStatisticsBUS
         _data_access = dao;
     }
 
+    public async Task<StatisticsFilterOptions> GetFilterOptionsAsync(CancellationToken cancellation_token = default) =>
+        StatisticsFilterBUS.Options(await _data_access.GetProjectsAsync(cancellation_token));
+
     // Chỉ đọc Projects và ProjectDetails một lần cho cả số tổng và các biểu đồ.
     public async Task<ProjectStatisticsDashboard> GetDashboardAsync(
         ProjectStatisticsDashboardFilter filter, CancellationToken cancellation_token = default)
@@ -39,6 +42,9 @@ public sealed class ProjectStatisticsBUS
         ValidateDashboardFilter(filter);
         ArgumentNullException.ThrowIfNull(projects);
         ArgumentNullException.ThrowIfNull(details);
+        projects = StatisticsFilterBUS.Projects(projects, filter);
+        var project_ids = projects.Select(project => project.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        details = details.Where(detail => project_ids.Contains(detail.ProjectId)).ToList();
         string interval = filter.Interval.Trim().ToUpperInvariant();
         DateTime from_date = filter.FromDate.Date;
         DateTime to_date = filter.ToDate.Date;

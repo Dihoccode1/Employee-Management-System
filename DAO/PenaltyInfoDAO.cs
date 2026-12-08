@@ -12,9 +12,9 @@ public sealed class PenaltyInfoDAO(MyConnection connection)
     public Task<List<PenaltyInfo>> GetPayrollAsync() => sql.ReadAsync("""
         SELECT p.Payroll_ID,p.Employee_ID,e.FullName,p.SalaryMonth,p.SalaryYear,
                p.PenaltyRule_ID,COALESCE(r.Name,N''),p.Penalty,COALESCE(p.PenaltyReason,N''),p.NetSalary,p.Status
-        FROM dbo.Payroll p
-        JOIN dbo.Employees e ON e.Employee_ID=p.Employee_ID
-        LEFT JOIN dbo.PenaltyRules r ON r.PenaltyRule_ID=p.PenaltyRule_ID
+        FROM dbo.BangLuong p
+        JOIN dbo.NhanVien e ON e.Employee_ID=p.Employee_ID
+        LEFT JOIN dbo.QuyDinhPhat r ON r.PenaltyRule_ID=p.PenaltyRule_ID
         ORDER BY p.SalaryYear DESC,p.SalaryMonth DESC,p.Employee_ID;
         """, doc => new PenaltyInfo
         {
@@ -35,7 +35,7 @@ public sealed class PenaltyInfoDAO(MyConnection connection)
                     ELSE JSON_MODIFY(JSON_MODIFY(p.SourceDetailsJson,'$.QuyDinhPhat',NULL),
                         '$.PenaltyRule',JSON_QUERY(@RuleJson)) END
             OUTPUT INSERTED.Payroll_ID
-            FROM dbo.Payroll p
+            FROM dbo.BangLuong p
             WHERE p.Payroll_ID=@Id AND p.Employee_ID=@EmployeeId
                 AND p.SalaryMonth=@Month AND p.SalaryYear=@Year AND p.Status=@Status
                 AND p.Penalty=@OldAmount AND p.NetSalary=@OldNet
@@ -43,7 +43,7 @@ public sealed class PenaltyInfoDAO(MyConnection connection)
                 AND COALESCE(p.PenaltyRule_ID,'')=@OldRule
                 AND p.NetSalary+p.Penalty-@Amount BETWEEN 0 AND 9999999999999999.99
                 AND (@RuleId IS NULL OR EXISTS (
-                    SELECT 1 FROM dbo.PenaltyRules r WHERE r.PenaltyRule_ID=@RuleId
+                    SELECT 1 FROM dbo.QuyDinhPhat r WHERE r.PenaltyRule_ID=@RuleId
                     AND r.EffectiveDate<=EOMONTH(DATEFROMPARTS(p.SalaryYear,p.SalaryMonth,1))));
             """, command =>
         {

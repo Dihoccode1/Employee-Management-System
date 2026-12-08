@@ -11,7 +11,7 @@ internal static class PenaltyInfoCases
     {
         var connection = new MyConnection(connection_string);
         var service = ServiceFactory.CreatePenaltyInfoService(connection_string);
-        var stream = ServiceFactory.CreatePayrollService(connection_string);
+        BangLuongBUS stream = ServiceFactory.CreatePayrollService(connection_string);
         var attendance_service = new MonthlyAttendanceDAO(connection);
         var rule = ServiceFactory.CreatePenaltyRuleService(connection_string);
         string emp = (await ServiceFactory.CreateEmployeeService(connection_string).GetAllAsync()).First().Id;
@@ -25,10 +25,10 @@ internal static class PenaltyInfoCases
             Name = "Lỗi kiểm thử thông tin phạt", Description = "Biên bản Unicode", PenaltyAmount = 100000.25m,
             EffectiveDate = new(2024, 1, 1)
         });
-        string payroll_id = await stream.AddAsync(attendance_id, 123456.78m, 0, "Chờ chi trả", position_allowance_reason: "Giữ nguyên phụ cấp");
+        string payroll_id = await stream.ThemAsync(attendance_id, 123456.78m, 0, "Chờ chi trả", ly_do_phu_cap_chuc_vu: "Giữ nguyên phụ cấp");
         async Task<PenaltyInfo> Read() => (await service.GetPayrollAsync()).Single(item => item.Id == payroll_id);
         var initial = await Read();
-        var initial_payroll = (await stream.GetAllAsync()).Single(item => item.Id == payroll_id);
+        var initial_payroll = (await stream.LayDanhSachAsync()).Single(item => item.Id == payroll_id);
         await Reject<ArgumentException>(() => service.AddAsync(initial, 0, "Lỗi", null));
         await Reject<ArgumentException>(() => service.AddAsync(initial, 1, " ", null));
         await Reject<ArgumentException>(() => service.AddAsync(initial, initial.NetSalary + 1, "Lỗi", null));
@@ -42,7 +42,7 @@ internal static class PenaltyInfoCases
             && inserted.NetSalary == initial.NetSalary - 100000.25m, "Thêm phạt trừ đúng tiền và giữ Unicode.");
         await Reject<InvalidOperationException>(() => service.AddAsync(initial, 50000, "Bản cũ", null));
         await Reject<ArgumentException>(() => service.AddAsync(inserted, 50000, "Trùng", null));
-        var inserted_payroll = (await stream.GetAllAsync()).Single(item => item.Id == payroll_id);
+        var inserted_payroll = (await stream.LayDanhSachAsync()).Single(item => item.Id == payroll_id);
         Assert(inserted_payroll.SourceDetails?.PenaltyRule?.Id == rule_id
             && inserted_payroll.PositionAllowance == initial_payroll.PositionAllowance
             && inserted_payroll.BaseSalary == initial_payroll.BaseSalary
@@ -63,11 +63,11 @@ internal static class PenaltyInfoCases
         await Reject<InvalidOperationException>(() => service.DeleteAsync(inserted));
         await service.DeleteAsync(updated);
         var deleted = await Read();
-        var cleared_payroll = (await stream.GetAllAsync()).Single(item => item.Id == payroll_id);
+        var cleared_payroll = (await stream.LayDanhSachAsync()).Single(item => item.Id == payroll_id);
         Assert(deleted.PenaltyAmount == 0 && deleted.Reason == "" && deleted.PenaltyRuleId is null
             && deleted.NetSalary == initial.NetSalary && cleared_payroll.SourceDetails?.PenaltyRule is null,
             "Xóa phạt hoàn tiền, xóa nguồn phạt, vẫn giữ bảng lương.");
-        await stream.DeleteAsync(payroll_id);
+        await stream.XoaAsync(payroll_id);
         await attendance_service.DeleteAsync(attendance_id);
         await rule.DeleteAsync(rule_id);
         Console.WriteLine("PASS SQL: thông tin phạt, thêm/sửa/xóa, thực nhận, dữ liệu cũ, nguồn và tìm kiếm.");

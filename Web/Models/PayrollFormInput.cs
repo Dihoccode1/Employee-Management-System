@@ -25,9 +25,34 @@ public sealed class PayrollFormInput
     public string Status { get; set; } = "Chờ chi trả";
 }
 
+public sealed class PayrollEditInput
+{
+    [Range(typeof(decimal),"0","9999999999999999.99",ErrorMessage="Phụ cấp chức vụ phải là số tiền không âm.")]
+    public decimal PositionAllowance { get; set; }
+    [Range(typeof(decimal),"0","9999999999999999.99",ErrorMessage="Tiền phạt phải là số tiền không âm.")]
+    public decimal Penalty { get; set; }
+    [Required(ErrorMessage="Hãy chọn trạng thái."),StringLength(50)]
+    public string Status { get; set; }="Chờ chi trả";
+    [StringLength(500),DisplayFormat(ConvertEmptyStringToNull=false)]
+    public string PenaltyReason { get; set; }="";
+    [StringLength(500),DisplayFormat(ConvertEmptyStringToNull=false)]
+    public string PositionAllowanceReason { get; set; }="";
+}
+
 // Dữ liệu tìm kiếm trên URL; GET cho phép tải lại hoặc gửi liên kết có bộ lọc.
 public sealed class PayrollPageFilter
 {
+    [StringLength(25)] public string? EmployeeId { get; set; }
+    [StringLength(50)] public string? Status { get; set; }
+    [Range(1, 12)] public int? Month { get; set; }
+    [Range(1753, 9999)] public int? Year { get; set; }
+    [Range(1, 4)] public int? Quarter { get; set; }
+    public bool? HasPenalty { get; set; }
+    [StringLength(25)] public string? PenaltyReason { get; set; }
+    public decimal? PenaltyFrom { get; set; }
+    public decimal? PenaltyTo { get; set; }
+    public decimal? NetSalaryFrom { get; set; }
+    public decimal? NetSalaryTo { get; set; }
     [StringLength(200, ErrorMessage = "Từ khóa tối đa 200 ký tự.")]
     public string? Keyword { get; set; }
     public bool UseAmount { get; set; }

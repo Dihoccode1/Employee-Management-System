@@ -527,14 +527,17 @@ public sealed class EmployeeForm : Form
         try
         {
             _min_base_salary = await _parameter_service.GetDecimalValueAsync("MIN_BASE_SALARY", 4960000m);
+            if (IsDisposed) return;
             _param_hint_label.Text = $"Lương CB tối thiểu theo tham số hệ thống: {_min_base_salary:N0} VNĐ";
             if (!_is_edit_mode && string.IsNullOrWhiteSpace(_txt_code.Text))
                 _txt_salary.Text = _min_base_salary.ToString("0.##", CultureInfo.InvariantCulture);
 
             List<Employee> list = await _employee_service.GetAllAsync();
+            if (IsDisposed) return;
             _cached_items = new ArrayList(list);
             var departments = await _department_service.GetAllAsync();
             var positions = await _position_service.GetAllAsync();
+            if (IsDisposed) return;
             BindSearchOptions(_search_department, departments.Select(item => new SearchOption(item.Id, item.Name)));
             BindSearchOptions(_search_position, positions.Select(item => new SearchOption(item.Id, item.Name)));
             BindSearchOptions(_search_status, list.Select(item => item.Status).Where(status => !string.IsNullOrWhiteSpace(status))
@@ -544,7 +547,7 @@ public sealed class EmployeeForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Lỗi tải danh sách nhân viên", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (!IsDisposed) MessageBox.Show(this, ex.Message, "Lỗi tải danh sách nhân viên", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
@@ -577,6 +580,7 @@ public sealed class EmployeeForm : Form
             };
 
             string saved_id = await _employee_service.SaveAsync(dto, is_edit_mode);
+            if (IsDisposed) return;
             ResetEmployeeEditor();
             await LoadDataAsync();
             MessageBox.Show(this, is_edit_mode ? $"Đã cập nhật hồ sơ nhân viên {saved_id}." : $"Đã thêm nhân viên {saved_id}.",
@@ -584,7 +588,7 @@ public sealed class EmployeeForm : Form
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
-            MessageBox.Show(this, ex.Message, "Kiểm tra hồ sơ nhân viên", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (!IsDisposed) MessageBox.Show(this, ex.Message, "Kiểm tra hồ sơ nhân viên", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 

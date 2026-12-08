@@ -12,7 +12,7 @@ internal static class PenaltyReasonSeedCases
         var connection = new MyConnection(connection_string);
         var monthly_attendance_dao = new MonthlyAttendanceDAO(connection);
         var attendance_dao = new AttendanceDAO(connection);
-        var payroll_dao = new PayrollDAO(connection);
+        BangLuongDAO payroll_dao = new BangLuongDAO(connection);
         var status_dao = new AttendanceStatusDAO(connection);
         string status_id = await status_dao.SaveAsync("", "Nghỉ không phép", "Kiểm tra bổ sung lý do");
         var inserted_employee = new List<string>();
@@ -23,11 +23,11 @@ internal static class PenaltyReasonSeedCases
             using var command = new SqlCommand("""
                 IF (SELECT COALESCE(CONVERT(bigint,current_value),0) FROM sys.sequences WHERE object_id=OBJECT_ID(N'dbo.Payroll_KeySequence')) < 4
                     ALTER SEQUENCE dbo.Payroll_KeySequence RESTART WITH 5;
-                INSERT dbo.Employees (Employee_ID,FullName,HireDate,CurrentBaseSalary)
+                INSERT dbo.NhanVien (Employee_ID,FullName,HireDate,CurrentBaseSalary)
                 OUTPUT INSERTED.Employee_ID
                 SELECT v.Id,N'Nhân viên kiểm thử phạt','20260101',10000000
                 FROM (VALUES ('NV002'),('NV003')) v(Id)
-                WHERE NOT EXISTS (SELECT 1 FROM dbo.Employees e WHERE e.Employee_ID=v.Id);
+                WHERE NOT EXISTS (SELECT 1 FROM dbo.NhanVien e WHERE e.Employee_ID=v.Id);
                 """, cn);
             using var doc = await command.ExecuteReaderAsync();
             while (await doc.ReadAsync()) inserted_employee.Add(doc.GetString(0));
@@ -44,7 +44,7 @@ internal static class PenaltyReasonSeedCases
             {
                 EmployeeId=employee,AttendanceStatusId=status_id,WorkDate=new(year,month,10+i),CheckIn=TimeSpan.Zero,CheckOut=TimeSpan.Zero
             }));
-            string id=payroll_dao.Add(new() { EmployeeId=employee,MonthlyAttendanceId=attendance_service,SalaryMonth=month,SalaryYear=year,SalaryQuarter=(month-1)/3+1,
+            string id=payroll_dao.Them(new() { EmployeeId=employee,MonthlyAttendanceId=attendance_service,SalaryMonth=month,SalaryYear=year,SalaryQuarter=(month-1)/3+1,
                 WorkDays=26-day_count,BaseSalary=10000000,Penalty=penalty,NetSalary=10000000-penalty,Status="Chờ chi trả",PenaltyReason=reason,
                 SourceDetails=has_source ? new() : null });
             payroll_ids.Add(id); return id;
@@ -61,14 +61,14 @@ internal static class PenaltyReasonSeedCases
         {
             await cn.OpenAsync();
             using var command=new SqlCommand("""
-                INSERT dbo.Payroll (Payroll_ID,Employee_ID,MonthlyAttendance_ID,SalaryMonth,SalaryYear,SalaryQuarter,WorkDays,
+                INSERT dbo.BangLuong (Payroll_ID,Employee_ID,MonthlyAttendance_ID,SalaryMonth,SalaryYear,SalaryQuarter,WorkDays,
                     HolidayBonus,ProjectBonus,PositionAllowance,SeniorityAllowance,ProjectAllowance,Penalty,BaseSalary,NetSalary,Status)
                 VALUES ('BL004','NV002',@Cong,11,2026,4,25,0,0,0,0,0,100000,10000000,9900000,N'Chờ chi trả');
                 """,cn);
             command.Parameters.AddWithValue("@Cong",sample_attendance); await command.ExecuteNonQueryAsync();
         }
         payroll_ids.Add("BL004");
-        var before=(await payroll_dao.LoadItemsAsync()).ToDictionary(x=>x.Id);
+        var before=(await payroll_dao.DocDanhSachAsync()).ToDictionary(x=>x.Id);
         string script=await File.ReadAllTextAsync(Path.Combine(origin,"database","16_PenaltyReasonSeed.sql"));
         script=script.Replace("HumanResourceManagement",new SqlConnectionStringBuilder(connection_string).InitialCatalog);
         for(int attempt=0;attempt<2;attempt++)
@@ -80,7 +80,7 @@ internal static class PenaltyReasonSeedCases
                 using var command=new SqlCommand(batch,cn); await command.ExecuteNonQueryAsync();
             }
         }
-        var after=(await payroll_dao.LoadItemsAsync()).ToDictionary(x=>x.Id);
+        var after=(await payroll_dao.DocDanhSachAsync()).ToDictionary(x=>x.Id);
         Program.Assert(after[matches].PenaltyReason.Contains("2 ngày") && after[matches].PenaltyReason.Contains("10/09/2026")
             && after[matches].PenaltyReason.Contains("11/09/2026") && after[matches].PenaltyRule?.Name=="Nghỉ không phép",
             "Lý do có đúng số ngày, ngày nghỉ và quy định tương ứng với dữ liệu mẫu.");
@@ -90,7 +90,7 @@ internal static class PenaltyReasonSeedCases
             Program.Assert(after[id].PenaltyReason=="" && after[id].PenaltyRuleId is null,"Không suy đoán cho bản ghi thiếu hoặc lệch căn cứ.");
         Program.Assert(after[existing].PenaltyReason==before[existing].PenaltyReason && after.Values.All(x=>x.Penalty==before[x.Id].Penalty && x.NetSalary==before[x.Id].NetSalary),
             "Giữ lý do đã nhập và toàn bộ tiền phạt/lương thực nhận.");
-        foreach(string id in payroll_ids) await new PayrollBUS(payroll_dao,monthly_attendance_dao,new PayrollInputsDAO(connection)).DeleteAsync(id);
+        foreach(string id in payroll_ids) await new BangLuongBUS(payroll_dao,monthly_attendance_dao,new PayrollInputsDAO(connection)).XoaAsync(id);
         foreach(string id in daily_attendance_ids) await attendance_dao.DeleteAsync(id);
         foreach(string id in attendance_ids) await monthly_attendance_dao.DeleteAsync(id);
         await status_dao.DeleteAsync(status_id);

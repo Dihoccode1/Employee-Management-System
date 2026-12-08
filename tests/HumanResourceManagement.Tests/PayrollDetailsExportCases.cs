@@ -17,7 +17,9 @@ internal static class PayrollDetailsExportCases
             Payroll = new() { Id = "BLTEST", EmployeeId = "NVTEST", EmployeeName = "Nguyễn Hải", SalaryMonth = 9, SalaryYear = 2026 },
             SourceNote = "Đối chiếu chứng từ hiện tại.",
             Sources = [new() { Property = "ProjectBonus", Title = "Thưởng dự án", SavedAmount = 1234.56m,
-                Columns = ["Mã thưởng", "Mã dự án", "Lý do", "Số tiền (đ)"], Rows = [["KT1", "DA1", reason, 1234.56m]] }]
+                Columns = ["Mã thưởng", "Mã dự án", "Lý do", "Số tiền (đ)"], Rows = [["KT1", "DA1", reason, 1234.56m]] },
+                new() { Property = nameof(Payroll.ProjectAllowance), Title = "Phụ cấp dự án", SavedAmount = 0,
+                    PeriodNotice = "Tháng 09/2026 không phát sinh phụ cấp dự án trong bảng lương này.", Columns = ["Mã", "Số tiền (đ)"] }]
         };
         report.Components.Add(new("Thưởng dự án", $"Dự án DA1{Environment.NewLine}Dự án DA2{Environment.NewLine}{reason}", 1234.56m));
         report.Components.Add(new("Tiền phạt", "BB001: Đi trễ", 100.25m));
@@ -40,6 +42,8 @@ internal static class PayrollDetailsExportCases
                 .Select(c => decimal.Parse(c.Element(ns + "v")!.Value, CultureInfo.InvariantCulture)).ToList();
             Program.Assert(numbers.Contains(1234.56m) && numbers.Contains(100.25m) && numbers.Contains(1134.31m), "Tiền Excel là số thật, giữ đủ hai chữ số lẻ.");
             Program.Assert(!total.Descendants(ns + "f").Any(), "Nội dung xuất là dữ liệu đã lưu, không tạo công thức từ văn bản người nhập.");
+            Program.Assert(source.Descendants(ns + "t").Any(item => item.Value == report.Sources[1].PeriodNotice),
+                "Excel giữ thông báo không phát sinh theo đúng loại khoản và tháng lương.");
         }
         finally { if (File.Exists(file)) File.Delete(file); }
         await Program.Reject<ArgumentException>(() => { export.ExportExcel("", report); return Task.CompletedTask; });

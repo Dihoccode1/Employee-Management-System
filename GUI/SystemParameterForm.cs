@@ -101,6 +101,9 @@ public sealed class SystemParameterForm : Form
             _btn_new, _btn_add, _btn_edit, _btn_delete, _load_button,
             _parameter_list
         ]);
+        var export = SearchResultsExcelExport.CreateButton(_parameter_list, () => "Tham số nghiệp vụ");
+        export.Location = new Point(470, 146);
+        Controls.Add(export);
 
         _load_button.Click += async (_, _) => await LoadDataAsync();
         _btn_new.Click += (_, _) => SwitchToAddMode();

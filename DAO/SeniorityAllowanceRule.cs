@@ -2,6 +2,8 @@ namespace DAO;
 
 public sealed record SeniorityAllowanceRule
 {
+    public int? MinimumTenureMonths { get; init; }
+    public bool IsProjectAllowance { get; init; }
     [System.Text.Json.Serialization.JsonPropertyName("id")]
     public string Id { get; init; } = string.Empty;
     [System.Text.Json.Serialization.JsonPropertyName("name")]

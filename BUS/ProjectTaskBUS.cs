@@ -21,6 +21,23 @@ public sealed class ProjectTaskBUS
 
     public async Task<string> SaveAsync(ProjectTask item)
     {
+        Validate(item);
+        if (string.IsNullOrEmpty(item.Id)) return await _dao.AddAsync(item);
+        await _dao.UpdateAsync(item);
+        return item.Id;
+    }
+
+    public Task<string> AddWithNewDetailAsync(string project_id,ProjectTask item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        ProjectValidation.PositiveId(project_id,"dự án");
+        if(!string.IsNullOrEmpty(item.Id))throw new ArgumentException("Công việc mới phải để trống mã.");
+        Validate(item,true);
+        return _dao.AddWithNewDetailAsync(project_id,item);
+    }
+
+    private static void Validate(ProjectTask item,bool create_detail=false)
+    {
         ArgumentNullException.ThrowIfNull(item);
         ProjectValidation.RecordId(item.Id);
         if(string.IsNullOrEmpty(item.Id))
@@ -28,7 +45,7 @@ public sealed class ProjectTaskBUS
             if(item.CompletedDate is DateTime completed) CreationPeriodValidation.Day(completed,"Ngày hoàn thành công việc");
         }
         item.Status = ProjectValidation.RequiredText(item.Status, "trạng thái", 50);
-        ProjectValidation.PositiveId(item.ProjectDetailId, "chi tiết dự án");
+        if(!create_detail) ProjectValidation.PositiveId(item.ProjectDetailId, "chi tiết dự án");
         item.Name = ProjectValidation.RequiredText(item.Name, "tên công việc", 200);
         item.Description = ProjectValidation.OptionalText(item.Description, "mô tả", 2000);
         item.Type = ProjectValidation.OptionalText(item.Type, "loại công việc", 100);
@@ -38,12 +55,6 @@ public sealed class ProjectTaskBUS
         ProjectValidation.Number(item.CompletionPercentage, "Tiến độ", 100);
         ProjectValidation.Dates(item.StartDate, item.Deadline, item.CompletedDate);
 
-        // Mã rỗng là thêm mới; mã đã có xác định bản ghi cần cập nhật.
-        if (string.IsNullOrEmpty(item.Id))
-            return await _dao.AddAsync(item);
-
-        await _dao.UpdateAsync(item);
-        return item.Id;
     }
 
     public Task DeleteAsync(string id)
@@ -63,10 +74,12 @@ public sealed class ProjectTaskBUS
         if (filter.StartFrom?.Date > filter.StartTo?.Date) throw new ArgumentException("Ngày bắt đầu từ không được sau ngày đến.");
         var criteria = new List<Func<ProjectTask, bool>>();
         string id = filter.Id.Trim(), name = filter.Name.Trim(), detail_id = filter.ProjectDetailId.Trim();
+        string project_id = filter.ProjectId.Trim();
         string type = filter.Type.Trim(), priority = filter.Priority.Trim(), status = filter.Status.Trim();
         if (id.Length > 0) criteria.Add(item => item.Id.Contains(id, StringComparison.OrdinalIgnoreCase));
         if (name.Length > 0) criteria.Add(item => item.Name.Contains(name, StringComparison.OrdinalIgnoreCase));
-        if (detail_id.Length > 0) criteria.Add(item => item.ProjectDetailId == detail_id);
+        if (project_id.Length > 0) criteria.Add(item => string.Equals(item.ProjectId, project_id, StringComparison.OrdinalIgnoreCase));
+        if (detail_id.Length > 0) criteria.Add(item => string.Equals(item.ProjectDetailId, detail_id, StringComparison.OrdinalIgnoreCase));
         if (type.Length > 0) criteria.Add(item => filter.ExactMatch?string.Equals(item.Type,type,StringComparison.OrdinalIgnoreCase):item.Type.Contains(type, StringComparison.OrdinalIgnoreCase));
         if (priority.Length > 0) criteria.Add(item => filter.ExactMatch?string.Equals(item.Priority,priority,StringComparison.OrdinalIgnoreCase):item.Priority.Contains(priority, StringComparison.OrdinalIgnoreCase));
         if (status.Length > 0) criteria.Add(item => filter.ExactMatch?string.Equals(item.Status,status,StringComparison.OrdinalIgnoreCase):item.Status.Contains(status, StringComparison.OrdinalIgnoreCase));
@@ -94,6 +107,7 @@ public sealed class ProjectTaskBUS
             if (item.Id.ToString().Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                 item.Status.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                 item.Name.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                item.ProjectId.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                 item.ProjectName.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                 item.Type.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
                 item.Priority.Contains(keyword, StringComparison.OrdinalIgnoreCase))

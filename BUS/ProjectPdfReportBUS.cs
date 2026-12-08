@@ -21,6 +21,18 @@ public sealed class ProjectPdfReportBUS
     private const float TopY = 795f;
     private const float BottomMarginY = 50f;
 
+    // Tái sử dụng bộ dựng PDF và font Unicode cho hồ sơ nhân viên, dự án và chi tiết dự án.
+    internal void ExportRecordDetailsToPdf(string file_path, RecordDetailsReport report)
+    {
+        var (regular, bold) = ResolveUnicodeFonts();
+        var writer = new PdfDocumentBuilder(TrueTypeFontInfo.Load(regular), TrueTypeFontInfo.Load(bold),
+            PageWidth, PageHeight, MarginX, TopY, BottomMarginY);
+        writer.DrawCenteredText(report.Title, 15f, true, 27f);
+        writer.DrawRecordSubtitle(report.Subtitle);
+        foreach (var section in report.Sections) writer.DrawRecordDetailsSection(section, report.RecordId);
+        File.WriteAllBytes(file_path, writer.BuildPdfBytes());
+    }
+
     public void ExportPayrollDetailsToPdf(string file_path, PayrollDetailsReport report)
     {
         if (string.IsNullOrWhiteSpace(file_path)) throw new ArgumentException("Chọn đường dẫn PDF.");
@@ -30,13 +42,23 @@ public sealed class ProjectPdfReportBUS
             PageWidth, PageHeight, MarginX, TopY, BottomMarginY);
         var payroll_record = report.Payroll;
         var culture = CultureInfo.GetCultureInfo("vi-VN");
-        writer.DrawCenteredText("BẢNG LƯƠNG CHI TIẾT", 16f, true, 25f);
-        writer.DrawWrappedText($"Bảng lương: {payroll_record.Id} | Kỳ: {payroll_record.SalaryMonth:00}/{payroll_record.SalaryYear} - Quý {payroll_record.SalaryQuarter}");
-        writer.DrawWrappedText($"Nhân viên: {payroll_record.EmployeeName} | Mã nhân viên: {payroll_record.EmployeeId}");
-        writer.DrawWrappedText($"Chấm công tháng: {payroll_record.MonthlyAttendanceId} | Ngày công: {payroll_record.WorkDays.ToString("0.##", culture)}");
-        writer.DrawWrappedText($"Lương cơ bản: {payroll_record.BaseSalary.ToString("#,##0.##", culture)} đ | Trạng thái: {payroll_record.Status}");
+        var annual=report.AnnualSummary;
+        if(annual is null)
+        {
+            writer.DrawCenteredText("BẢNG LƯƠNG CHI TIẾT", 16f, true, 25f);
+            writer.DrawWrappedText($"Bảng lương: {payroll_record.Id} | Kỳ: {payroll_record.SalaryMonth:00}/{payroll_record.SalaryYear} - Quý {payroll_record.SalaryQuarter}");
+            writer.DrawWrappedText($"Nhân viên: {payroll_record.EmployeeName} | Mã nhân viên: {payroll_record.EmployeeId}");
+            writer.DrawWrappedText($"Chấm công tháng: {payroll_record.MonthlyAttendanceId} | Ngày công: {payroll_record.WorkDays.ToString("0.##", culture)}");
+            writer.DrawWrappedText($"Lương cơ bản: {payroll_record.BaseSalary.ToString("#,##0.##", culture)} đ | Trạng thái: {payroll_record.Status}");
+        }
+        else
+        {
+            writer.DrawCenteredText("BẢNG LƯƠNG "+annual.PeriodLabel.ToUpperInvariant(),16f,true,25f);
+            writer.DrawWrappedText($"Nhân viên: {annual.EmployeeName} | Mã nhân viên: {annual.EmployeeId}");
+            writer.DrawWrappedText($"Kỳ lương: {annual.PeriodLabel} | Đã có: {annual.MonthCount}/{annual.ExpectedMonthCount} tháng | Tổng ngày công: {annual.WorkDays.ToString("0.##",culture)}");
+        }
         writer.DrawWrappedText(report.SourceNote);
-        foreach (var component in report.Components) writer.DrawSalaryComponents(component, payroll_record.Id);
+        foreach (var component in report.Components) writer.DrawSalaryComponents(component, annual is null?payroll_record.Id:annual.PeriodLabel);
         File.WriteAllBytes(file_path, writer.BuildPdfBytes());
     }
 
@@ -235,6 +257,87 @@ public sealed class ProjectPdfReportBUS
                 else row = candidate;
             }
             if (row.Length > 0) DrawText(row, 9f, false, 20f);
+        }
+
+        public void DrawRecordSubtitle(string text)
+        {
+            foreach (string line in WrapDetailsText(text, _regular, 9.5f, _content_width))
+                DrawText(line, 9.5f, false, 16f);
+            _cursor_y -= 10f;
+        }
+
+        // Bảng nhãn/giá trị tự xuống dòng và chia trang, không cắt bằng dấu ba chấm.
+        public void DrawRecordDetailsSection(RecordDetailsSection section, string record_id)
+        {
+            const float label_width = 150f, font_size = 9.5f, line_height = 13f, padding = 7f;
+            var fields = section.Fields.Select(field => (
+                Labels: WrapDetailsText(field.Label, _bold, font_size, label_width - padding * 2),
+                Values: WrapDetailsText(field.Value, _regular, font_size, _content_width - label_width - padding * 2))).ToList();
+            float full_height = WrapDetailsText(section.Title, _bold, 10f, _content_width - 16f).Count * line_height + 12f
+                + fields.Sum(field => Math.Max(field.Labels.Count, field.Values.Count) * line_height + padding * 2) + 14f;
+            // Giữ trọn một nhóm/công việc trên cùng trang nếu nhóm đó vừa một trang A4.
+            if (full_height <= _top_y - _bottom_y) EnsureSpace(full_height);
+            void Header(bool continued)
+            {
+                EnsureSpace(55f);
+                var lines = WrapDetailsText(section.Title + (continued ? $" (tiếp - {record_id})" : ""),
+                    _bold, 10f, _content_width - 16f);
+                float height = lines.Count * line_height + 12f;
+                EnsureSpace(height + 30f);
+                DrawRowBackground(_cursor_y - height, height, true);
+                for (int index = 0; index < lines.Count; index++)
+                    EmitText(_margin_x + 8, _cursor_y - 15 - index * line_height, lines[index], 10f, true);
+                _cursor_y -= height;
+            }
+            Header(false);
+            foreach (var field in fields)
+            {
+                var labels = field.Labels;
+                var values = field.Values;
+                int line_count = Math.Max(labels.Count, values.Count), offset = 0;
+                while (offset < line_count)
+                {
+                    int available = (int)((_cursor_y - _bottom_y - padding * 2) / line_height);
+                    if (available < 1) { AddNewPage(); Header(true); continue; }
+                    int take = Math.Min(available, line_count - offset);
+                    float height = take * line_height + padding * 2;
+                    float bottom = _cursor_y - height;
+                    CurrentStream.AppendFormat(CultureInfo.InvariantCulture,
+                        "0.45 w 0.78 0.82 0.86 RG {0:0.##} {1:0.##} {2:0.##} {3:0.##} re S {4:0.##} {1:0.##} {5:0.##} {3:0.##} re S 0 0 0 RG\n",
+                        _margin_x, bottom, label_width, height, _margin_x + label_width, _content_width - label_width);
+                    for (int index = 0; index < take; index++)
+                    {
+                        float y = _cursor_y - padding - font_size - index * line_height;
+                        if (offset + index < labels.Count) EmitText(_margin_x + padding, y, labels[offset + index], font_size, true);
+                        if (offset + index < values.Count) EmitText(_margin_x + label_width + padding, y, values[offset + index], font_size, false);
+                    }
+                    _cursor_y = bottom;
+                    offset += take;
+                }
+            }
+            _cursor_y -= 14f;
+        }
+
+        private static List<string> WrapDetailsText(string text, TrueTypeFontInfo font, float font_size, float width)
+        {
+            var lines = new List<string>();
+            foreach (string paragraph in text.Replace("\r\n", "\n").Replace('\r', '\n')
+                .Replace('—', '-').Replace('–', '-').Replace('‑', '-').Split('\n'))
+            {
+                string line = "";
+                foreach (char character in paragraph)
+                {
+                    if (line.Length > 0 && font.MeasureWidth(line + character, font_size) > width)
+                    {
+                        int gap = line.LastIndexOf(' ');
+                        if (gap > 0) { lines.Add(line[..gap]); line = line[(gap + 1)..]; }
+                        else { lines.Add(line); line = ""; }
+                    }
+                    line += character;
+                }
+                lines.Add(line);
+            }
+            return lines;
         }
 
         // Giữ toàn bộ dòng giải thích, kể cả nhiều dự án và lý do dài nhiều trang.

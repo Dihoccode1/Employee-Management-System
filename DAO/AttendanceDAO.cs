@@ -15,8 +15,8 @@ public sealed class AttendanceDAO(MyConnection connection_factory)
         command.CommandText = """
             SELECT a.Attendance_ID, a.Employee_ID, a.AttendanceStatus_ID, a.WorkDate,
                    a.CheckIn, a.CheckOut, a.AttendanceStatus, e.FullName
-            FROM dbo.Attendance AS a
-            JOIN dbo.Employees AS e ON e.Employee_ID = a.Employee_ID
+            FROM dbo.ChamCongNgay AS a
+            JOIN dbo.NhanVien AS e ON e.Employee_ID = a.Employee_ID
             ORDER BY a.WorkDate DESC, a.Attendance_ID DESC;
             """;
 
@@ -49,11 +49,11 @@ public sealed class AttendanceDAO(MyConnection connection_factory)
         // Lấy tên trạng thái từ bảng cha ngay khi lưu để mã và tên khớp nhau.
         command.CommandText = string.IsNullOrEmpty(record.Id)
             ? """
-                INSERT dbo.Attendance
+                INSERT dbo.ChamCongNgay
                     (Employee_ID, AttendanceStatus_ID, WorkDate, CheckIn, CheckOut, AttendanceStatus)
                 OUTPUT INSERTED.Attendance_ID
                 SELECT @EmployeeId, s.AttendanceStatus_ID, @WorkDate, @CheckIn, @CheckOut, s.AttendanceStatus
-                FROM dbo.AttendanceStatuses AS s
+                FROM dbo.TrangThaiChamCong AS s
                 WHERE s.AttendanceStatus_ID = @StatusId;
                 """
             : """
@@ -61,8 +61,8 @@ public sealed class AttendanceDAO(MyConnection connection_factory)
                 SET Employee_ID = @EmployeeId, AttendanceStatus_ID = s.AttendanceStatus_ID, WorkDate = @WorkDate,
                     CheckIn = @CheckIn, CheckOut = @CheckOut, AttendanceStatus = s.AttendanceStatus
                 OUTPUT INSERTED.Attendance_ID
-                FROM dbo.Attendance AS a
-                JOIN dbo.AttendanceStatuses AS s ON s.AttendanceStatus_ID = @StatusId
+                FROM dbo.ChamCongNgay AS a
+                JOIN dbo.TrangThaiChamCong AS s ON s.AttendanceStatus_ID = @StatusId
                 WHERE a.Attendance_ID = @Id;
                 """;
 
@@ -76,7 +76,7 @@ public sealed class AttendanceDAO(MyConnection connection_factory)
     }
 
     public Task DeleteAsync(string record_id) =>
-        DeleteAsync("DELETE FROM dbo.Attendance WHERE Attendance_ID = @Id;", record_id);
+        DeleteAsync("DELETE FROM dbo.ChamCongNgay WHERE Attendance_ID = @Id;", record_id);
 
     private static async Task<string> SaveAsync(SqlCommand command)
     {

@@ -127,9 +127,9 @@ internal static class DemoReadinessCases
         var reward_rule = (await reward_rules.GetAllAsync()).Single(item => item.Id == reward_rule_id);
         await reward_rules.SaveAsync(reward_rule with { RewardAmount = 500000.75m, Description = "Đã cập nhật" });
         Program.Assert((await reward_rules.GetAllAsync()).Single(item => item.Id == reward_rule_id).RewardAmount == 500000.75m, "Reward rule update persists.");
-        var allowances = ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection_string);
-        var rewards = ServiceFactory.CreateEmployeeRewardService(connection_string);
-        string allowance_id = await allowances.AddAsync(new EmployeeAllowance
+        PhuCapNhanVienBUS allowances = ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection_string);
+        KhenThuongNhanVienBUS rewards = ServiceFactory.CreateEmployeeRewardService(connection_string);
+        string allowance_id = await allowances.ThemAsync(new EmployeeAllowance
         {
             EmployeeId = employee_id,
             AllowanceRuleId = allowance_rule_id,
@@ -139,21 +139,21 @@ internal static class DemoReadinessCases
             Reason = "Ban đầu",
             PaymentStatus = "Chờ chi trả"
         });
-        Program.Assert(allowances.ContainsId(allowance_id), "Allowance add updates the BUS ArrayList after SQL succeeds.");
-        allowances.LoadItems();
-        Program.Assert(allowances.Items.Cast<EmployeeAllowance>().Any(item => item.Id == allowance_id),
+        Program.Assert(allowances.KiemTraTrungMa(allowance_id), "Allowance add updates the BUS ArrayList after SQL succeeds.");
+        allowances.DocDanhSach();
+        Program.Assert(allowances.DanhSach.Cast<EmployeeAllowance>().Any(item => item.Id == allowance_id),
             "Đọc phụ cấp theo mẫu nạp đủ dữ liệu SQL vào ArrayList.");
-        var allowance_item = (await allowances.GetAllAsync()).Single(item => item.Id == allowance_id);
-        await allowances.UpdateAsync(allowance_item with { AllowanceAmount = 120000.50m, Reason = "Đã sửa" });
-        Program.Assert((await allowances.GetAllAsync()).Single(item => item.Id == allowance_id).Reason == "Đã sửa", "Employee allowance update persists.");
-        int allowance_count = (await allowances.GetAllAsync()).Count;
-        await Program.Reject<ArgumentException>(() => allowances.AddAsync(allowance_item));
-        await Program.Reject<ArgumentException>(() => allowances.UpdateAsync(allowance_item with { Id = "" }));
-        await Program.Reject<InvalidOperationException>(() => allowances.UpdateAsync(allowance_item with { Id = "PCNV_KHONG_TON_TAI" }));
-        Program.Assert(!allowances.ContainsId("PCNV_KHONG_TON_TAI"), "Failed allowance edit does not add a phantom cached record.");
-        Program.Assert((await allowances.GetAllAsync()).Count == allowance_count,
+        var allowance_item = (await allowances.LayDanhSachAsync()).Single(item => item.Id == allowance_id);
+        await allowances.SuaAsync(allowance_item with { AllowanceAmount = 120000.50m, Reason = "Đã sửa" });
+        Program.Assert((await allowances.LayDanhSachAsync()).Single(item => item.Id == allowance_id).Reason == "Đã sửa", "Employee allowance update persists.");
+        int allowance_count = (await allowances.LayDanhSachAsync()).Count;
+        await Program.Reject<ArgumentException>(() => allowances.ThemAsync(allowance_item));
+        await Program.Reject<ArgumentException>(() => allowances.SuaAsync(allowance_item with { Id = "" }));
+        await Program.Reject<InvalidOperationException>(() => allowances.SuaAsync(allowance_item with { Id = "PCNV_KHONG_TON_TAI" }));
+        Program.Assert(!allowances.KiemTraTrungMa("PCNV_KHONG_TON_TAI"), "Failed allowance edit does not add a phantom cached record.");
+        Program.Assert((await allowances.LayDanhSachAsync()).Count == allowance_count,
             "Allowance add rejects existing IDs; edit rejects empty/missing IDs without inserting.");
-        string reward_id = await rewards.AddAsync(new EmployeeReward
+        string reward_id = await rewards.ThemAsync(new EmployeeReward
         {
             EmployeeId = employee_id,
             RewardRuleId = reward_rule_id,
@@ -162,69 +162,69 @@ internal static class DemoReadinessCases
             Reason = "Ban đầu",
             PaymentStatus = "Chờ chi trả"
         });
-        Program.Assert(rewards.ContainsId(reward_id), "Reward add updates the BUS ArrayList after SQL succeeds.");
-        rewards.LoadItems();
-        Program.Assert(rewards.Items.Cast<EmployeeReward>().Any(item => item.Id == reward_id),
+        Program.Assert(rewards.KiemTraTrungMa(reward_id), "Reward add updates the BUS ArrayList after SQL succeeds.");
+        rewards.DocDanhSach();
+        Program.Assert(rewards.DanhSach.Cast<EmployeeReward>().Any(item => item.Id == reward_id),
             "Đọc khen thưởng theo mẫu nạp đủ dữ liệu SQL vào ArrayList.");
-        var reward = (await rewards.GetAllAsync()).Single(item => item.Id == reward_id);
-        await rewards.UpdateAsync(reward with { RewardAmount = 520000.25m, Reason = "Đã sửa" });
-        Program.Assert((await rewards.GetAllAsync()).Single(item => item.Id == reward_id).Reason == "Đã sửa", "Employee reward update persists.");
-        int reward_count = (await rewards.GetAllAsync()).Count;
-        await Program.Reject<ArgumentException>(() => rewards.AddAsync(reward));
-        await Program.Reject<ArgumentException>(() => rewards.UpdateAsync(reward with { Id = "" }));
-        await Program.Reject<InvalidOperationException>(() => rewards.UpdateAsync(reward with { Id = "KT_KHONG_TON_TAI" }));
-        Program.Assert(!rewards.ContainsId("KT_KHONG_TON_TAI"), "Failed reward edit does not add a phantom cached record.");
-        Program.Assert((await rewards.GetAllAsync()).Count == reward_count,
+        var reward = (await rewards.LayDanhSachAsync()).Single(item => item.Id == reward_id);
+        await rewards.SuaAsync(reward with { RewardAmount = 520000.25m, Reason = "Đã sửa" });
+        Program.Assert((await rewards.LayDanhSachAsync()).Single(item => item.Id == reward_id).Reason == "Đã sửa", "Employee reward update persists.");
+        int reward_count = (await rewards.LayDanhSachAsync()).Count;
+        await Program.Reject<ArgumentException>(() => rewards.ThemAsync(reward));
+        await Program.Reject<ArgumentException>(() => rewards.SuaAsync(reward with { Id = "" }));
+        await Program.Reject<InvalidOperationException>(() => rewards.SuaAsync(reward with { Id = "KT_KHONG_TON_TAI" }));
+        Program.Assert(!rewards.KiemTraTrungMa("KT_KHONG_TON_TAI"), "Failed reward edit does not add a phantom cached record.");
+        Program.Assert((await rewards.LayDanhSachAsync()).Count == reward_count,
             "Reward add rejects existing IDs; edit rejects empty/missing IDs without inserting.");
-        var payrolls = ServiceFactory.CreatePayrollService(connection_string);
-        Payroll payroll = await payrolls.CalculatePayrollAsync(monthly_id, 200000.50m, 100000.25m, "Chờ chi trả");
+        BangLuongBUS payrolls = ServiceFactory.CreatePayrollService(connection_string);
+        Payroll payroll = await payrolls.TinhLuongAsync(monthly_id, 200000.50m, 100000.25m, "Chờ chi trả");
         Program.Assert(payroll.BaseSalary == 7800000 && payroll.SeniorityAllowance == 120000.50m && payroll.HolidayBonus == 520000.25m
             && payroll.NetSalary == 1340001.00m, "Net salary agrees with independently calculated days, rewards, allowances and penalty.");
-        string payroll_id = await payrolls.AddAsync(monthly_id, 200000.50m, 100000.25m, "Chờ chi trả",
+        string payroll_id = await payrolls.ThemAsync(monthly_id, 200000.50m, 100000.25m, "Chờ chi trả",
             "Đi muộn theo biên bản kiểm thử", "Phụ cấp kiêm nhiệm");
-        var payroll_with_saved_source = (await payrolls.GetAllAsync()).Single(item => item.Id == payroll_id);
+        var payroll_with_saved_source = (await payrolls.LayDanhSachAsync()).Single(item => item.Id == payroll_id);
         Program.Assert(payroll_with_saved_source.SourceDetails is not null && payroll_with_saved_source.PenaltyReason == "Đi muộn theo biên bản kiểm thử"
             && payroll_with_saved_source.PositionAllowanceReason == "Phụ cấp kiêm nhiệm", "Lý do và nguồn tính lương lưu/đọc lại đầy đủ từ SQL.");
-        await rewards.UpdateAsync(reward with { RewardAmount = 620000.25m });
-        var historical_source = await payrolls.GetExplanationAsync(payroll_with_saved_source, nameof(Payroll.HolidayBonus));
-        var current_source = await payrolls.GetExplanationAsync(payroll_with_saved_source with { SourceDetails = null }, nameof(Payroll.HolidayBonus));
+        await rewards.SuaAsync(reward with { RewardAmount = 620000.25m });
+        var historical_source = await payrolls.LayGiaiThichAsync(payroll_with_saved_source, nameof(Payroll.HolidayBonus));
+        var current_source = await payrolls.LayGiaiThichAsync(payroll_with_saved_source with { SourceDetails = null }, nameof(Payroll.HolidayBonus));
         Program.Assert(historical_source.HasSavedSource && historical_source.SourceTotal == 520000.25m
             && !current_source.HasSavedSource && current_source.SourceTotal == 620000.25m
             && current_source.SourceNote.Contains("khác số đã lưu"),
             "Sửa chứng từ không đổi nguồn lịch sử; bản cũ thiếu nguồn cảnh báo khi đối chiếu lệch.");
-        await rewards.UpdateAsync(reward with { RewardAmount = 520000.25m });
-        Program.Assert(payrolls.ContainsId(payroll_id), "Payroll add updates the BUS ArrayList with the SQL-generated ID.");
-        await payrolls.UpdateAsync(payroll_id, monthly_id, 200000.50m, 0, "Đã chi trả");
-        Payroll saved_payroll = (await payrolls.GetAllAsync()).Single(item => item.Id == payroll_id);
+        await rewards.SuaAsync(reward with { RewardAmount = 520000.25m });
+        Program.Assert(payrolls.KiemTraTrungMa(payroll_id), "Payroll add updates the BUS ArrayList with the SQL-generated ID.");
+        await payrolls.SuaAsync(payroll_id, monthly_id, 200000.50m, 0, "Đã chi trả");
+        Payroll saved_payroll = (await payrolls.LayDanhSachAsync()).Single(item => item.Id == payroll_id);
         Program.Assert(saved_payroll.NetSalary == 1440001.25m && saved_payroll.Status == "Đã chi trả", "Payroll update recalculates and persists.");
-        payrolls.LoadItems();
-        Payroll selected_item = payrolls.Items.Cast<Payroll>().Single(item => item.Id == payroll_id);
-        int payroll_index = payrolls.Items.IndexOf(selected_item);
-        await Program.Reject<ArgumentException>(() => Task.Run(() => payrolls.Edit(-1, saved_payroll)));
+        payrolls.DocDanhSach();
+        Payroll selected_item = payrolls.DanhSach.Cast<Payroll>().Single(item => item.Id == payroll_id);
+        int payroll_index = payrolls.DanhSach.IndexOf(selected_item);
+        await Program.Reject<ArgumentException>(() => Task.Run(() => payrolls.Sua(-1, saved_payroll)));
         await Program.Reject<ArgumentException>(() => Task.Run(() =>
-            payrolls.Edit(payroll_index, saved_payroll with { Id = "BL_KHONG_TON_TAI" })));
-        Program.Assert(ReferenceEquals(payrolls.Items[payroll_index], selected_item),
+            payrolls.Sua(payroll_index, saved_payroll with { Id = "BL_KHONG_TON_TAI" })));
+        Program.Assert(ReferenceEquals(payrolls.DanhSach[payroll_index], selected_item),
             "Sửa sai vị trí hoặc đổi mã bị từ chối trước khi thay danh sách hay ghi SQL.");
-        int payroll_count = (await payrolls.GetAllAsync()).Count;
-        await Program.Reject<ArgumentException>(() => payrolls.UpdateAsync("", monthly_id, 200000.50m, 0, "Đã chi trả"));
-        await Program.Reject<InvalidOperationException>(() => payrolls.UpdateAsync("BL_KHONG_TON_TAI", monthly_id, 200000.50m, 0, "Đã chi trả"));
-        Program.Assert(!payrolls.ContainsId("BL_KHONG_TON_TAI"), "Failed payroll edit does not add a phantom cached record.");
-        await Program.Reject<InvalidOperationException>(() => payrolls.AddAsync(monthly_id, 200000.50m, 0, "Đã chi trả"));
-        Program.Assert((await payrolls.GetAllAsync()).Count == payroll_count,
+        int payroll_count = (await payrolls.LayDanhSachAsync()).Count;
+        await Program.Reject<ArgumentException>(() => payrolls.SuaAsync("", monthly_id, 200000.50m, 0, "Đã chi trả"));
+        await Program.Reject<InvalidOperationException>(() => payrolls.SuaAsync("BL_KHONG_TON_TAI", monthly_id, 200000.50m, 0, "Đã chi trả"));
+        Program.Assert(!payrolls.KiemTraTrungMa("BL_KHONG_TON_TAI"), "Failed payroll edit does not add a phantom cached record.");
+        await Program.Reject<InvalidOperationException>(() => payrolls.ThemAsync(monthly_id, 200000.50m, 0, "Đã chi trả"));
+        Program.Assert((await payrolls.LayDanhSachAsync()).Count == payroll_count,
             "Payroll edit never inserts, and add cannot duplicate an existing monthly payroll.");
         await Program.Reject<InvalidOperationException>(() => monthly.DeleteAsync(monthly_id));
         await Program.Reject<InvalidOperationException>(() => allowance_rules.DeleteAsync(allowance_rule_id));
         await Program.Reject<InvalidOperationException>(() => reward_rules.DeleteAsync(reward_rule_id));
-        await Program.Reject<InvalidOperationException>(() => allowances.DeleteAsync(allowance_id));
-        Program.Assert(allowances.ContainsId(allowance_id), "FK-blocked deletion keeps the cached allowance.");
-        await payrolls.DeleteAsync(payroll_id);
-        Program.Assert(!payrolls.ContainsId(payroll_id), "Successful payroll deletion removes its cached record.");
+        await Program.Reject<InvalidOperationException>(() => allowances.XoaAsync(allowance_id));
+        Program.Assert(allowances.KiemTraTrungMa(allowance_id), "FK-blocked deletion keeps the cached allowance.");
+        await payrolls.XoaAsync(payroll_id);
+        Program.Assert(!payrolls.KiemTraTrungMa(payroll_id), "Successful payroll deletion removes its cached record.");
         await monthly.DeleteAsync(monthly_id);
         await attendance.DeleteAsync(day_id);
         await attendance.DeleteAsync(paid_day_id);
-        await allowances.DeleteAsync(allowance_id);
-        await rewards.DeleteAsync(reward_id);
-        Program.Assert(!allowances.ContainsId(allowance_id) && !rewards.ContainsId(reward_id),
+        await allowances.XoaAsync(allowance_id);
+        await rewards.XoaAsync(reward_id);
+        Program.Assert(!allowances.KiemTraTrungMa(allowance_id) && !rewards.KiemTraTrungMa(reward_id),
             "Successful allowance/reward deletions remove their cached records.");
         await allowance_rules.DeleteAsync(allowance_rule_id);
         await reward_rules.DeleteAsync(reward_rule_id);
@@ -300,18 +300,18 @@ internal static class DemoReadinessCases
         await Read("Attendance", () => ServiceFactory.CreateAttendanceService(connection_string).GetAllAsync());
         await Read("AttendanceStatuses", () => ServiceFactory.CreateAttendanceStatusService(connection_string).GetAllAsync());
         var monthly = await Read("MonthlyAttendance", () => ServiceFactory.CreateMonthlyAttendanceService(connection_string).GetAllAsync());
-        var payroll = await Read("Payroll", () => ServiceFactory.CreatePayrollService(connection_string).GetAllAsync());
+        var payroll = await Read("Payroll", () => ServiceFactory.CreatePayrollService(connection_string).LayDanhSachAsync());
         await Read("SeniorityAllowanceRules", () => ServiceFactory.CreateSeniorityAllowanceRuleService(connection_string).GetAllAsync());
-        await Read("EmployeeSeniorityAllowances", () => ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection_string).GetAllAsync());
+        await Read("EmployeeSeniorityAllowances", () => ServiceFactory.CreateEmployeeSeniorityAllowanceService(connection_string).LayDanhSachAsync());
         await Read("RewardRules", () => ServiceFactory.CreateRewardRuleService(connection_string).GetAllAsync());
-        await Read("EmployeeRewards", () => ServiceFactory.CreateEmployeeRewardService(connection_string).GetAllAsync());
+        await Read("EmployeeRewards", () => ServiceFactory.CreateEmployeeRewardService(connection_string).LayDanhSachAsync());
         await Read("SystemParameters", () => ServiceFactory.CreateSystemParameterService(connection_string).GetAllAsync());
         var monthly_service = ServiceFactory.CreateMonthlyAttendanceService(connection_string);
         MonthlyAttendance sample_month = monthly.First();
         var monthly_result = await monthly_service.CalculateAsync(sample_month.EmployeeId, sample_month.Month, sample_month.Year, sample_month.StandardWorkDays);
         Program.Assert(monthly_result.PayrollWorkDays >= 0, "Live monthly calculation works without saving.");
         var sample_payroll = payroll.First();
-        var payroll_result = await ServiceFactory.CreatePayrollService(connection_string).CalculatePayrollAsync(sample_payroll.MonthlyAttendanceId,
+        var payroll_result = await ServiceFactory.CreatePayrollService(connection_string).TinhLuongAsync(sample_payroll.MonthlyAttendanceId,
             sample_payroll.PositionAllowance, sample_payroll.Penalty, sample_payroll.Status);
         Program.Assert(payroll_result.NetSalary >= 0, "Live payroll preview works without saving.");
         Console.WriteLine("PASS LIVE: monthly/payroll calculation previews without writes");

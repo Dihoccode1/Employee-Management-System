@@ -14,8 +14,8 @@ public sealed class MonthlyAttendanceDAO(MyConnection connection_factory)
                s.StandardWorkDays, s.ActualWorkDays, s.PaidLeaveDays, s.UnpaidLeaveDays,
                s.ApprovedLeaveDays, s.UnapprovedLeaveDays, s.OvertimeHours, s.PayrollWorkDays,
                e.Employee_ID + N' - ' + e.FullName AS EmployeeName
-        FROM dbo.MonthlyAttendance AS s
-        JOIN dbo.Employees AS e ON e.Employee_ID = s.Employee_ID
+        FROM dbo.ChamCongThang AS s
+        JOIN dbo.NhanVien AS e ON e.Employee_ID = s.Employee_ID
         """;
 
     public Task<List<MonthlyAttendance>> GetAllAsync() =>
@@ -24,7 +24,7 @@ public sealed class MonthlyAttendanceDAO(MyConnection connection_factory)
     public async Task<bool> PeriodExistsAsync(string employee_id, int month, int year, string excluded_id)
     {
         var codes = await _sql.ReadAsync("""
-            SELECT MonthlyAttendance_ID FROM dbo.MonthlyAttendance
+            SELECT MonthlyAttendance_ID FROM dbo.ChamCongThang
             WHERE Employee_ID=@Employee AND [Month]=@Month AND [Year]=@Year AND MonthlyAttendance_ID<>@TruMa;
             """, doc => doc.GetString(0), command =>
         {
@@ -46,7 +46,7 @@ public sealed class MonthlyAttendanceDAO(MyConnection connection_factory)
     public Task<string> SaveAsync(MonthlyAttendance item) => _sql.SaveAsync(
         string.IsNullOrEmpty(item.Id)
             ? """
-            INSERT dbo.MonthlyAttendance (Employee_ID, [Month], [Year], StandardWorkDays,
+            INSERT dbo.ChamCongThang (Employee_ID, [Month], [Year], StandardWorkDays,
                 ActualWorkDays, PaidLeaveDays, UnpaidLeaveDays, ApprovedLeaveDays,
                 UnapprovedLeaveDays, OvertimeHours, PayrollWorkDays)
             OUTPUT INSERTED.MonthlyAttendance_ID
@@ -55,7 +55,7 @@ public sealed class MonthlyAttendanceDAO(MyConnection connection_factory)
                 @UnapprovedLeaveDays, @OvertimeHours, @PayrollWorkDays);
             """
             : """
-            UPDATE dbo.MonthlyAttendance
+            UPDATE dbo.ChamCongThang
             SET Employee_ID = @EmployeeId, [Month] = @Month, [Year] = @Year,
                 StandardWorkDays = @StandardWorkDays, ActualWorkDays = @ActualWorkDays, PaidLeaveDays = @PaidLeaveDays,
                 UnpaidLeaveDays = @UnpaidLeaveDays, ApprovedLeaveDays = @ApprovedLeaveDays, UnapprovedLeaveDays = @UnapprovedLeaveDays,
@@ -65,7 +65,26 @@ public sealed class MonthlyAttendanceDAO(MyConnection connection_factory)
             """,
         command => AddParameters(command, item));
 
-    public Task DeleteAsync(string id) => _sql.DeleteAsync("DELETE dbo.MonthlyAttendance WHERE MonthlyAttendance_ID = @Id;", id);
+    public Task DeleteAsync(string id) => _sql.DeleteAsync("DELETE dbo.ChamCongThang WHERE MonthlyAttendance_ID = @Id;", id);
+
+    internal static async Task UpdateInTransactionAsync(MonthlyAttendance original,MonthlyAttendance item,SqlConnection connection,SqlTransaction transaction)
+    {
+        using var command=new SqlCommand("""
+            UPDATE dbo.ChamCongThang SET StandardWorkDays=@StandardWorkDays,ActualWorkDays=@ActualWorkDays,
+                PaidLeaveDays=@PaidLeaveDays,UnpaidLeaveDays=@UnpaidLeaveDays,ApprovedLeaveDays=@ApprovedLeaveDays,
+                UnapprovedLeaveDays=@UnapprovedLeaveDays,OvertimeHours=@OvertimeHours,PayrollWorkDays=@PayrollWorkDays
+            WHERE MonthlyAttendance_ID=@Id AND Employee_ID=@EmployeeId AND [Month]=@Month AND [Year]=@Year
+                AND ActualWorkDays=@OldActual AND PaidLeaveDays=@OldPaid AND UnpaidLeaveDays=@OldUnpaid
+                AND ApprovedLeaveDays=@OldApproved AND UnapprovedLeaveDays=@OldUnapproved AND OvertimeHours=@OldOvertime
+                AND StandardWorkDays=@OldStandard AND PayrollWorkDays=@OldPayroll;
+            """,connection,transaction);
+        AddParameters(command,item);
+        foreach(var (name,value) in new (string,decimal)[]{("OldActual",original.ActualWorkDays),("OldPaid",original.PaidLeaveDays),
+            ("OldUnpaid",original.UnpaidLeaveDays),("OldApproved",original.ApprovedLeaveDays),("OldUnapproved",original.UnapprovedLeaveDays),
+            ("OldOvertime",original.OvertimeHours),("OldStandard",original.StandardWorkDays),("OldPayroll",original.PayrollWorkDays)})
+            command.Parameters.AddWithValue("@"+name,value);
+        if(await command.ExecuteNonQueryAsync()!=1)throw new InvalidOperationException("Công tháng đã thay đổi. Hãy mở lại chi tiết bảng lương.");
+    }
 
     private static MonthlyAttendance ReadItem(SqlDataReader reader) => new()
     {

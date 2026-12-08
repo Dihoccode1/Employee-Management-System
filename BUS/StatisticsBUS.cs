@@ -29,6 +29,10 @@ public sealed class StatisticsBUS(StatisticsDAO dao, ProjectStatisticsBUS projec
         return BuildDashboard(report_type, filter, source);
     }
 
+    public async Task<StatisticsFilterOptions> GetFilterOptionsAsync(string report_type, CancellationToken cancellation_token = default) =>
+        report_type == "PROJECT" ? await project_service.GetFilterOptionsAsync(cancellation_token)
+            : StatisticsFilterBUS.Options(await dao.ReadAsync(report_type, cancellation_token));
+
     // Hàm thuần giúp kiểm tra nghiệp vụ mà không ghi dữ liệu vào cơ sở dữ liệu.
     public StatisticsDashboard BuildDashboard(string report_type, ProjectStatisticsDashboardFilter filter, StatisticsSourceData source)
     {
@@ -36,7 +40,7 @@ public sealed class StatisticsBUS(StatisticsDAO dao, ProjectStatisticsBUS projec
         ValidateFilter(definition, filter);
         ArgumentNullException.ThrowIfNull(source);
         if (report_type == "PROJECT") throw new ArgumentException("Thống kê dự án dùng nguồn ProjectStatisticsService.");
-        var observations = CreateObservations(report_type, source).ToList();
+        var observations = CreateObservations(report_type, StatisticsFilterBUS.Apply(report_type, source, filter)).ToList();
         var in_range = observations.Where(item => InRange(item, filter.FromDate.Date, filter.ToDate.Date, definition.Monthly)).ToList();
         var in_year = observations.Where(item => InRange(item, new(filter.Year, 1, 1), new(filter.Year, 12, 31), definition.Monthly)).ToList();
         string interval = filter.Interval.Trim().ToUpperInvariant();

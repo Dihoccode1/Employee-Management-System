@@ -23,6 +23,21 @@ public sealed class EmployeeBUS(EmployeeDAO dao, ISystemParameterDAO? parameter_
     public Task<string> GetNextIdPreviewAsync(CancellationToken cancellation_token = default)
         => dao.GetNextIdPreviewAsync(cancellation_token);
 
+    // Gán nhân viên có sẵn; chỉ thay khóa ngoại, không lưu lại toàn bộ hồ sơ.
+    public Task AssignDepartmentAsync(string employee_id, string department_id, CancellationToken cancellation_token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(employee_id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(department_id);
+        return dao.AssignDepartmentAsync(employee_id.Trim(), department_id.Trim(), cancellation_token);
+    }
+
+    public Task AssignPositionAsync(string employee_id, string position_id, CancellationToken cancellation_token = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(employee_id);
+        ArgumentException.ThrowIfNullOrWhiteSpace(position_id);
+        return dao.AssignPositionAsync(employee_id.Trim(), position_id.Trim(), cancellation_token);
+    }
+
     public async Task<string> AddAsync(Employee item, CancellationToken cancellation_token = default)
     {
         ValidateAndNormalize(item);

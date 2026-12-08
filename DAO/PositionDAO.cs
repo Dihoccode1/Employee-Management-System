@@ -29,7 +29,7 @@ public sealed class PositionDAO(MyConnection connection_factory)
         using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT t.* FROM dbo.Positions t  ORDER BY t.Position_ID;";
+        command.CommandText = "SELECT t.* FROM dbo.ChucVu t  ORDER BY t.Position_ID;";
         var items = new List<Position>();
         using var reader = await command.ExecuteReaderAsync(cancellation_token);
         while (await reader.ReadAsync(cancellation_token))
@@ -48,7 +48,7 @@ public sealed class PositionDAO(MyConnection connection_factory)
         using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT COUNT(*) FROM dbo.Positions WHERE Position_ID=@Id;";
+        command.CommandText = "SELECT COUNT(*) FROM dbo.ChucVu WHERE Position_ID=@Id;";
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         return Convert.ToInt32(await command.ExecuteScalarAsync(cancellation_token)) > 0;
     }
@@ -67,11 +67,11 @@ public sealed class PositionDAO(MyConnection connection_factory)
         AddParameters(command, item);
         command.CommandText = is_new
             ? """
-              INSERT dbo.Positions(Name, Description, AllowanceAmount) OUTPUT INSERTED.Position_ID VALUES(@Name, @Description, @AllowanceAmount);
+              INSERT dbo.ChucVu(Name, Description, AllowanceAmount) OUTPUT INSERTED.Position_ID VALUES(@Name, @Description, @AllowanceAmount);
 
               """
             : """
-              UPDATE dbo.Positions SET Name=@Name, Description=@Description, AllowanceAmount=@AllowanceAmount WHERE Position_ID=@Id;
+              UPDATE dbo.ChucVu SET Name=@Name, Description=@Description, AllowanceAmount=@AllowanceAmount WHERE Position_ID=@Id;
               IF @@ROWCOUNT=0 THROW 50002,N'Không tìm thấy bản ghi cần cập nhật.',1;
 
               SELECT @Id;
@@ -95,7 +95,7 @@ public sealed class PositionDAO(MyConnection connection_factory)
         using var connection = connection_factory.CreateConnection();
         await connection.OpenAsync(cancellation_token);
         using var command = connection.CreateCommand();
-        command.CommandText = "DELETE dbo.Positions WHERE Position_ID=@Id;";
+        command.CommandText = "DELETE dbo.ChucVu WHERE Position_ID=@Id;";
         command.Parameters.Add("@Id", SqlDbType.VarChar, 25).Value = id;
         try
         {

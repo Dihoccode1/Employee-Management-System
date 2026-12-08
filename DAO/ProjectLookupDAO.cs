@@ -11,13 +11,13 @@ public sealed class ProjectLookupDAO
 
     public Task<List<LookupItem>> GetDepartmentsAsync()
     {
-        return ReadAsync("SELECT Department_ID, Department_ID + N' - ' + Name AS Name FROM dbo.Departments ORDER BY Name;");
+        return ReadAsync("SELECT Department_ID, Department_ID + N' - ' + Name AS Name FROM dbo.PhongBan ORDER BY Name;");
     }
 
     public Task<List<LookupItem>> GetEmployeesAsync()
     {
         // Giữ cả nhân viên đã nghỉ để vẫn xem/sửa được dữ liệu lịch sử.
-        return ReadAsync("SELECT Employee_ID, Employee_ID + N' - ' + FullName AS Name FROM dbo.Employees ORDER BY FullName;");
+        return ReadAsync("SELECT Employee_ID, Employee_ID + N' - ' + FullName AS Name FROM dbo.NhanVien ORDER BY FullName;");
     }
 
     private async Task<List<LookupItem>> ReadAsync(string query)

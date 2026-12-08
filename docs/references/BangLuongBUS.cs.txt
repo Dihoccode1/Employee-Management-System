@@ -40,7 +40,7 @@ public sealed class PayrollBUS
     {
         ArgumentNullException.ThrowIfNull(payroll_record);
         CreationPeriodValidation.Period(payroll_record.SalaryMonth,payroll_record.SalaryYear,"Kỳ bảng lương");
-        if (ContainsId(payroll_record.Id))
+        if (TimKiem(payroll_record.Id))
             throw new ArgumentException("Trùng mã bảng lương.");
         if (!string.IsNullOrEmpty(payroll_record.Id))
             throw new ArgumentException("Thêm bảng lương mới phải để trống mã.");
@@ -241,7 +241,7 @@ public sealed class PayrollBUS
     }
 
     // Kiểm tra trùng mã khi thêm; hàm này khác với tìm danh sách theo tên.
-    public bool ContainsId(string id)
+    public bool TimKiem(string id)
     {
         foreach (Payroll payroll_record in list)
         {
@@ -273,32 +273,4 @@ public sealed class PayrollBUS
             throw new ArgumentException("Không được thay đổi mã bảng lương khi sửa.");
     }
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 

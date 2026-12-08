@@ -12,9 +12,12 @@ public sealed class AssignmentForm : ActionManagementFormBase
     private readonly EmployeeBUS? _employee_service;
     private ArrayList _items = new();
     private AssignmentSearchFilter? _applied_filter;
+    private readonly TextBox _filter_project_code = new() { Name = "FilterProjectId", PlaceholderText = "VD: DA001", MaxLength = 25 };
+    private readonly TextBox _filter_detail_code = new() { Name = "FilterProjectDetailId", PlaceholderText = "VD: CTDA001", MaxLength = 25 };
     private readonly TextBox _filter_code = new() {PlaceholderText="VD: PC001"};
     private readonly ComboBox _filter_status = SearchLayoutHelper.CreateList();
-    private readonly ComboBox _filter_task = ChoiceBox(), _filter_employee = ChoiceBox();
+    private readonly TextBox _filter_task = new() { Name = "FilterTaskId", PlaceholderText = "VD: CVIEC001", MaxLength = 25 };
+    private readonly ComboBox _filter_employee = ChoiceBox();
     private readonly TextBox _filter_progress_from = new() { PlaceholderText = "Không giới hạn (0–100)" };
     private readonly TextBox _filter_progress_to = new() { PlaceholderText = "Không giới hạn (0–100)" };
     private readonly TextBox _filter_score_from = new() { PlaceholderText = "Không giới hạn (0–100)" };
@@ -43,6 +46,7 @@ public sealed class AssignmentForm : ActionManagementFormBase
         _tasks = tasks;
         _lookups = lookups;
         _employee_service = employee_service;
+        _search_box.PlaceholderText = "Tìm mã dự án (DA001), mã phân công, công việc hoặc nhân viên...";
 
         AddField("Công việc", _task_id_box);
         if (_employee_service is not null)
@@ -73,7 +77,9 @@ public sealed class AssignmentForm : ActionManagementFormBase
         AddColumn(nameof(Assignment.Notes), "Ghi chú", null);
         _advanced_search.AddField("Mã phân công:", _filter_code);
         _advanced_search.AddField("Trạng thái:", _filter_status);
-        _advanced_search.AddField("Công việc:", _filter_task);
+        _advanced_search.AddField("Mã dự án:", _filter_project_code);
+        _advanced_search.AddField("Mã chi tiết dự án:", _filter_detail_code);
+        _advanced_search.AddField("Mã công việc:", _filter_task);
         _advanced_search.AddField("Nhân viên:", _filter_employee);
         _advanced_search.AddField("Tiến độ từ/đến (%):", AdvancedSearchPanel.AddField(_filter_progress_from,_filter_progress_to));
         _advanced_search.AddField("Điểm từ/đến:", AdvancedSearchPanel.AddField(_filter_score_from,_filter_score_to));
@@ -120,7 +126,6 @@ public sealed class AssignmentForm : ActionManagementFormBase
             Name = $"#{item.Id} - {item.Name} ({item.ProjectName})"
         }).ToList();
         BindChoices(_task_id_box, choices);
-        BindSearchChoices(_filter_task, choices);
         var employees = await _lookups.GetEmployeesAsync();
         BindChoices(_employee_id_box, employees);
         BindSearchChoices(_filter_employee, employees);
@@ -139,7 +144,9 @@ public sealed class AssignmentForm : ActionManagementFormBase
         var filter = new AssignmentSearchFilter
         {
             Id = _filter_code.Text,
-            TaskId = ChoiceId(_filter_task),
+            ProjectId = _filter_project_code.Text,
+            ProjectDetailId = _filter_detail_code.Text,
+            TaskId = _filter_task.Text,
             EmployeeId = ChoiceId(_filter_employee),
             Status = SearchLayoutHelper.Value(_filter_status),ExactMatch=true,
             ProgressFrom = AdvancedSearchPanel.ReadNumber(_filter_progress_from, "Tiến độ từ"),
